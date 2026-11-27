@@ -71,11 +71,16 @@ export async function updateProfile(_: unknown, form: FormData): Promise<ActionR
   }
   const ghin = String(form.get("ghin_number") ?? "").trim();
   if (ghin && !/^\d{5,10}$/.test(ghin)) return { ok: false, error: "GHIN number should be 5–10 digits." };
+  const venmo = String(form.get("venmo_handle") ?? "").trim().replace(/^@/, "");
+  if (venmo && !/^[A-Za-z0-9_-]{5,30}$/.test(venmo)) {
+    return { ok: false, error: "Venmo usernames are 5–30 letters, numbers, dashes or underscores (no @ needed)." };
+  }
   const { error } = await supabase.from("profiles").update({
     first_name: String(form.get("first_name") ?? "").trim(),
     last_name: String(form.get("last_name") ?? "").trim(),
     phone: String(form.get("phone") ?? "").trim() || null,
     ghin_number: ghin || null,
+    venmo_handle: venmo || null,
     handicap_index,
     preferred_tee_name: String(form.get("preferred_tee_name") ?? "") || null,
     notify_email: form.get("notify_email") === "on",

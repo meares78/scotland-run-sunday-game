@@ -15,6 +15,7 @@ export interface Profile {
   email: string;
   phone: string | null;
   ghin_number: string | null;
+  venmo_handle: string | null;
   handicap_index: number | null;
   preferred_tee_name: string | null;
   notify_email: boolean;
@@ -22,7 +23,7 @@ export interface Profile {
   created_at: string;
 }
 
-export interface PersonLite { id: string; first_name: string; last_name: string; email: string }
+export interface PersonLite { id: string; first_name: string; last_name: string; email: string; venmo_handle: string | null }
 
 export interface GameSummary {
   id: string;
@@ -53,8 +54,8 @@ export const getViewer = cache(async () => {
 const GAME_SELECT = `
   id, game_date, state, registration_closes_at, is_demo,
   rule_sets ( min_players ),
-  registrations!registrations_game_id_fkey ( status, user_id, profiles!registrations_user_id_fkey ( id, first_name, last_name, email ) ),
-  organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email ) ),
+  registrations!registrations_game_id_fkey ( status, user_id, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
+  organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   groups ( published )
 `;
 
