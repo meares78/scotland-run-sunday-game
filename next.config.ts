@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page is personal to the signed-in golfer, so pages render per request.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {

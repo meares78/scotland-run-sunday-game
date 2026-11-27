@@ -1,0 +1,89 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { parseHandicapIndex } from "@/engine/handicap";
+
+async function viewer() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub as string | undefined;
+  if (!userId) throw new Error("Please sign in again.");
+  return { supabase, userId };
+}
+
+export type ActionResult = { ok: true } | { ok: false, error: string };
+
+function done(paths: string[] = ["/", "/games"]): ActionResult {
+  paths.forEach((p) => revalidatePath(p));
+  revalidatePath("/games/[id]", "page");
+  return { ok: true };
+}
+
+const friendly = (msg: string) =>
+  msg.includes("row-level security") || msg.includes("violates")
+    ? "Registration for this game is closed."
+    : msg;
+
+export async function registerForGame(gameId: string): Promise<ActionResult> {
+  const { supabase, userId } = await viewer();
+  const { data: existing } = await supabase
+    .from("registrations").select("id, status").eq("game_id", gameId).eq("user_id", userId).maybeSingle();
+  const { error } = existing
+    ? await supabase.from("registrations")
+        .update({ status: "registered", registered_at: new Date().toISOString(), withdrawn_at: null })
+        .eq("id", existing.id).select("id").single()
+    : await supabase.from("registrations").insert({ game_id: gameId, user_id: userId }).select("id").single();
+  if (error) return { ok: false, error: friendly(error.message) };
+  return done();
+}
+
+export async function withdrawFromGame(gameId: string): Promise<ActionResult> {
+  const { supabase, userId } = await viewer();
+  const { error } = await supabase
+    .from("registrations")
+    .update({ status: "withdrawn", withdrawn_at: new Date().toISOString() })
+    .eq("game_id", gameId).eq("user_id", userId)
+    .select("id").single();
+  if (error) return { ok: false, error: friendly(error.message) };
+  return done();
+}
+
+export async function volunteerToOrganize(gameId: string): Promise<ActionResult> {
+  const { supabase, userId } = await viewer();
+  const { error } = await supabase.from("organizer_assignments").insert({ game_id: gameId, user_id: userId });
+  if (error) {
+    return { ok: false, error: error.code === "23505" ? "Someone already volunteered to organize this game." : friendly(error.message) };
+  }
+  return done();
+}
+
+export async function updateProfile(_: unknown, form: FormData): Promise<ActionResult & { saved?: boolean }> {
+  const { supabase, userId } = await viewer();
+  const hiText = String(form.get("handicap_index") ?? "").trim();
+  let handicap_index: number | null = null;
+  if (hiText) {
+    try {
+      handicap_index = parseHandicapIndex(hiText);
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+  const ghin = String(form.get("ghin_number") ?? "").trim();
+  if (ghin && !/^\d{5,10}$/.test(ghin)) return { ok: false, error: "GHIN number should be 5–10 digits." };
+  const { error } = await supabase.from("profiles").update({
+    first_name: String(form.get("first_name") ?? "").trim(),
+    last_name: String(form.get("last_name") ?? "").trim(),
+    phone: String(form.get("phone") ?? "").trim() || null,
+    ghin_number: ghin || null,
+    handicap_index,
+    preferred_tee_name: String(form.get("preferred_tee_name") ?? "") || null,
+    notify_email: form.get("notify_email") === "on",
+    notify_push: form.get("notify_push") === "on",
+  }).eq("id", userId);
+  if (error) {
+    return { ok: false, error: error.code === "23505" ? "That GHIN number is already on another golfer's profile." : error.message };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, saved: true };
+}

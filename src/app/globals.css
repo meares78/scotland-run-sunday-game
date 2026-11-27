@@ -1,26 +1,70 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Scotland Run Sunday Game — design tokens
+   Deep forest green, warm off-white, subtle gold, charcoal type.
+   High contrast for direct sunlight; large touch targets (min 48px). */
+@theme {
+  --color-forest-950: #0b2418;
+  --color-forest-900: #10331f;
+  --color-forest-800: #164428;
+  --color-forest-700: #1d5a35;
+  --color-forest-600: #256f42;
+  --color-forest-100: #e3efe6;
+  --color-forest-50: #f1f7f2;
+  --color-cream: #faf7f0;
+  --color-paper: #ffffff;
+  --color-gold-600: #a37a1f;
+  --color-gold-500: #c19a3b;
+  --color-gold-100: #f6ecd2;
+  --color-charcoal: #1f2421;
+  --color-slate: #4d5550;
+  --color-line: #e4e0d5;
+  --color-birdie: #b4232a;
+  --color-bogey: #1d4f91;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-cream);
+  color: var(--color-charcoal);
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1; /* aligned numbers on scorecards */
 }
+
+@utility card {
+    @apply rounded-2xl bg-paper border border-line shadow-[0_1px_2px_rgba(16,51,31,0.06)];
+  }
+@utility btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50;
+  }
+@utility btn-primary {
+    @apply btn bg-forest-800 text-white hover:bg-forest-700;
+  }
+@utility btn-gold {
+    @apply btn bg-gold-500 text-forest-950 hover:bg-gold-600 hover:text-white;
+  }
+@utility btn-outline {
+    @apply btn border-2 border-forest-800 text-forest-800 bg-paper hover:bg-forest-50;
+  }
+@utility btn-quiet {
+    @apply btn text-forest-800 hover:bg-forest-50;
+  }
+@utility field {
+    @apply block w-full min-h-12 rounded-xl border border-line bg-paper px-4 text-base text-charcoal placeholder:text-slate/60 focus:border-forest-700 focus:outline-none focus:ring-2 focus:ring-forest-700/30;
+  }
+@utility label {
+    @apply mb-1.5 block text-sm font-semibold text-slate;
+  }
+@utility eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-gold-600;
+  }
+@utility pill {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }

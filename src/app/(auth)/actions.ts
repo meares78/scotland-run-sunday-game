@@ -1,0 +1,70 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { createClient } from "@/lib/supabase/server";
+
+export type AuthState = { error?: string; message?: string } | null;
+
+async function siteUrl() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  return host ? `${proto}://${host}` : process.env.NEXT_PUBLIC_SITE_URL!;
+}
+
+const clean = (msg: string) =>
+  /invalid login/i.test(msg) ? "That email and password don't match. Try again or reset your password."
+  : /email not confirmed/i.test(msg) ? "Please confirm your email first. Check your inbox for the link."
+  : msg;
+
+export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email: String(form.get("email")).trim(),
+    password: String(form.get("password")),
+  });
+  if (error) return { error: clean(error.message) };
+  redirect("/");
+}
+
+export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
+  const password = String(form.get("password"));
+  if (password.length < 8) return { error: "Use at least 8 characters for your password." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email: String(form.get("email")).trim(),
+    password,
+    options: {
+      emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile`,
+      data: { first_name: String(form.get("first_name")).trim(), last_name: String(form.get("last_name")).trim() },
+    },
+  });
+  if (error) return { error: clean(error.message) };
+  if (data.session) redirect("/profile");
+  return { message: "Check your email for a link to confirm your account." };
+}
+
+export async function sendPasswordReset(_: AuthState, form: FormData): Promise<AuthState> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(String(form.get("email")).trim(), {
+    redirectTo: `${await siteUrl()}/auth/confirm?next=/auth/update-password`,
+  });
+  if (error) return { error: clean(error.message) };
+  return { message: "If that email has an account, a reset link is on its way." };
+}
+
+export async function updatePassword(_: AuthState, form: FormData): Promise<AuthState> {
+  const password = String(form.get("password"));
+  if (password.length < 8) return { error: "Use at least 8 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: clean(error.message) };
+  redirect("/");
+}
+
+export async function signOut() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}

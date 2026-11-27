@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { getViewer } from "@/lib/data";
+import { signOut } from "@/app/(auth)/actions";
+
+export const metadata = { title: "More" };
+
+export default async function MorePage() {
+  const { isAdmin } = await getViewer();
+  const links = [
+    { href: "/profile", label: "Profile", ready: true },
+    { href: "/games", label: "Who's Playing", ready: true },
+    { href: "#", label: "Game History", ready: false },
+    { href: "#", label: "Season Leaderboard", ready: false },
+    { href: "#", label: "Notifications", ready: false },
+    { href: "#", label: "Organizer Dashboard", ready: false },
+    ...(isAdmin ? [{ href: "#", label: "Administration", ready: false }] : []),
+  ];
+  return (
+    <div className="space-y-4">
+      <h1 className="font-display text-2xl text-forest-900">More</h1>
+      <ul className="card divide-y divide-line">
+        {links.map((l) => (
+          <li key={l.label}>
+            {l.ready ? (
+              <Link href={l.href} className="flex min-h-14 items-center justify-between px-4 font-semibold">{l.label}<span aria-hidden className="text-slate">›</span></Link>
+            ) : (
+              <span className="flex min-h-14 items-center justify-between px-4 text-slate">{l.label}<span className="pill bg-line">Coming soon</span></span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
+    </div>
+  );
+}

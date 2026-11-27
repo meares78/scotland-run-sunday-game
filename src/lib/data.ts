@@ -1,0 +1,120 @@
+import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { todayEastern } from "@/lib/format";
+
+export type GameState =
+  | "registration_open" | "registration_closed" | "groups_published" | "ready_to_play"
+  | "in_progress" | "scoring_complete" | "pending_finalization" | "finalized" | "cancelled";
+
+export interface Profile {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string | null;
+  ghin_number: string | null;
+  handicap_index: number | null;
+  preferred_tee_name: string | null;
+  notify_email: boolean;
+  notify_push: boolean;
+  created_at: string;
+}
+
+export interface PersonLite { id: string; first_name: string; last_name: string; email: string }
+
+export interface GameSummary {
+  id: string;
+  game_date: string;
+  state: GameState;
+  registration_closes_at: string;
+  min_players: number;
+  registered: PersonLite[];
+  organizer: PersonLite | null;
+  myStatus: "registered" | "withdrawn" | null;
+  registrationOpen: boolean;
+  groupsPublished: boolean;
+}
+
+export const getViewer = cache(async () => {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub as string | undefined;
+  if (!userId) redirect("/login");
+  const [{ data: profile }, { data: admin }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).single(),
+    supabase.from("app_admins").select("user_id").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (!profile) redirect("/login");
+  return { supabase, userId, profile: profile as Profile, isAdmin: Boolean(admin) };
+});
+
+const GAME_SELECT = `
+  id, game_date, state, registration_closes_at, is_demo,
+  rule_sets ( min_players ),
+  registrations!registrations_game_id_fkey ( status, user_id, profiles!registrations_user_id_fkey ( id, first_name, last_name, email ) ),
+  organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email ) ),
+  groups ( published )
+`;
+
+type RawGame = {
+  id: string; game_date: string; state: GameState; registration_closes_at: string;
+  rule_sets: { min_players: number } | null;
+  registrations: { status: "registered" | "withdrawn"; user_id: string; profiles: PersonLite | null }[];
+  organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
+  groups: { published: boolean }[];
+};
+
+function summarize(g: RawGame, userId: string): GameSummary {
+  const registered = g.registrations
+    .filter((r) => r.status === "registered" && r.profiles)
+    .map((r) => r.profiles!)
+    .sort((a, b) => (a.last_name || a.email).localeCompare(b.last_name || b.email));
+  const mine = g.registrations.find((r) => r.user_id === userId);
+  return {
+    id: g.id,
+    game_date: g.game_date,
+    state: g.state,
+    registration_closes_at: g.registration_closes_at,
+    min_players: g.rule_sets?.min_players ?? 8,
+    registered,
+    organizer: g.organizer_assignments.find((o) => o.active)?.profiles ?? null,
+    myStatus: mine?.status ?? null,
+    registrationOpen: g.state === "registration_open" && new Date(g.registration_closes_at) > new Date(),
+    groupsPublished: g.groups.some((x) => x.published),
+  };
+}
+
+export async function getUpcomingGames(): Promise<GameSummary[]> {
+  const { supabase, userId } = await getViewer();
+  const { data, error } = await supabase
+    .from("games")
+    .select(GAME_SELECT)
+    .eq("is_demo", false)
+    .gte("game_date", todayEastern())
+    .neq("state", "cancelled")
+    .order("game_date")
+    .limit(8);
+  if (error) throw error;
+  return (data as unknown as RawGame[]).map((g) => summarize(g, userId));
+}
+
+export async function getGame(id: string): Promise<GameSummary | null> {
+  const { supabase, userId } = await getViewer();
+  const { data, error } = await supabase.from("games").select(GAME_SELECT).eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data ? summarize(data as unknown as RawGame, userId) : null;
+}
+
+export async function getTeeNames(): Promise<string[]> {
+  const { supabase } = await getViewer();
+  const { data } = await supabase
+    .from("game_series")
+    .select("course_versions:default_course_version_id ( tee_sets ( name, gender, sort_order ) )")
+    .eq("name", "Sunday Game")
+    .single();
+  const tees = ((data as unknown as { course_versions: { tee_sets: { name: string; gender: string; sort_order: number }[] } } | null)
+    ?.course_versions?.tee_sets ?? []).sort((a, b) => a.sort_order - b.sort_order);
+  return tees.map((t) => (t.gender === "F" ? `${t.name} (W)` : t.name));
+}
