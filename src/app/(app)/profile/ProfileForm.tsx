@@ -1,11 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { updateProfile } from "../actions";
 import type { Profile } from "@/lib/data";
 
 export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_text: string }; tees: string[] }) {
   const [state, action, pending] = useActionState(updateProfile, null);
+  // iPhone's decimal keypad has no "+" key, so plus handicaps get a toggle button instead.
+  const [hi, setHi] = useState(profile.handicap_text);
+  const isPlus = hi.trim().startsWith("+");
+  const togglePlus = () => setHi((v) => (v.trim().startsWith("+") ? v.trim().slice(1) : `+${v.trim()}`));
   return (
     <form action={action} className="card space-y-4 p-5">
       <div className="grid grid-cols-2 gap-3">
@@ -38,14 +42,21 @@ export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_t
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="handicap_index">Handicap Index</label>
-          <input className="field" id="handicap_index" name="handicap_index" inputMode="decimal" placeholder="e.g. 12.4 or +1.2" defaultValue={profile.handicap_text} />
+          <div className="flex gap-2">
+            <button type="button" onClick={togglePlus} aria-pressed={isPlus} aria-label="Plus handicap"
+              className={`min-h-12 shrink-0 rounded-lg border px-3 text-lg font-bold ${isPlus ? "border-forest-700 bg-forest-700 text-white" : "border-slate/40 text-slate"}`}>
+              +
+            </button>
+            <input className="field min-w-0 flex-1" id="handicap_index" name="handicap_index" inputMode="decimal" placeholder="e.g. 12.4"
+              value={hi} onChange={(e) => setHi(e.target.value)} />
+          </div>
         </div>
         <div>
           <label className="label" htmlFor="ghin_number">GHIN number</label>
           <input className="field" id="ghin_number" name="ghin_number" inputMode="numeric" defaultValue={profile.ghin_number ?? ""} />
         </div>
       </div>
-      <p className="-mt-2 text-xs text-slate">Plus handicaps: type a “+” in front, e.g. +1.2.</p>
+      <p className="-mt-2 text-xs text-slate">Plus handicap? Tap the “+” button, e.g. +1.2.</p>
       <div>
         <label className="label" htmlFor="preferred_tee_name">Usual tees</label>
         <select className="field" id="preferred_tee_name" name="preferred_tee_name" defaultValue={profile.preferred_tee_name ?? ""}>
