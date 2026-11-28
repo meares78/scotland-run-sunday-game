@@ -3,13 +3,11 @@
 import { useActionState, useState } from "react";
 import { updateProfile } from "../actions";
 import type { Profile } from "@/lib/data";
+import { HandicapInput } from "@/components/HandicapInput";
 
 export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_text: string }; tees: string[] }) {
   const [state, action, pending] = useActionState(updateProfile, null);
-  // iPhone's decimal keypad has no "+" key, so plus handicaps get a toggle button instead.
   const [hi, setHi] = useState(profile.handicap_text);
-  const isPlus = hi.trim().startsWith("+");
-  const togglePlus = () => setHi((v) => (v.trim().startsWith("+") ? v.trim().slice(1) : `+${v.trim()}`));
   return (
     <form action={action} className="card space-y-4 p-5">
       <div className="grid grid-cols-2 gap-3">
@@ -42,14 +40,7 @@ export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_t
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="handicap_index">Handicap Index</label>
-          <div className="flex gap-2">
-            <button type="button" onClick={togglePlus} aria-pressed={isPlus} aria-label="Plus handicap"
-              className={`min-h-12 shrink-0 rounded-lg border px-3 text-lg font-bold ${isPlus ? "border-forest-700 bg-forest-700 text-white" : "border-slate/40 text-slate"}`}>
-              +
-            </button>
-            <input className="field min-w-0 flex-1" id="handicap_index" name="handicap_index" inputMode="decimal" placeholder="e.g. 12.4"
-              value={hi} onChange={(e) => setHi(e.target.value)} />
-          </div>
+          <HandicapInput id="handicap_index" name="handicap_index" value={hi} onChange={setHi} />
         </div>
         <div>
           <label className="label" htmlFor="ghin_number">GHIN number</label>

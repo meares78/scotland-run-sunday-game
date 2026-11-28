@@ -18,19 +18,32 @@ const STATE_LABEL: Record<string, string> = {
 
 export default async function WhosPlayingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ userId }, game] = await Promise.all([getViewer(), getGame(id)]);
+  const [{ userId, isAdmin }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
+  const canManage = isAdmin || game.organizer?.id === userId;
+  const showBoard = game.groupsPublished || game.state === "finalized";
   return (
     <div className="space-y-4">
       <Link href="/games" className="text-sm font-semibold text-forest-700">← Upcoming</Link>
       <header>
-        <p className="eyebrow">Who&apos;s playing</p>
+        <p className="eyebrow">Who&apos;s playing{game.isDemo ? " · 🧪 Test game" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(game.game_date, "long")}</h1>
         <p className="text-sm text-slate">
           {STATE_LABEL[game.state]}
           {game.registrationOpen && ` · closes ${formatEastern(game.registration_closes_at, true)}`}
         </p>
       </header>
+
+      {(canManage || showBoard) && (
+        <div className="grid gap-2">
+          {showBoard && (
+            <Link href={`/games/${game.id}/results`} className="btn-primary w-full">
+              {game.state === "finalized" ? "Final results" : "Groups & live leaderboard"}
+            </Link>
+          )}
+          {canManage && <Link href={`/games/${game.id}/manage`} className="btn-outline w-full">Organizer tools</Link>}
+        </div>
+      )}
 
       <section className="card space-y-4 p-5">
         <FieldStatus count={game.registered.length} min={game.min_players} />

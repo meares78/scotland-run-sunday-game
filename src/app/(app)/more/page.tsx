@@ -9,10 +9,10 @@ export default async function MorePage() {
   const links = [
     { href: "/profile", label: "Profile", ready: true },
     { href: "/games", label: "Who's Playing", ready: true },
-    { href: "#", label: "Game History", ready: false },
+    { href: "/my-game", label: "Game History", ready: true },
     { href: "#", label: "Season Leaderboard", ready: false },
     { href: "#", label: "Notifications", ready: false },
-    { href: "#", label: "Organizer Dashboard", ready: false },
+    { href: "/organize", label: "Organizer Dashboard", ready: true },
     ...(isAdmin ? [{ href: "#", label: "Administration", ready: false }] : []),
   ];
   return (

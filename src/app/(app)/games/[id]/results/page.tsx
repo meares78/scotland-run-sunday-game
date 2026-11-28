@@ -1,0 +1,42 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getGameDay } from "@/lib/gameDay";
+import { liveCompetition, phase } from "@/lib/gameModel";
+import { formatGameDate } from "@/lib/format";
+import { Leaderboard } from "@/components/Leaderboard";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { GroupsList } from "@/components/GroupsList";
+
+export const metadata = { title: "Leaderboard" };
+
+export default async function ResultsPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const day = await getGameDay(id);
+  if (!day) notFound();
+  const p = phase(day);
+  const final = p === "final" && day.official;
+  const result = final ? day.official : p === "playing" || p === "review" ? liveCompetition(day) : null;
+
+  return (
+    <div className="space-y-4">
+      <Link href={`/games/${id}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>
+      <header>
+        <p className="eyebrow">{final ? "Final results" : "Live leaderboard"}{day.game.is_demo ? " · Test game" : ""}</p>
+        <h1 className="font-display text-3xl text-forest-900">{formatGameDate(day.game.game_date, "long")}</h1>
+        {!final && result && <p className="text-sm text-slate">Updates every 30 seconds. Money shown is what it would pay if play ended now.</p>}
+      </header>
+      {!final && result && <AutoRefresh seconds={30} />}
+      {result ? (
+        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} />
+      ) : (
+        <p className="card p-5 text-slate">The leaderboard appears once the organizer publishes the groups.</p>
+      )}
+      {day.groups.some((g) => g.published) && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Groups</h2>
+          <GroupsList day={day} />
+        </section>
+      )}
+    </div>
+  );
+}

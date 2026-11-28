@@ -1,0 +1,209 @@
+"use client";
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import { formatHandicap } from "@/engine/handicap";
+import type { Hole } from "@/engine/competition";
+import { saveScores, submitGroupCards, type ScoreWrite } from "../../../../gameActions";
+
+export interface ScorePlayer {
+  id: string;
+  name: string;
+  ph: number;
+  strokes: number[];
+  cardId: string;
+  status: "active" | "withdrawn" | "dnf" | "dq";
+  scores: ({ gross: number; version: number } | null)[];
+}
+
+const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
+
+export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, submitted }: {
+  gameId: string; groupId: string; holes: Hole[]; order: number[]; players: ScorePlayer[]; canEdit: boolean; submitted: boolean;
+}) {
+  const firstOpen = order.findIndex((h) => players.some((p) => p.status === "active" && !p.scores[h - 1]));
+  const [pos, setPos] = useState(firstOpen === -1 ? 0 : firstOpen);
+  const [drafts, setDrafts] = useState<Record<string, number>>({});
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const mutationIds = useRef<Record<string, string>>({});
+
+  const holeNo = order[pos];
+  const hole = holes[holeNo - 1];
+  const key = (u: string, h: number) => `${u}:${h}`;
+  const saved = (p: ScorePlayer, h: number) => p.scores[h - 1]?.gross ?? null;
+  const playing = (p: ScorePlayer) => p.status === "active";
+  /** What the box shows: your unsaved change, else the saved score, else par for golfers still playing. */
+  const shown = (p: ScorePlayer, h: number) => drafts[key(p.id, h)] ?? saved(p, h) ?? (playing(p) ? holes[h - 1].par : null);
+  const holeDone = (h: number) => players.every((p) => !playing(p) || saved(p, h) != null);
+  const allDone = order.every(holeDone);
+
+  const totals = useMemo(() => players.map((p) => {
+    let gross = 0, net = 0, par = 0, thru = 0;
+    p.scores.forEach((s, i) => {
+      if (!s) return;
+      thru++; gross += s.gross; net += s.gross - p.strokes[i]; par += holes[i].par;
+    });
+    return { id: p.id, gross, netToPar: net - par, thru };
+  }), [players, holes]);
+
+  const bump = (p: ScorePlayer, d: number) => {
+    setMsg(null);
+    const cur = shown(p, holeNo) ?? hole.par;
+    const next = Math.min(20, Math.max(1, cur + d));
+    setDrafts((x) => ({ ...x, [key(p.id, holeNo)]: next }));
+  };
+
+  const save = (advance: boolean) => {
+    const writes: ScoreWrite[] = [];
+    for (const p of players) {
+      const v = shown(p, holeNo);
+      if (v == null || v === saved(p, holeNo)) continue;
+      const k = `${key(p.id, holeNo)}=${v}`;
+      mutationIds.current[k] ??= crypto.randomUUID();
+      writes.push({ scorecardId: p.cardId, hole: holeNo, gross: v, baseVersion: p.scores[holeNo - 1]?.version ?? 0, mutationId: mutationIds.current[k] });
+    }
+    start(async () => {
+      setMsg(null);
+      if (writes.length) {
+        let out;
+        try {
+          out = await saveScores(writes);
+        } catch {
+          setMsg({ ok: false, text: "Couldn't reach the server. Your scores are still here. Check your signal and tap Save again." });
+          return;
+        }
+        const problems = out.filter((o) => o.status === "conflict" || o.status === "error");
+        if (problems.length) {
+          const who = (cardId: string) => players.find((p) => p.cardId === cardId)?.name ?? "a golfer";
+          setMsg({
+            ok: false,
+            text: problems.map((o) => o.status === "conflict"
+              ? `${who(o.scorecardId)}'s score on hole ${o.hole} was changed by someone else (now ${o.gross}). Check it and save again.`
+              : `${who(o.scorecardId)}: ${o.error}`).join(" "),
+          });
+          setDrafts((x) => {
+            const y = { ...x };
+            for (const o of out) if (o.status !== "error") delete y[key(players.find((p) => p.cardId === o.scorecardId)!.id, o.hole)];
+            return y;
+          });
+          return;
+        }
+        setDrafts((x) => {
+          const y = { ...x };
+          for (const p of players) delete y[key(p.id, holeNo)];
+          return y;
+        });
+      }
+      if (advance && pos < order.length - 1) setPos(pos + 1);
+      else setMsg({ ok: true, text: `Hole ${holeNo} saved.` });
+    });
+  };
+
+  const submit = () =>
+    start(async () => {
+      setMsg(null);
+      const r = await submitGroupCards(gameId, groupId);
+      setMsg(r.ok ? { ok: true, text: r.message ?? "Submitted" } : { ok: false, text: r.error });
+    });
+
+  const unsavedHere = players.some((p) => drafts[key(p.id, holeNo)] != null) || (canEdit && !holeDone(holeNo));
+
+  return (
+    <div className="space-y-4">
+      <nav aria-label="Holes" className="-mx-4 overflow-x-auto px-4">
+        <ol className="flex gap-1.5">
+          {order.map((h, i) => (
+            <li key={h}>
+              <button onClick={() => { setMsg(null); setPos(i); }} aria-current={i === pos ? "step" : undefined}
+                className={`flex h-11 w-11 flex-col items-center justify-center rounded-xl text-sm font-bold ${i === pos ? "bg-forest-800 text-white" : holeDone(h) ? "bg-forest-100 text-forest-800" : "bg-paper text-slate border border-line"}`}>
+                {h}
+                {holeDone(h) && i !== pos && <span className="-mt-1 text-[9px]">✓</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <section className="card overflow-hidden">
+        <div className="flex items-end justify-between bg-forest-800 px-5 py-3 text-white">
+          <div>
+            <p className="eyebrow !text-gold-500">Hole {holeNo}</p>
+            <p className="font-display text-3xl">Par {hole.par}</p>
+          </div>
+          <p className="text-sm text-forest-100">Stroke index {hole.strokeIndex}</p>
+        </div>
+        <ul className="divide-y divide-line">
+          {players.map((p) => {
+            const v = shown(p, holeNo);
+            const isDraft = drafts[key(p.id, holeNo)] != null;
+            const isSaved = saved(p, holeNo) != null && !isDraft;
+            const st = p.strokes[holeNo - 1];
+            const diff = v == null ? 0 : v - hole.par;
+            return (
+              <li key={p.id} className={`flex items-center gap-3 px-4 py-3 ${playing(p) ? "" : "opacity-50"}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{p.name}</p>
+                  <p className="text-xs text-slate">
+                    Plays {formatHandicap(p.ph)}
+                    {st > 0 && <span className="ml-1 font-bold text-forest-700">{"●".repeat(st)} gets {st}</span>}
+                    {st < 0 && <span className="ml-1 font-bold text-birdie">gives {-st}</span>}
+                    {!playing(p) && <span className="ml-1 font-bold uppercase">{p.status}</span>}
+                  </p>
+                </div>
+                {canEdit ? (
+                  <div className="flex items-center gap-1">
+                    <button className="h-12 w-12 rounded-xl border border-line text-2xl font-bold text-forest-800 active:bg-forest-50" aria-label={`One less for ${p.name}`} onClick={() => bump(p, -1)}>−</button>
+                    <span aria-live="polite" className={`w-12 text-center font-display text-3xl ${v == null ? "text-slate/50" : isSaved || isDraft ? (diff < 0 ? "text-birdie" : diff > 0 ? "text-bogey" : "text-charcoal") : "text-slate/50"}`}>
+                      {v ?? "–"}
+                    </span>
+                    <button className="h-12 w-12 rounded-xl border border-line text-2xl font-bold text-forest-800 active:bg-forest-50" aria-label={`One more for ${p.name}`} onClick={() => bump(p, 1)}>+</button>
+                  </div>
+                ) : (
+                  <span className="w-12 text-center font-display text-3xl">{saved(p, holeNo) ?? "–"}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {canEdit && (
+          <div className="space-y-2 border-t border-line p-4">
+            <button className="btn-primary min-h-14 w-full text-lg" disabled={pending} onClick={() => save(true)}>
+              {pending ? "Saving…" : pos < order.length - 1 ? `Save · next hole →` : "Save hole"}
+            </button>
+            {!unsavedHere && <p className="text-center text-xs text-slate">✓ Saved. Grey numbers are par: tap Save to record par.</p>}
+          </div>
+        )}
+      </section>
+
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm font-semibold ${msg.ok ? "text-forest-700" : "text-birdie"}`}>{msg.ok ? "✓ " : ""}{msg.text}</p>}
+
+      <section className="card p-4">
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Group so far</h2>
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate"><th className="py-1 font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Gross</th><th className="text-right font-semibold">Net</th></tr></thead>
+          <tbody>
+            {players.map((p) => {
+              const t = totals.find((x) => x.id === p.id)!;
+              return (
+                <tr key={p.id} className="border-t border-line">
+                  <td className="py-2 font-semibold">{p.name}</td>
+                  <td className="text-right">{t.thru}</td>
+                  <td className="text-right">{t.thru ? t.gross : "–"}</td>
+                  <td className="text-right font-semibold">{t.thru ? toPar(t.netToPar) : "–"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      {canEdit && !submitted && (
+        <section className="card space-y-2 p-4">
+          <p className="text-sm text-slate">{allDone ? "All 18 holes are in. Check the totals with your group, then submit." : "When all 18 holes are saved, submit the cards here."}</p>
+          <button className="btn-gold w-full" disabled={pending || !allDone} onClick={submit}>Submit cards</button>
+        </section>
+      )}
+      {submitted && <p className="card p-4 text-center font-semibold text-forest-800">✓ Cards submitted</p>}
+    </div>
+  );
+}

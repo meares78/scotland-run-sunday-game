@@ -1,0 +1,168 @@
+/**
+ * Game-day model: the shapes loaded from the database, and the pure glue that turns them
+ * into competition-engine input. No server-only imports, so it is unit-testable.
+ */
+import { computeCompetition, SUNDAY_GAME_RULES, type CompetitionResult, type Hole, type Participant, type RuleSet } from "@/engine/competition";
+import { calculateHandicaps, strokeAllocation } from "@/engine/handicap";
+import type { GameState } from "@/lib/data";
+import { fullName } from "@/lib/format";
+
+export interface Golfer {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  venmo_handle: string | null;
+  handicap_index: number | null;
+  preferred_tee_name: string | null;
+}
+
+export interface Tee {
+  id: string;
+  name: string;
+  gender: "M" | "F";
+  courseRating: number;
+  slope: number;
+  par: number;
+  /** Same label the profile form uses: "White", "Red (W)". */
+  label: string;
+}
+
+export interface Snapshot {
+  tee_set_id: string;
+  handicap_index: number;
+  course_handicap: number;
+  playing_handicap: number;
+  strokes: number[];
+}
+
+export interface FieldEntry {
+  golfer: Golfer;
+  status: "active" | "withdrawn" | "dnf" | "dq";
+}
+
+export interface GroupInfo {
+  id: string;
+  name: string;
+  position: number;
+  tee_time: string | null;
+  start_hole: number;
+  published: boolean;
+  members: string[];
+  scorekeeperId: string | null;
+}
+
+export interface HoleScore { gross: number; version: number }
+
+export interface Card {
+  id: string;
+  group_id: string;
+  status: "in_progress" | "submitted";
+  scores: (HoleScore | null)[]; // index 0 = hole 1
+}
+
+export interface GameDay {
+  game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null };
+  userId: string;
+  isAdmin: boolean;
+  canManage: boolean;
+  organizer: Golfer | null;
+  rules: RuleSet;
+  holes: Hole[];
+  tees: Tee[];
+  registered: Golfer[];
+  field: FieldEntry[];
+  snapshots: Record<string, Snapshot>;
+  groups: GroupInfo[];
+  cards: Record<string, Card>;
+  official: CompetitionResult | null;
+}
+
+export const teeLabel = (t: { name: string; gender: "M" | "F" }) => (t.gender === "F" ? `${t.name} (W)` : t.name);
+
+export const nameOf = (g: Golfer) => fullName(g);
+
+/** Field for the competition: everyone not withdrawn. */
+export const competingField = (day: GameDay) => day.field.filter((f) => f.status !== "withdrawn");
+
+/** Handicap snapshot for one golfer on one tee (strokes use the men's stroke index; women's is unknown). */
+export function buildSnapshot(index: number, tee: Tee, holes: Hole[], allowancePct = 100): Snapshot {
+  const h = calculateHandicaps(index, tee, allowancePct);
+  return {
+    tee_set_id: tee.id,
+    handicap_index: index,
+    course_handicap: h.courseHandicap,
+    playing_handicap: h.playingHandicap,
+    strokes: strokeAllocation(h.playingHandicap, holes.map((x) => x.strokeIndex)),
+  };
+}
+
+/** The tee a golfer would normally play: their profile preference, else the field default. */
+export function defaultTeeFor(golfer: Golfer, tees: Tee[], fallbackId: string): string {
+  return tees.find((t) => t.label === golfer.preferred_tee_name)?.id ?? fallbackId;
+}
+
+/** Engine input from the game day. Golfers without a handicap snapshot are left out. */
+export function competitionInput(day: GameDay): Participant[] {
+  return competingField(day)
+    .filter((f) => day.snapshots[f.golfer.id])
+    .map((f) => ({
+      id: f.golfer.id,
+      name: nameOf(f.golfer),
+      status: f.status as Participant["status"],
+      playingHandicap: day.snapshots[f.golfer.id].playing_handicap,
+      gross: day.holes.map((h) => day.cards[f.golfer.id]?.scores[h.number - 1]?.gross ?? null),
+    }));
+}
+
+export function liveCompetition(day: GameDay): CompetitionResult | null {
+  const input = competitionInput(day);
+  if (input.length === 0) return null;
+  return computeCompetition(day.holes, input, day.rules);
+}
+
+/** Split n golfers into foursomes, using threesomes where needed (9 -> 3,3,3; 10 -> 4,3,3). */
+export function groupSizes(n: number): number[] {
+  if (n <= 0) return [];
+  if (n <= 4) return [n];
+  const groups = Math.ceil(n / 4);
+  const base = Math.floor(n / groups);
+  const extra = n % groups;
+  return Array.from({ length: groups }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/** Holes in playing order for a group that starts on `startHole` (shotgun-friendly). */
+export function playingOrder(startHole: number, holes = 18): number[] {
+  return Array.from({ length: holes }, (_, i) => ((startHole - 1 + i) % holes) + 1);
+}
+
+export function holesCompleted(card: Card | undefined): number {
+  return card ? card.scores.filter(Boolean).length : 0;
+}
+
+/** Rules from the stored rule-set config, falling back to the confirmed Sunday Game rules. */
+export function rulesFromConfig(config: Partial<RuleSet> | null | undefined): RuleSet {
+  return { ...SUNDAY_GAME_RULES, ...(config ?? {}) };
+}
+
+/** Stable fingerprint of the engine input, stored with the official result. */
+export function inputFingerprint(day: GameDay): string {
+  const s = JSON.stringify({ holes: day.holes, rules: day.rules, field: competitionInput(day) });
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return `djb2:${h.toString(16)}:${s.length}`;
+}
+
+export const ENGINE_VERSION = "sunday-game-1";
+
+/** What phase the game is in, from the stored state plus the scores. */
+export function phase(day: GameDay): "signups" | "setup" | "playing" | "review" | "final" | "cancelled" {
+  const s = day.game.state;
+  if (s === "cancelled") return "cancelled";
+  if (s === "finalized") return "final";
+  if (s === "registration_open") return "signups";
+  if (s === "registration_closed") return "setup";
+  const active = day.field.filter((f) => f.status === "active");
+  const allIn = active.length > 0 && active.every((f) => day.cards[f.golfer.id]?.status === "submitted");
+  return allIn ? "review" : "playing";
+}

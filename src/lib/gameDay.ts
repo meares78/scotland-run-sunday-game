@@ -1,0 +1,144 @@
+import "server-only";
+import { getViewer, type GameState } from "@/lib/data";
+import type { CompetitionResult } from "@/engine/competition";
+import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type GroupInfo, type Snapshot, type Tee } from "@/lib/gameModel";
+
+const GOLFER = "id, first_name, last_name, email, venmo_handle, handicap_index, preferred_tee_name";
+
+type Row = Record<string, unknown>;
+const num = (v: unknown) => (v == null ? null : Number(v));
+const golfer = (p: Row): Golfer => ({ ...(p as unknown as Golfer), handicap_index: num(p.handicap_index) });
+
+/** Everything about one game needed for setup, scoring and results. */
+export async function getGameDay(gameId: string): Promise<GameDay | null> {
+  const { supabase, userId, isAdmin } = await getViewer();
+  const { data: game, error } = await supabase
+    .from("games")
+    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, rule_sets ( config )")
+    .eq("id", gameId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!game) return null;
+
+  const [holes, tees, org, regs, parts, snaps, groups, cards, results] = await Promise.all([
+    supabase.from("holes").select("hole_number, par, stroke_index_men").eq("course_version_id", game.course_version_id).order("hole_number"),
+    supabase.from("tee_sets").select("id, name, gender, course_rating, slope, par, sort_order").eq("course_version_id", game.course_version_id).order("sort_order"),
+    supabase.from("organizer_assignments").select(`user_id, profiles!organizer_assignments_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("active", true).maybeSingle(),
+    supabase.from("registrations").select(`profiles!registrations_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "registered"),
+    supabase.from("participants").select(`status, profiles!participants_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId),
+    supabase.from("handicap_snapshots").select("user_id, tee_set_id, handicap_index, course_handicap, playing_handicap, strokes").eq("game_id", gameId),
+    supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
+    supabase.from("scorecards").select("id, user_id, group_id, status, hole_scores ( hole_number, gross, version )").eq("game_id", gameId),
+    supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
+  ]);
+  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results]) if (r.error) throw r.error;
+
+  const byName = (a: Golfer, b: Golfer) => (a.last_name || a.email).localeCompare(b.last_name || b.email) || a.first_name.localeCompare(b.first_name);
+  const teeList: Tee[] = (tees.data ?? []).map((t) => ({
+    id: t.id, name: t.name, gender: t.gender, courseRating: Number(t.course_rating), slope: t.slope, par: t.par, label: teeLabel(t),
+  }));
+  const organizer = org.data?.profiles ? golfer(org.data.profiles as unknown as Row) : null;
+
+  const snapshots: Record<string, Snapshot> = {};
+  for (const s of snaps.data ?? []) {
+    snapshots[s.user_id] = {
+      tee_set_id: s.tee_set_id, handicap_index: Number(s.handicap_index), course_handicap: s.course_handicap,
+      playing_handicap: s.playing_handicap, strokes: s.strokes,
+    };
+  }
+
+  const groupList: GroupInfo[] = (groups.data ?? []).map((g) => ({
+    id: g.id, name: g.name, position: g.position, tee_time: g.tee_time, start_hole: g.start_hole, published: g.published,
+    members: [...(g.group_members ?? [])].sort((a, b) => a.position - b.position).map((m) => m.user_id),
+    scorekeeperId: (g.scorekeeper_assignments ?? []).find((k) => k.active)?.user_id ?? null,
+  }));
+
+  const cardMap: Record<string, Card> = {};
+  for (const c of cards.data ?? []) {
+    const scores: Card["scores"] = Array(18).fill(null);
+    for (const h of c.hole_scores ?? []) scores[h.hole_number - 1] = { gross: h.gross, version: h.version };
+    cardMap[c.user_id] = { id: c.id, group_id: c.group_id, status: c.status, scores };
+  }
+
+  const rules = rulesFromConfig((game.rule_sets as unknown as { config: Row } | null)?.config as never);
+
+  return {
+    game: {
+      id: game.id, game_date: game.game_date, state: game.state as GameState, is_demo: game.is_demo,
+      registration_closes_at: game.registration_closes_at, finalized_at: game.finalized_at,
+    },
+    userId,
+    isAdmin,
+    canManage: isAdmin || organizer?.id === userId,
+    organizer,
+    rules,
+    holes: (holes.data ?? []).map((h) => ({ number: h.hole_number, par: h.par, strokeIndex: h.stroke_index_men })),
+    tees: teeList,
+    registered: (regs.data ?? []).map((r) => golfer(r.profiles as unknown as Row)).sort(byName),
+    field: (parts.data ?? []).map((p) => ({ golfer: golfer(p.profiles as unknown as Row), status: p.status })).sort((a, b) => byName(a.golfer, b.golfer)),
+    snapshots,
+    groups: groupList,
+    cards: cardMap,
+    official: (results.data?.result as CompetitionResult | undefined) ?? null,
+  };
+}
+
+/** All golfers, for adding someone to the field. */
+export async function getAllGolfers(): Promise<Golfer[]> {
+  const { supabase } = await getViewer();
+  const { data, error } = await supabase.from("profiles").select(GOLFER).eq("is_demo", false).order("last_name");
+  if (error) throw error;
+  return (data ?? []).map((p) => golfer(p as Row));
+}
+
+/** Games the viewer is playing in or running that are underway (field locked, not yet final). Test game included. */
+export async function getActiveGameIds(): Promise<{ id: string; game_date: string; is_demo: boolean; state: GameState }[]> {
+  const { supabase, userId, isAdmin } = await getViewer();
+  const { data, error } = await supabase
+    .from("games")
+    .select("id, game_date, is_demo, state, participants ( user_id ), organizer_assignments ( user_id, active )")
+    .in("state", ["registration_closed", "groups_published", "ready_to_play", "in_progress", "scoring_complete", "pending_finalization"])
+    .order("is_demo")
+    .order("game_date");
+  if (error) throw error;
+  return (data ?? [])
+    .filter((g) => isAdmin || g.participants.some((p) => p.user_id === userId) || g.organizer_assignments.some((o) => o.active && o.user_id === userId))
+    .map(({ id, game_date, is_demo, state }) => ({ id, game_date, is_demo, state: state as GameState }));
+}
+
+/** The current test game, if any. */
+export async function getDemoGame(): Promise<{ id: string; game_date: string; state: GameState; mine: boolean } | null> {
+  const { supabase, userId } = await getViewer();
+  const { data } = await supabase
+    .from("games")
+    .select("id, game_date, state, registrations ( user_id, status )")
+    .eq("is_demo", true)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    id: data.id, game_date: data.game_date, state: data.state as GameState,
+    mine: data.registrations.some((r) => r.user_id === userId && r.status === "registered"),
+  };
+}
+
+/** Official results for every finalized game the viewer played, newest first. Test games excluded. */
+export async function getMyHistory() {
+  const { supabase, userId } = await getViewer();
+  const { data, error } = await supabase
+    .from("result_runs")
+    .select("result, games!inner ( id, game_date, is_demo, participants!inner ( user_id ) )")
+    .eq("official", true)
+    .is("retired_at", null)
+    .eq("games.is_demo", false)
+    .eq("games.participants.user_id", userId);
+  if (error) throw error;
+  return (data ?? [])
+    .map((r) => {
+      const g = r.games as unknown as { id: string; game_date: string };
+      const res = r.result as CompetitionResult;
+      return { gameId: g.id, game_date: g.game_date, result: res, me: res.players.find((p) => p.id === userId) ?? null };
+    })
+    .sort((a, b) => b.game_date.localeCompare(a.game_date));
+}

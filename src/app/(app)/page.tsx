@@ -3,9 +3,11 @@ import { getUpcomingGames, getViewer } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
+import { getActiveGameIds, getDemoGame } from "@/lib/gameDay";
 
 export default async function HomePage() {
-  const [{ profile }, games] = await Promise.all([getViewer(), getUpcomingGames()]);
+  const [{ profile, isAdmin }, games, demo, active] = await Promise.all([getViewer(), getUpcomingGames(), getDemoGame(), getActiveGameIds()]);
+  const liveReal = active.filter((g) => !g.is_demo);
   const next = games[0];
   const isGameDay = next?.game_date === todayEastern();
   const needsProfile = profile.handicap_index == null || !profile.first_name;
@@ -17,6 +19,23 @@ export default async function HomePage() {
       {needsProfile && (
         <Link href="/profile" className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
           <span className="font-semibold text-forest-950">Add your name and Handicap Index</span>
+          <span aria-hidden className="text-xl text-gold-600">→</span>
+        </Link>
+      )}
+
+      {liveReal.length > 0 && (
+        <Link href="/live" className="card flex items-center justify-between border-forest-700 bg-forest-800 p-4 text-white">
+          <span><span className="block font-display text-xl">Game day is on</span><span className="text-sm text-forest-100">Groups, scoring and the live leaderboard</span></span>
+          <span aria-hidden className="text-2xl text-gold-500">→</span>
+        </Link>
+      )}
+
+      {demo && (demo.mine || isAdmin) && (
+        <Link href={isAdmin ? `/games/${demo.id}/manage` : `/live?game=${demo.id}`} className="card flex items-center justify-between border-dashed border-gold-500 p-4">
+          <span>
+            <span className="block font-semibold text-forest-950">🧪 Test game</span>
+            <span className="text-sm text-slate">Practice groups and scoring. Doesn&apos;t count for money or history.</span>
+          </span>
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
       )}

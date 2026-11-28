@@ -36,6 +36,7 @@ export interface GameSummary {
   myStatus: "registered" | "withdrawn" | null;
   registrationOpen: boolean;
   groupsPublished: boolean;
+  isDemo: boolean;
 }
 
 export const getViewer = cache(async () => {
@@ -60,7 +61,7 @@ const GAME_SELECT = `
 `;
 
 type RawGame = {
-  id: string; game_date: string; state: GameState; registration_closes_at: string;
+  id: string; game_date: string; state: GameState; registration_closes_at: string; is_demo: boolean;
   rule_sets: { min_players: number } | null;
   registrations: { status: "registered" | "withdrawn"; user_id: string; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
@@ -84,6 +85,7 @@ function summarize(g: RawGame, userId: string): GameSummary {
     myStatus: mine?.status ?? null,
     registrationOpen: g.state === "registration_open" && new Date(g.registration_closes_at) > new Date(),
     groupsPublished: g.groups.some((x) => x.published),
+    isDemo: g.is_demo,
   };
 }
 
