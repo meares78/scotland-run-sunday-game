@@ -118,8 +118,8 @@ function Row({ p, me, tee }: { p: PlayerLine; me: boolean; tee?: string }) {
   return (
     <tr className={`border-t border-line ${me ? "bg-gold-100" : ""}`}>
       <td className="py-2.5 pl-3 font-semibold">{p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
-      <td className="max-w-0 truncate">
-        <span className="font-semibold">{p.name}</span>
+      <td className="py-1.5 pr-1">
+        <span className="block font-semibold leading-tight">{p.name}</span>
         <span className="block text-xs text-slate">{tee ? `${tee} · ` : ""}{formatHandicap(p.playingHandicap)}</span>
       </td>
       <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>
