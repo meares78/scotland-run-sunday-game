@@ -59,6 +59,9 @@ export interface Card {
   group_id: string;
   status: "in_progress" | "submitted";
   scores: (HoleScore | null)[]; // index 0 = hole 1
+  signedAt: string | null;
+  signedBy: string | null;
+  disputeNote: string | null;
 }
 
 export interface GameDay {
@@ -76,6 +79,8 @@ export interface GameDay {
   groups: GroupInfo[];
   cards: Record<string, Card>;
   official: CompetitionResult | null;
+  /** Organizer, final game, or the viewer has signed their own card: may see every score. */
+  canSeeAll: boolean;
 }
 
 export const teeLabel = (t: { name: string; gender: "M" | "F" }) => (t.gender === "F" ? `${t.name} (W)` : t.name);
@@ -156,13 +161,28 @@ export function inputFingerprint(day: GameDay): string {
 export const ENGINE_VERSION = "sunday-game-1";
 
 /** What phase the game is in, from the stored state plus the scores. */
-export function phase(day: GameDay): "signups" | "setup" | "playing" | "review" | "final" | "cancelled" {
+/** Submitted and signed by the golfer (or the organizer for them). */
+export const isSigned = (c: Card | undefined) => Boolean(c && c.status === "submitted" && c.signedAt);
+
+export function phase(day: GameDay): "signups" | "setup" | "playing" | "signing" | "review" | "final" | "cancelled" {
   const s = day.game.state;
   if (s === "cancelled") return "cancelled";
   if (s === "finalized") return "final";
   if (s === "registration_open") return "signups";
   if (s === "registration_closed") return "setup";
   const active = day.field.filter((f) => f.status === "active");
-  const allIn = active.length > 0 && active.every((f) => day.cards[f.golfer.id]?.status === "submitted");
-  return allIn ? "review" : "playing";
+  if (active.length === 0) return "playing";
+  if (active.every((f) => isSigned(day.cards[f.golfer.id]))) return "review";
+  if (active.every((f) => day.cards[f.golfer.id]?.status === "submitted")) return "signing";
+  return "playing";
+}
+
+/** Tee each golfer is playing, by golfer id ("White", "Red (W)"). */
+export function teesByGolfer(day: GameDay): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [u, s] of Object.entries(day.snapshots)) {
+    const t = day.tees.find((x) => x.id === s.tee_set_id);
+    if (t) out[u] = t.label;
+  }
+  return out;
 }

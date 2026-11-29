@@ -28,7 +28,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("participants").select(`status, profiles!participants_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId),
     supabase.from("handicap_snapshots").select("user_id, tee_set_id, handicap_index, course_handicap, playing_handicap, strokes").eq("game_id", gameId),
     supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
-    supabase.from("scorecards").select("id, user_id, group_id, status, hole_scores ( hole_number, gross, version )").eq("game_id", gameId),
+    supabase.from("scorecards").select("id, user_id, group_id, status, signed_at, signed_by, dispute_note, hole_scores ( hole_number, gross, version )").eq("game_id", gameId),
     supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
   ]);
   for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results]) if (r.error) throw r.error;
@@ -57,10 +57,14 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   for (const c of cards.data ?? []) {
     const scores: Card["scores"] = Array(18).fill(null);
     for (const h of c.hole_scores ?? []) scores[h.hole_number - 1] = { gross: h.gross, version: h.version };
-    cardMap[c.user_id] = { id: c.id, group_id: c.group_id, status: c.status, scores };
+    cardMap[c.user_id] = { id: c.id, group_id: c.group_id, status: c.status, scores, signedAt: c.signed_at, signedBy: c.signed_by, disputeNote: c.dispute_note };
   }
 
   const rules = rulesFromConfig((game.rule_sets as unknown as { config: Row } | null)?.config as never);
+
+  const canManage = isAdmin || organizer?.id === userId;
+  const mine = cardMap[userId];
+  const canSeeAll = canManage || game.state === "finalized" || Boolean(mine && mine.status === "submitted" && mine.signedAt);
 
   return {
     game: {
@@ -69,7 +73,8 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     },
     userId,
     isAdmin,
-    canManage: isAdmin || organizer?.id === userId,
+    canManage,
+    canSeeAll,
     organizer,
     rules,
     holes: (holes.data ?? []).map((h) => ({ number: h.hole_number, par: h.par, strokeIndex: h.stroke_index_men })),
@@ -141,4 +146,21 @@ export async function getMyHistory() {
       return { gameId: g.id, game_date: g.game_date, result: res, me: res.players.find((p) => p.id === userId) ?? null };
     })
     .sort((a, b) => b.game_date.localeCompare(a.game_date));
+}
+
+/** Cards waiting for the viewer's signature, in games not yet final. */
+export async function getCardsToSign(): Promise<{ gameId: string; game_date: string; is_demo: boolean }[]> {
+  const { supabase, userId } = await getViewer();
+  const { data, error } = await supabase
+    .from("scorecards")
+    .select("game_id, games!inner ( game_date, is_demo, state )")
+    .eq("user_id", userId)
+    .eq("status", "submitted")
+    .is("signed_at", null)
+    .neq("games.state", "finalized");
+  if (error) throw error;
+  return (data ?? []).map((c) => {
+    const g = c.games as unknown as { game_date: string; is_demo: boolean };
+    return { gameId: c.game_id, game_date: g.game_date, is_demo: g.is_demo };
+  });
 }

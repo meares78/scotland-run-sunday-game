@@ -16,13 +16,13 @@ function day(n: number, opts: Partial<GameDay> = {}): GameDay {
   const field = Array.from({ length: n }, (_, i) => ({ golfer: golfer(`g${i}`, i), status: "active" as const }));
   const snapshots = Object.fromEntries(field.map((f, i) => [f.golfer.id, buildSnapshot(i, tees[0], SCOTLAND_RUN_HOLES)]));
   const cards = Object.fromEntries(field.map((f, i) => [f.golfer.id, {
-    id: `c${i}`, group_id: "grp", status: "submitted" as const,
+    id: `c${i}`, group_id: "grp", status: "submitted" as const, signedAt: "2026-11-29T17:00:00Z", signedBy: f.golfer.id, disputeNote: null,
     scores: SCOTLAND_RUN_HOLES.map((h) => ({ gross: h.par + (i % 3), version: 1 })),
   }]));
   return {
     game: { id: "game", game_date: "2026-11-29", state: "groups_published", is_demo: true, registration_closes_at: "", finalized_at: null },
     userId: "g0", isAdmin: true, canManage: true, organizer: null, rules: SUNDAY_GAME_RULES,
-    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, ...opts,
+    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, canSeeAll: true, ...opts,
   };
 }
 
@@ -90,6 +90,11 @@ describe("game day -> engine", () => {
 
   it("knows the phase", () => {
     expect(phase(day(9))).toBe("review");
+    const unsigned = day(9);
+    unsigned.cards.g4.signedAt = null;
+    expect(phase(unsigned)).toBe("signing"); // all submitted, one signature missing
+    unsigned.field[4].status = "dnf";
+    expect(phase(unsigned)).toBe("review"); // DNF golfers don't need to sign
     const d = day(9);
     d.cards.g3.status = "in_progress";
     expect(phase(d)).toBe("playing");

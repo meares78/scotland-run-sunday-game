@@ -13,13 +13,19 @@ export interface ScorePlayer {
   cardId: string;
   status: "active" | "withdrawn" | "dnf" | "dq";
   scores: ({ gross: number; version: number } | null)[];
+  tee: string;
+  cardStatus: "in_progress" | "submitted";
+  signed: boolean;
+  disputeNote: string | null;
 }
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
-export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, submitted }: {
-  gameId: string; groupId: string; holes: Hole[]; order: number[]; players: ScorePlayer[]; canEdit: boolean; submitted: boolean;
+export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, submitted, isOrganizer = false }: {
+  gameId: string; groupId: string; holes: Hole[]; order: number[]; players: ScorePlayer[]; canEdit: boolean; submitted: boolean; isOrganizer?: boolean;
 }) {
+  /** Scorekeepers can't change a card that's already submitted; the organizer can. */
+  const editable = (p: ScorePlayer) => canEdit && (isOrganizer || p.cardStatus === "in_progress");
   const firstOpen = order.findIndex((h) => players.some((p) => p.status === "active" && !p.scores[h - 1]));
   const [pos, setPos] = useState(firstOpen === -1 ? 0 : firstOpen);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
@@ -56,6 +62,7 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
   const save = (advance: boolean) => {
     const writes: ScoreWrite[] = [];
     for (const p of players) {
+      if (!editable(p)) continue;
       const v = shown(p, holeNo);
       if (v == null || v === saved(p, holeNo)) continue;
       const k = `${key(p.id, holeNo)}=${v}`;
@@ -108,8 +115,15 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
 
   const unsavedHere = players.some((p) => drafts[key(p.id, holeNo)] != null) || (canEdit && !holeDone(holeNo));
 
+  const flagged = players.filter((p) => p.disputeNote && p.cardStatus === "in_progress");
+
   return (
     <div className="space-y-4">
+      {flagged.map((p) => (
+        <p key={p.id} role="alert" className="rounded-xl border border-birdie/40 bg-birdie/10 p-3 text-sm text-charcoal">
+          <b>{p.name} flagged their card:</b> “{p.disputeNote}”. Fix the hole below, then submit the cards again.
+        </p>
+      ))}
       <nav aria-label="Holes" className="-mx-4 overflow-x-auto px-4">
         <ol className="flex gap-1.5">
           {order.map((h, i) => (
@@ -144,13 +158,13 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{p.name}</p>
                   <p className="text-xs text-slate">
-                    Plays {formatHandicap(p.ph)}
+                    {p.tee ? `${p.tee} · ` : ""}plays {formatHandicap(p.ph)}
                     {st > 0 && <span className="ml-1 font-bold text-forest-700">{"●".repeat(st)} gets {st}</span>}
                     {st < 0 && <span className="ml-1 font-bold text-birdie">gives {-st}</span>}
                     {!playing(p) && <span className="ml-1 font-bold uppercase">{p.status}</span>}
                   </p>
                 </div>
-                {canEdit ? (
+                {editable(p) ? (
                   <div className="flex items-center gap-1">
                     <button className="h-12 w-12 rounded-xl border border-line text-2xl font-bold text-forest-800 active:bg-forest-50" aria-label={`One less for ${p.name}`} onClick={() => bump(p, -1)}>−</button>
                     <span aria-live="polite" className={`w-12 text-center font-display text-3xl ${v == null ? "text-slate/50" : isSaved || isDraft ? (diff < 0 ? "text-birdie" : diff > 0 ? "text-bogey" : "text-charcoal") : "text-slate/50"}`}>
@@ -203,7 +217,19 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
           <button className="btn-gold w-full" disabled={pending || !allDone} onClick={submit}>Submit cards</button>
         </section>
       )}
-      {submitted && <p className="card p-4 text-center font-semibold text-forest-800">✓ Cards submitted</p>}
+      {submitted && (
+        <div className="card p-4">
+          <p className="text-center font-semibold text-forest-800">✓ Cards submitted</p>
+          <ul className="mt-2 text-sm">
+            {players.map((p) => (
+              <li key={p.id} className="flex justify-between border-t border-line py-1.5">
+                <span>{p.name}</span>
+                <span className={p.signed ? "font-semibold text-forest-700" : "text-slate"}>{p.signed ? "✓ Signed" : "Waiting to sign"}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

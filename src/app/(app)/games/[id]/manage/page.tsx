@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAllGolfers, getGameDay } from "@/lib/gameDay";
-import { defaultTeeFor, holesCompleted, nameOf, phase } from "@/lib/gameModel";
+import { defaultTeeFor, holesCompleted, isSigned, nameOf, phase, teesByGolfer } from "@/lib/gameModel";
 import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { ActionButton } from "@/components/ActionButton";
@@ -12,7 +12,7 @@ import {
 
 export const metadata = { title: "Organizer" };
 
-const STEPS = ["Sign-ups", "Handicaps & groups", "Scoring", "Final results"] as const;
+const STEPS = ["Sign-ups", "Handicaps & groups", "Scoring & signing", "Final results"] as const;
 
 export default async function ManagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,6 +30,8 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
   const step = p === "signups" ? 0 : p === "setup" ? 1 : p === "final" ? 3 : 2;
   const active = day.field.filter((f) => f.status === "active");
   const fallbackTee = day.tees.find((t) => t.label === "White")?.id ?? day.tees[0]?.id ?? "";
+  const teeOf = teesByGolfer(day);
+  const unsigned = active.filter((f) => !isSigned(day.cards[f.golfer.id]));
 
   return (
     <div className="space-y-4">
@@ -68,7 +70,7 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
         <SetupSection id={id} day={day} fallbackTee={fallbackTee} />
       )}
 
-      {(p === "playing" || p === "review") && (
+      {(p === "playing" || p === "signing" || p === "review") && (
         <>
           <section className="card space-y-3 p-5">
             <div className="flex items-center justify-between">
@@ -93,11 +95,24 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
                     <ul className="mt-2 divide-y divide-line">
                       {g.members.map((u) => {
                         const f = day.field.find((x) => x.golfer.id === u)!;
+                        const card = day.cards[u];
+                        const signedNow = isSigned(card);
                         return (
-                          <li key={u} className="flex min-h-11 items-center justify-between gap-2 text-sm">
-                            <span>{nameOf(f.golfer)} <span className="text-slate">· {holesCompleted(day.cards[u])}/18</span></span>
-                            <StatusSelect gameId={id} userId={u} status={f.status}
-                              choices={[{ value: "active", label: "Playing" }, { value: "dnf", label: "DNF" }, { value: "dq", label: "DQ" }]} />
+                          <li key={u} className="py-2 text-sm">
+                            <div className="flex min-h-11 items-center justify-between gap-2">
+                              <span className="min-w-0">
+                                <span className="font-semibold">{nameOf(f.golfer)}</span>
+                                <span className="block text-xs text-slate">{teeOf[u] ?? ""} · {holesCompleted(card)}/18 · {signedNow ? <b className="text-forest-700">✓ signed</b> : card?.status === "submitted" ? "waiting to sign" : card?.disputeNote ? <b className="text-birdie">flagged</b> : "scoring"}</span>
+                              </span>
+                              <StatusSelect gameId={id} userId={u} status={f.status}
+                                choices={[{ value: "active", label: "Playing" }, { value: "dnf", label: "DNF" }, { value: "dq", label: "DQ" }]} />
+                            </div>
+                            {card?.disputeNote && card.status === "in_progress" && (
+                              <p className="mt-1 rounded-lg bg-birdie/10 p-2 text-xs">“{card.disputeNote}”</p>
+                            )}
+                            {card?.status === "submitted" && !signedNow && f.status === "active" && (
+                              <Link href={`/games/${id}/card?golfer=${u}`} className="mt-1 inline-block text-xs font-semibold text-forest-700 underline">Check card &amp; sign for them →</Link>
+                            )}
                           </li>
                         );
                       })}
@@ -119,12 +134,17 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
             <h2 className="font-display text-xl text-forest-900">4. Final results</h2>
             {p === "review" ? (
               <>
-                <p className="text-sm text-slate">Every card is in. Check the <Link className="font-semibold text-forest-700 underline" href={`/games/${id}/results`}>leaderboard</Link>, then make it official. After this, scores and payouts are locked.</p>
+                <p className="text-sm text-slate">Every card is in and signed. Check the <Link className="font-semibold text-forest-700 underline" href={`/games/${id}/results`}>leaderboard</Link>, then make it official. After this, scores and payouts are locked.</p>
                 <ActionButton action={finalizeGame.bind(null, id)} label="Make results official" pendingLabel="Finalizing…"
                   confirm="Lock scores and payouts for this game? This can't be undone." confirmLabel="Make it official" />
               </>
+            ) : p === "signing" ? (
+              <p className="text-sm text-slate">
+                All cards are submitted. Waiting for {unsigned.length} golfer{unsigned.length === 1 ? "" : "s"} to sign: <b>{unsigned.map((f) => f.golfer.first_name).join(", ")}</b>.
+                You can check and sign for anyone above.
+              </p>
             ) : (
-              <p className="text-sm text-slate">Available once every group&apos;s scorekeeper submits their cards ({day.groups.filter((g) => g.members.every((u) => day.cards[u]?.status === "submitted")).length} of {day.groups.length} so far).</p>
+              <p className="text-sm text-slate">Available once every group&apos;s cards are submitted and every golfer has signed ({day.groups.filter((g) => g.members.every((u) => day.cards[u]?.status === "submitted")).length} of {day.groups.length} groups submitted).</p>
             )}
           </section>
         </>

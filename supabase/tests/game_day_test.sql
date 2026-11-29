@@ -4,7 +4,8 @@ begin;
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000a1','admin@x.test','{"first_name":"Ada","last_name":"Admin"}'),
  ('00000000-0000-0000-0000-0000000000b1','g1@x.test','{"first_name":"Gus","last_name":"One"}'),
- ('00000000-0000-0000-0000-0000000000b2','g2@x.test','{"first_name":"Gil","last_name":"Two"}');
+ ('00000000-0000-0000-0000-0000000000b2','g2@x.test','{"first_name":"Gil","last_name":"Two"}'),
+ ('00000000-0000-0000-0000-0000000000c3','c3@x.test','{"first_name":"Cy","last_name":"Out"}');
 insert into public.app_admins values ('00000000-0000-0000-0000-0000000000a1');
 select public.ensure_upcoming_games();
 insert into public.registrations (game_id, user_id)
@@ -18,6 +19,22 @@ begin
   begin execute sql; exception when others then raise notice 'PASS (blocked): % [%]', label, sqlerrm; return; end;
   raise exception 'FAIL: % was allowed', label;
 end $$;
+set local role authenticated;
+
+-- 0. once the first game is finished, the test game copies the NEXT game's sign-ups
+reset role;
+update public.games set state = 'finalized' where id = (select id from public.games where not is_demo order by game_date limit 1);
+insert into public.registrations (game_id, user_id)
+  select id, '00000000-0000-0000-0000-0000000000c3' from public.games where not is_demo order by game_date offset 1 limit 1;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+set local role authenticated;
+do $$ declare g uuid := public.reset_demo_game(); begin
+  if exists (select 1 from public.registrations where game_id = g and user_id = '00000000-0000-0000-0000-0000000000b1') then raise exception 'FAIL: copied a finished game'; end if;
+  if not exists (select 1 from public.registrations where game_id = g and user_id = '00000000-0000-0000-0000-0000000000c3') then raise exception 'FAIL: did not copy next game'; end if;
+  raise notice 'PASS: test game copies the next unplayed game';
+end $$;
+reset role;
+update public.games set state = 'registration_open' where not is_demo;
 set local role authenticated;
 
 -- 1. a golfer cannot reset the test game
@@ -58,8 +75,51 @@ do $$ begin
 end $$;
 select pg_temp.expect_fail($q$select public.finalize_game((select id from t_demo), '{}'::jsonb, 'h', 'v1')$q$, 'golfer finalizes');
 
--- 5. organizer finalizes; game locks; second finalize refused
+-- 5. sign-off: scores are private until you sign; signatures required to finalize
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_fail($q$select public.finalize_game((select id from t_demo), '{}'::jsonb, 'h', 'v1')$q$, 'finalize before signatures');
+-- the scorekeeper can't forge a signature with a direct update
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.expect_fail($q$update public.scorecards set signed_at = now() where game_id = (select id from t_demo)$q$, 'scorekeeper forges signature');
+-- b1 can't sign someone else's card
+select pg_temp.expect_fail($q$select public.sign_scorecard((select id from public.scorecards where game_id = (select id from t_demo) and user_id = '00000000-0000-0000-0000-0000000000b2'))$q$, 'golfer signs another card');
+-- b2 flags a problem: card goes back to in progress with the note
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select public.dispute_scorecard((select id from public.scorecards where game_id = (select id from t_demo) and user_id = '00000000-0000-0000-0000-0000000000b2'), 'hole 1 was a 5');
+do $$ begin
+  if (select status::text || coalesce(dispute_note, '') from public.scorecards where game_id = (select id from t_demo) and user_id = '00000000-0000-0000-0000-0000000000b2') <> 'in_progresshole 1 was a 5'
+  then raise exception 'FAIL: dispute'; end if;
+  raise notice 'PASS: golfer flagged a problem, card reopened';
+end $$;
+-- keeper fixes and resubmits; b2 signs
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+select public.save_hole_score(c.id, 1::smallint, 5::smallint, 1, gen_random_uuid())
+  from public.scorecards c where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2';
+update public.scorecards set status = 'submitted', submitted_at = now() where game_id = (select id from t_demo) and status = 'in_progress';
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+select public.sign_scorecard((select id from public.scorecards where game_id = (select id from t_demo) and user_id = '00000000-0000-0000-0000-0000000000b2'));
+-- privacy: a3 (not in the game) can't see scores; b2 (signed) can
+do $$ begin
+  if (select count(*) from public.hole_scores) = 0 then raise exception 'FAIL: signed golfer sees no scores'; end if;
+  raise notice 'PASS: signed golfer sees scores';
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+do $$ begin
+  if (select count(*) from public.hole_scores) <> 0 then raise exception 'FAIL: outsider sees live scores'; end if;
+  raise notice 'PASS: unsigned outsider sees no live scores';
+end $$;
+-- organizer edits a signed card -> signature cleared; organizer signs for golfers
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.save_hole_score(c.id, 1::smallint, 6::smallint, 2, gen_random_uuid())
+  from public.scorecards c where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2';
+do $$ begin
+  if (select signed_at from public.scorecards where game_id = (select id from t_demo) and user_id = '00000000-0000-0000-0000-0000000000b2') is not null
+  then raise exception 'FAIL: signature kept after change'; end if;
+  raise notice 'PASS: score change cleared the signature';
+end $$;
+select public.sign_scorecard(id) from public.scorecards where game_id = (select id from t_demo);
+
+-- 6. organizer finalizes; game locks; second finalize refused
 select public.finalize_game((select id from t_demo), '{"ok":true}'::jsonb, 'h', 'v1');
 do $$ begin
   if (select state from public.games where id = (select id from t_demo)) <> 'finalized' then raise exception 'FAIL: not finalized'; end if;
@@ -68,7 +128,7 @@ do $$ begin
 end $$;
 select pg_temp.expect_fail($q$select public.finalize_game((select id from t_demo), '{}'::jsonb, 'h', 'v1')$q$, 'finalize twice');
 
--- 6. reset wipes the finished test game and starts again
+-- 7. reset wipes the finished test game and starts again
 create temp table t_demo2 as select public.reset_demo_game() as id;
 do $$ begin
   if exists (select 1 from public.games where id = (select id from t_demo)) then raise exception 'FAIL: old demo kept'; end if;

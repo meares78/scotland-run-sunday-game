@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
-import { nameOf, phase, playingOrder } from "@/lib/gameModel";
+import { isSigned, nameOf, phase, playingOrder } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { ScoreEntry, type ScorePlayer } from "./ScoreEntry";
@@ -14,15 +14,26 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
   if (!day) notFound();
   const group = day.groups.find((g) => g.id === groupId);
   if (!group || !group.published) notFound();
+  if (!day.canSeeAll && !group.members.includes(day.userId)) {
+    return (
+      <div className="space-y-3">
+        <Link href="/live" className="text-sm font-semibold text-forest-700">← Live</Link>
+        <p className="card p-5 text-slate">Other groups&apos; scores open up once you&apos;ve signed your own card.</p>
+      </div>
+    );
+  }
 
   const players: ScorePlayer[] = group.members.flatMap((u) => {
     const f = day.field.find((x) => x.golfer.id === u);
     const card = day.cards[u];
     const snap = day.snapshots[u];
     if (!f || !card || !snap) return [];
-    return [{ id: u, name: nameOf(f.golfer), ph: snap.playing_handicap, strokes: snap.strokes, cardId: card.id, status: f.status, scores: card.scores }];
+    return [{
+      id: u, name: nameOf(f.golfer), ph: snap.playing_handicap, strokes: snap.strokes, cardId: card.id, status: f.status, scores: card.scores,
+      tee: day.tees.find((t) => t.id === snap.tee_set_id)?.label ?? "", cardStatus: card.status, signed: isSigned(card), disputeNote: card.disputeNote,
+    }];
   });
-  const submitted = players.length > 0 && players.every((p) => day.cards[p.id].status === "submitted");
+  const submitted = players.length > 0 && players.every((p) => p.cardStatus === "submitted");
   const isKeeper = group.scorekeeperId === day.userId;
   const p = phase(day);
   const canEdit = p !== "final" && (day.canManage || (isKeeper && !submitted));
@@ -47,7 +58,7 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
         <p className="rounded-xl bg-gold-100 p-3 text-sm text-forest-950">You&apos;re the organizer, so you can fix any score here.</p>
       )}
       {!canEdit && p !== "final" && <AutoRefresh seconds={20} />}
-      <ScoreEntry gameId={id} groupId={groupId} holes={day.holes} order={playingOrder(group.start_hole)} players={players} canEdit={canEdit} submitted={submitted} />
+      <ScoreEntry gameId={id} groupId={groupId} holes={day.holes} order={playingOrder(group.start_hole)} players={players} canEdit={canEdit} submitted={submitted} isOrganizer={day.canManage} />
     </div>
   );
 }

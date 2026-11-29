@@ -344,12 +344,43 @@ export async function reopenGroupCards(gameId: string, groupId: string): Promise
   }) as Promise<Result>;
 }
 
+// ---------------------------------------------------------------- sign-off
+
+/** The golfer signs their own card, or the organizer signs for them. */
+export async function signCard(gameId: string, golferId: string): Promise<Result> {
+  return guard(async () => {
+    const day = await getGameDay(gameId);
+    if (!day) return fail("Game not found.");
+    const card = day.cards[golferId];
+    if (!card) return fail("Scorecard not found.");
+    if (golferId !== day.userId && !day.canManage) return fail("Only the golfer or the organizer can sign this card.");
+    const { supabase } = await viewer();
+    const { error } = await supabase.rpc("sign_scorecard", { p_card: card.id });
+    if (error) return fail(error);
+    return ok(golferId === day.userId ? "Card signed. The live leaderboard is open to you now." : "Signed for them.");
+  }) as Promise<Result>;
+}
+
+/** The golfer flags a problem; the card goes back to the scorekeeper with their note. */
+export async function flagCard(gameId: string, note: string): Promise<Result> {
+  return guard(async () => {
+    const day = await getGameDay(gameId);
+    if (!day) return fail("Game not found.");
+    const card = day.cards[day.userId];
+    if (!card) return fail("You don't have a card in this game.");
+    const { supabase } = await viewer();
+    const { error } = await supabase.rpc("dispute_scorecard", { p_card: card.id, p_note: note });
+    if (error) return fail(error);
+    return ok("Sent back to your scorekeeper. You'll be asked to sign again once it's fixed.");
+  }) as Promise<Result>;
+}
+
 // ---------------------------------------------------------------- results
 
 export async function finalizeGame(gameId: string): Promise<Result> {
   return guard(async () => {
     const day = await managed(gameId);
-    if (phase(day) !== "review") return fail("All cards need to be submitted first.");
+    if (phase(day) !== "review") return fail("Every playing golfer's card needs to be submitted and signed first.");
     const result = liveCompetition(day);
     if (!result) return fail("There's nothing to finalize.");
     if (!result.reconciliation.balanced) return fail("The money doesn't balance. Nothing was saved. Please report this.");

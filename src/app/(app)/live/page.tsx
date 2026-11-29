@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getActiveGameIds, getGameDay } from "@/lib/gameDay";
-import { liveCompetition, nameOf, phase } from "@/lib/gameModel";
+import { isSigned, liveCompetition, nameOf, phase, teesByGolfer } from "@/lib/gameModel";
+import { LeaderboardLocked } from "@/components/LeaderboardLocked";
 import { formatGameDate } from "@/lib/format";
 import { Leaderboard } from "@/components/Leaderboard";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -23,7 +24,9 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const day = (await getGameDay(current.id))!;
   const p = phase(day);
   const keeping = day.groups.filter((g) => g.published && g.scorekeeperId === day.userId);
-  const result = p === "playing" || p === "review" ? liveCompetition(day) : null;
+  const underway = p === "playing" || p === "signing" || p === "review";
+  const result = underway && day.canSeeAll ? liveCompetition(day) : null;
+  const myCard = day.cards[day.userId];
 
   return (
     <div className="space-y-4">
@@ -49,6 +52,19 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
+      {myCard?.status === "submitted" && !isSigned(myCard) && (
+        <Link href={`/games/${day.game.id}/card`} className="card flex items-center justify-between gap-3 border-forest-700 bg-forest-800 p-4 text-white">
+          <span>
+            <span className="block font-display text-xl">✍ Sign your scorecard</span>
+            <span className="text-sm text-forest-100">Check your hole-by-hole scores, then sign</span>
+          </span>
+          <span aria-hidden className="text-2xl text-gold-500">→</span>
+        </Link>
+      )}
+      {myCard && myCard.status === "in_progress" && myCard.disputeNote && (
+        <p className="rounded-xl bg-gold-100 p-3 text-sm text-forest-950">Your card went back to the scorekeeper: “{myCard.disputeNote}”. You&apos;ll be asked to sign again once it&apos;s fixed.</p>
+      )}
+
       {keeping.map((g) => {
         const done = g.members.every((u) => day.cards[u]?.status === "submitted");
         return (
@@ -69,13 +85,14 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
       {result && (
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Leaderboard</h2>
-          <Leaderboard result={result} final={false} meId={day.userId} />
+          <Leaderboard result={result} final={false} meId={day.userId} tees={teesByGolfer(day)} />
         </section>
       )}
+      {underway && !result && <LeaderboardLocked day={day} />}
 
       {day.groups.some((g) => g.published) && (
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Groups</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">{day.canSeeAll ? "Groups" : "Your group"}</h2>
           <GroupsList day={day} />
         </section>
       )}

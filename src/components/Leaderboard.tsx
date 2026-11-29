@@ -9,7 +9,7 @@ import { money } from "@/lib/format";
 const TABS = ["Low net", "Skins", "Twos", "Money"] as const;
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
-export function Leaderboard({ result, final, meId }: { result: CompetitionResult; final: boolean; meId: string }) {
+export function Leaderboard({ result, final, meId, tees = {} }: { result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string> }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Low net");
   const name = (id: string | null) => result.players.find((p) => p.id === id)?.name ?? "—";
   const projected = final ? "" : " (if it ended now)";
@@ -41,7 +41,7 @@ export function Leaderboard({ result, final, meId }: { result: CompetitionResult
               <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Net</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">$</th></tr>
             </thead>
             <tbody>
-              {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} />)}
+              {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} />)}
               {out.map((p) => (
                 <tr key={p.id} className="border-t border-line text-slate">
                   <td className="py-2.5 pl-3 text-xs font-bold uppercase">{p.status}</td>
@@ -114,13 +114,13 @@ export function Leaderboard({ result, final, meId }: { result: CompetitionResult
   );
 }
 
-function Row({ p, me }: { p: PlayerLine; me: boolean }) {
+function Row({ p, me, tee }: { p: PlayerLine; me: boolean; tee?: string }) {
   return (
     <tr className={`border-t border-line ${me ? "bg-gold-100" : ""}`}>
       <td className="py-2.5 pl-3 font-semibold">{p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
       <td className="max-w-0 truncate">
         <span className="font-semibold">{p.name}</span>
-        <span className="ml-1 text-xs text-slate">{formatHandicap(p.playingHandicap)}</span>
+        <span className="block text-xs text-slate">{tee ? `${tee} · ` : ""}{formatHandicap(p.playingHandicap)}</span>
       </td>
       <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>
       <td className={`text-right font-bold ${p.netToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.netToPar) : "–"}</td>

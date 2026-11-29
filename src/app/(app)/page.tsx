@@ -3,10 +3,10 @@ import { getUpcomingGames, getViewer } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
-import { getActiveGameIds, getDemoGame } from "@/lib/gameDay";
+import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 
 export default async function HomePage() {
-  const [{ profile, isAdmin }, games, demo, active] = await Promise.all([getViewer(), getUpcomingGames(), getDemoGame(), getActiveGameIds()]);
+  const [{ profile, isAdmin }, games, demo, active, toSign] = await Promise.all([getViewer(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign()]);
   const liveReal = active.filter((g) => !g.is_demo);
   const next = games[0];
   const isGameDay = next?.game_date === todayEastern();
@@ -22,6 +22,16 @@ export default async function HomePage() {
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
       )}
+
+      {toSign.map((c) => (
+        <Link key={c.gameId} href={`/games/${c.gameId}/card`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
+          <span>
+            <span className="block font-display text-xl text-forest-950">✍ Sign your scorecard</span>
+            <span className="text-sm text-forest-900">{c.is_demo ? "Test game" : "Your card is in"}: check it and sign to see the leaderboard</span>
+          </span>
+          <span aria-hidden className="text-2xl text-gold-600">→</span>
+        </Link>
+      ))}
 
       {liveReal.length > 0 && (
         <Link href="/live" className="card flex items-center justify-between border-forest-700 bg-forest-800 p-4 text-white">
