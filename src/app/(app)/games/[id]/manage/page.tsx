@@ -57,8 +57,15 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
             {day.registered.length} signed up · minimum {day.rules.minPlayers} for an official game.
             {!day.game.is_demo && ` Sign-ups close on their own at ${formatEastern(day.game.registration_closes_at, true)}, but nothing else happens until you lock the field here.`}
           </p>
+          <p className="text-sm text-slate">
+            {day.registered.filter((g) => !g.ownGroup).length} need a group · {day.registered.filter((g) => g.ownGroup).length} have their own
+          </p>
           <ul className="flex flex-wrap gap-1.5">
-            {day.registered.map((g) => <li key={g.id} className="pill bg-forest-50 text-forest-900">{nameOf(g)}</li>)}
+            {day.registered.map((g) => (
+              <li key={g.id} className={`pill ${g.ownGroup ? "bg-gold-100 text-forest-950" : "bg-forest-50 text-forest-900"}`} title={g.groupNote ?? undefined}>
+                {nameOf(g)}{g.ownGroup ? ` · own group${g.groupNote ? `: ${g.groupNote}` : ""}` : ""}
+              </li>
+            ))}
           </ul>
           <ActionButton action={closeSignups.bind(null, id)} label="Close sign-ups and lock the field"
             confirm={`Lock the field at ${day.registered.length} golfers? Golfers won't be able to sign up or withdraw themselves after this.`}
@@ -192,10 +199,17 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
     id: g.id, name: g.name, teeTime: g.tee_time?.slice(0, 5) ?? "", startHole: g.start_hole, keeperId: g.scorekeeperId,
     members: g.members.map((u) => {
       const f = day.field.find((x) => x.golfer.id === u)!;
-      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null };
+      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null, ownGroup: f.ownGroup };
     }),
   }));
-  const ungrouped = active.filter((f) => !grouped.has(f.golfer.id)).map((f) => ({ id: f.golfer.id, name: nameOf(f.golfer) }));
+  const ungrouped = active.filter((f) => !grouped.has(f.golfer.id))
+    .sort((a, b) => Number(b.ownGroup) - Number(a.ownGroup))
+    .map((f) => ({ id: f.golfer.id, name: nameOf(f.golfer), ownGroup: f.ownGroup, note: f.groupNote }));
+  const ownCount = active.filter((f) => f.ownGroup).length;
+  const isOwn = (u: string) => day.field.find((f) => f.golfer.id === u)?.ownGroup ?? false;
+  /** Random groups have been dealt: a group made only of golfers who asked to be grouped. */
+  const dealt = day.groups.some((g) => g.members.length > 0 && !g.members.some(isOwn));
+  const needCount = active.length - ownCount;
 
   return (
     <>
@@ -204,7 +218,10 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
         <ul className="divide-y divide-line">
           {[...active, ...withdrawn].map((f) => (
             <li key={f.golfer.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span className={f.status === "withdrawn" ? "text-slate line-through" : "font-semibold"}>{nameOf(f.golfer)}</span>
+              <span className="min-w-0">
+                <span className={`block ${f.status === "withdrawn" ? "text-slate line-through" : "font-semibold"}`}>{nameOf(f.golfer)}</span>
+                {f.ownGroup && <span className="block text-xs text-slate">Own group{f.groupNote ? `: ${f.groupNote}` : ""}</span>}
+              </span>
               <StatusSelect gameId={id} userId={f.golfer.id} status={f.status}
                 choices={[{ value: "active", label: "Playing" }, { value: "withdrawn", label: "Withdrawn" }]} />
             </li>
@@ -231,20 +248,25 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
           <h2 className="font-display text-xl text-forest-900">2c. Groups</h2>
           {day.groups.length > 0 && <ActionButton action={addGroup.bind(null, id)} label="+ Group" className="btn-quiet min-h-10 px-3 text-sm" />}
         </div>
-        {day.groups.length === 0 ? (
-          <p className="text-sm text-slate">Make random foursomes (threesomes where the numbers need it), then adjust.</p>
-        ) : (
+        <p className="text-sm text-slate">
+          {needCount} need a group · {ownCount} have their own.
+          {ownCount > 0 && " Link up own groups with “Put in… → + New group”, then make random groups for everyone else."}
+          {" "}Every group needs at least 2 golfers from the game.
+        </p>
+        {(day.groups.length > 0 || ungrouped.length > 0) && (
           <GroupsEditor gameId={id} groups={groupEdits} ungrouped={ungrouped} />
         )}
-        <ActionButton action={makeGroups.bind(null, id)} label={day.groups.length ? "Shuffle new random groups" : "Make groups"}
-          className={day.groups.length ? "btn-quiet w-full text-sm" : "btn-outline w-full"}
-          confirm={day.groups.length ? "Replace these groups with a new random draw?" : undefined} confirmLabel="Shuffle" />
+        <ActionButton action={makeGroups.bind(null, id)}
+          label={dealt ? "Shuffle random groups" : "Make random groups for golfers who need one"}
+          className={dealt ? "btn-quiet w-full text-sm" : "btn-outline w-full"}
+          confirm={dealt ? "Re-deal the golfers who needed a group? Own groups stay as they are." : undefined} confirmLabel="Shuffle" />
       </section>
 
       <section className="card space-y-3 p-5">
         <h2 className="font-display text-xl text-forest-900">2d. Publish</h2>
         <p className="text-sm text-slate">
           {allSaved ? "✓ Handicaps saved." : "Save handicaps first."} {day.groups.length && ungrouped.length === 0 ? "✓ Everyone has a group." : "Put everyone in a group."}
+          {" "}{groupEdits.some((g) => g.members.length === 1) ? "A group has only 1 golfer from the game." : ""}
           {" "}Publishing shows the groups to everyone and lets scorekeepers start.
         </p>
         <ActionButton action={publishGroups.bind(null, id)} label="Publish groups" pendingLabel="Publishing…" />

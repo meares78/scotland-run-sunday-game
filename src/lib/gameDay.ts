@@ -24,7 +24,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("holes").select("hole_number, par, stroke_index_men").eq("course_version_id", game.course_version_id).order("hole_number"),
     supabase.from("tee_sets").select("id, name, gender, course_rating, slope, par, sort_order").eq("course_version_id", game.course_version_id).order("sort_order"),
     supabase.from("organizer_assignments").select(`user_id, profiles!organizer_assignments_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("active", true).maybeSingle(),
-    supabase.from("registrations").select(`profiles!registrations_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "registered"),
+    supabase.from("registrations").select(`user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "registered"),
     supabase.from("participants").select(`status, profiles!participants_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId),
     supabase.from("handicap_snapshots").select("user_id, tee_set_id, handicap_index, course_handicap, playing_handicap, strokes").eq("game_id", gameId),
     supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
@@ -79,8 +79,12 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     rules,
     holes: (holes.data ?? []).map((h) => ({ number: h.hole_number, par: h.par, strokeIndex: h.stroke_index_men })),
     tees: teeList,
-    registered: (regs.data ?? []).map((r) => golfer(r.profiles as unknown as Row)).sort(byName),
-    field: (parts.data ?? []).map((p) => ({ golfer: golfer(p.profiles as unknown as Row), status: p.status })).sort((a, b) => byName(a.golfer, b.golfer)),
+    registered: (regs.data ?? []).map((r) => ({ ...golfer(r.profiles as unknown as Row), ownGroup: r.has_own_group, groupNote: r.group_note })).sort(byName),
+    field: (parts.data ?? []).map((p) => {
+      const g = golfer(p.profiles as unknown as Row);
+      const reg = (regs.data ?? []).find((r) => r.user_id === g.id);
+      return { golfer: g, status: p.status, ownGroup: reg?.has_own_group ?? false, groupNote: reg?.group_note ?? null };
+    }).sort((a, b) => byName(a.golfer, b.golfer)),
     snapshots,
     groups: groupList,
     cards: cardMap,

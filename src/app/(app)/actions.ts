@@ -38,6 +38,18 @@ export async function registerForGame(gameId: string): Promise<ActionResult> {
   return done();
 }
 
+/** "Put me in a group" or "I have my own group" (+ who with). Changeable until sign-ups close. */
+export async function setGroupPreference(gameId: string, ownGroup: boolean, note: string): Promise<ActionResult> {
+  const { supabase, userId } = await viewer();
+  const { error } = await supabase
+    .from("registrations")
+    .update({ has_own_group: ownGroup, group_note: ownGroup ? note.trim().slice(0, 120) || null : null })
+    .eq("game_id", gameId).eq("user_id", userId).eq("status", "registered")
+    .select("id").single();
+  if (error) return { ok: false, error: friendly(error.message) };
+  return done();
+}
+
 export async function withdrawFromGame(gameId: string): Promise<ActionResult> {
   const { supabase, userId } = await viewer();
   const { error } = await supabase

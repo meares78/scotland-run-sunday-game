@@ -133,10 +133,12 @@ export interface GroupEdit {
   teeTime: string;
   startHole: number;
   keeperId: string | null;
-  members: { id: string; name: string; ph: number | null }[];
+  members: { id: string; name: string; ph: number | null; ownGroup: boolean }[];
 }
 
-export function GroupsEditor({ gameId, groups, ungrouped }: { gameId: string; groups: GroupEdit[]; ungrouped: { id: string; name: string }[] }) {
+export function GroupsEditor({ gameId, groups, ungrouped }: {
+  gameId: string; groups: GroupEdit[]; ungrouped: { id: string; name: string; ownGroup: boolean; note: string | null }[];
+}) {
   const { pending, error, run } = useRunner();
   const names = useMemo(() => groups.map((g) => ({ id: g.id, name: g.name })), [groups]);
   return (
@@ -148,11 +150,15 @@ export function GroupsEditor({ gameId, groups, ungrouped }: { gameId: string; gr
           <ul className="space-y-2">
             {ungrouped.map((u) => (
               <li key={u.id} className="flex items-center justify-between gap-2">
-                <span className="font-semibold">{u.name}</span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">{u.name}</span>
+                  {u.ownGroup && <span className="block text-xs text-forest-900">Own group{u.note ? `: ${u.note}` : ""}</span>}
+                </span>
                 <select className="rounded-lg border border-line bg-paper px-2 py-1.5 text-sm" aria-label={`Group for ${u.name}`} value="" disabled={pending}
                   onChange={(e) => e.target.value && run(() => moveGolfer(gameId, u.id, e.target.value))}>
                   <option value="">Put in…</option>
                   {names.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+                  <option value="new">+ New group</option>
                 </select>
               </li>
             ))}
@@ -177,6 +183,9 @@ export function GroupsEditor({ gameId, groups, ungrouped }: { gameId: string; gr
               </select>
             </label>
           </div>
+          {g.members.length === 1 && (
+            <p className="mb-1 text-xs font-semibold text-birdie">Needs at least one more golfer from the game.</p>
+          )}
           {g.members.length === 0 ? (
             <p className="text-sm text-slate">Empty. Move golfers here, or leave it and it&apos;s removed when you publish.</p>
           ) : (
@@ -186,10 +195,12 @@ export function GroupsEditor({ gameId, groups, ungrouped }: { gameId: string; gr
                   <span className="min-w-0 truncate">
                     <span className="font-semibold">{m.name}</span>
                     <span className="ml-2 text-sm text-slate">{m.ph == null ? "" : formatHandicap(m.ph)}</span>
+                    {m.ownGroup && <span className="ml-2 pill bg-gold-100 text-forest-950">own group</span>}
                   </span>
                   <select className="shrink-0 rounded-lg border border-line bg-paper px-2 py-1.5 text-sm" aria-label={`Move ${m.name}`} value={g.id} disabled={pending}
                     onChange={(e) => run(() => moveGolfer(gameId, m.id, e.target.value))}>
                     {names.map((n) => <option key={n.id} value={n.id}>{n.id === g.id ? n.name : `→ ${n.name}`}</option>)}
+                    <option value="new">→ New group</option>
                   </select>
                 </li>
               ))}

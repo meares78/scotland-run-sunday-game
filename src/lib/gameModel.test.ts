@@ -13,7 +13,7 @@ const golfer = (id: string, idx: number | null, tee: string | null = null): Golf
 });
 
 function day(n: number, opts: Partial<GameDay> = {}): GameDay {
-  const field = Array.from({ length: n }, (_, i) => ({ golfer: golfer(`g${i}`, i), status: "active" as const }));
+  const field = Array.from({ length: n }, (_, i) => ({ golfer: golfer(`g${i}`, i), status: "active" as const, ownGroup: false, groupNote: null }));
   const snapshots = Object.fromEntries(field.map((f, i) => [f.golfer.id, buildSnapshot(i, tees[0], SCOTLAND_RUN_HOLES)]));
   const cards = Object.fromEntries(field.map((f, i) => [f.golfer.id, {
     id: `c${i}`, group_id: "grp", status: "submitted" as const, signedAt: "2026-11-29T17:00:00Z", signedBy: f.golfer.id, disputeNote: null,

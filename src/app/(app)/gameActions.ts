@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getGameDay } from "@/lib/gameDay";
-import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, phase } from "@/lib/gameModel";
+import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase } from "@/lib/gameModel";
 import { parseHandicapIndex } from "@/engine/handicap";
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -144,24 +144,39 @@ export async function saveHandicaps(gameId: string, entries: { userId: string; i
 
 // ---------------------------------------------------------------- groups
 
+/**
+ * Random groups for the golfers who asked to be put in one. Groups the organizer has built for
+ * own-group golfers are kept as they are; everyone else is re-dealt.
+ */
 export async function makeGroups(gameId: string): Promise<Result> {
   return guard(async () => {
     const day = await managed(gameId);
     if (phase(day) !== "setup") return fail("Groups are already out.");
-    const players = day.field.filter((f) => f.status === "active").map((f) => f.golfer.id);
-    if (players.length === 0) return fail("No one is in the field.");
+    const own = new Set(day.field.filter((f) => f.ownGroup).map((f) => f.golfer.id));
+    const kept = day.groups.filter((g) => g.members.some((u) => own.has(u)));
+    const inKept = new Set(kept.flatMap((g) => g.members));
+    const players = day.field.filter((f) => f.status === "active" && !f.ownGroup && !inKept.has(f.golfer.id)).map((f) => f.golfer.id);
     for (let i = players.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [players[i], players[j]] = [players[j], players[i]];
     }
     const { supabase, userId: me } = await viewer();
-    const { error: delErr } = await supabase.from("groups").delete().eq("game_id", gameId);
-    if (delErr) return fail(delErr);
+    const drop = day.groups.filter((g) => !kept.includes(g)).map((g) => g.id);
+    if (drop.length) {
+      const { error } = await supabase.from("groups").delete().in("id", drop);
+      if (error) return fail(error);
+    }
+    // renumber the kept groups first, then deal the rest after them
+    for (let i = 0; i < kept.length; i++) {
+      await supabase.from("groups").update({ name: `Group ${i + 1}`, position: i + 1 }).eq("id", kept[i].id);
+    }
+    if (players.length === 0) return ok(kept.length ? "Own groups kept. No one else needs a group." : "No one needs a group.");
     let k = 0;
     const sizes = groupSizes(players.length);
     for (let gi = 0; gi < sizes.length; gi++) {
+      const n = kept.length + gi + 1;
       const { data: g, error } = await supabase.from("groups")
-        .insert({ game_id: gameId, name: `Group ${gi + 1}`, position: gi + 1, start_hole: 1 })
+        .insert({ game_id: gameId, name: `Group ${n}`, position: n, start_hole: 1 })
         .select("id").single();
       if (error) return fail(error);
       const members = players.slice(k, k + sizes[gi]);
@@ -169,12 +184,12 @@ export async function makeGroups(gameId: string): Promise<Result> {
       const { error: mErr } = await supabase.from("group_members")
         .insert(members.map((u, pos) => ({ group_id: g.id, game_id: gameId, user_id: u, position: pos })));
       if (mErr) return fail(mErr);
-      // The organizer keeps score for their own group by default; otherwise the first golfer listed.
       const keeper = members.includes(me) ? me : members[0];
       const { error: kErr } = await supabase.from("scorekeeper_assignments").insert({ group_id: g.id, user_id: keeper });
       if (kErr) return fail(kErr);
     }
-    return ok(`${sizes.length} groups made. Move golfers around if you like, then publish.`);
+    const single = sizes.includes(1) ? " One golfer is on their own: add them to another group." : "";
+    return ok(`${sizes.length} group${sizes.length === 1 ? "" : "s"} made for golfers who needed one.${single}`);
   }) as Promise<Result>;
 }
 
@@ -194,6 +209,14 @@ export async function moveGolfer(gameId: string, userId: string, toGroupId: stri
   return guard(async () => {
     const day = await managed(gameId);
     if (phase(day) !== "setup") return fail("Take the groups back before moving golfers.");
+    if (toGroupId === "new") {
+      const n = day.groups.length + 1;
+      const { supabase } = await viewer();
+      const { data, error } = await supabase.from("groups").insert({ game_id: gameId, name: `Group ${n}`, position: n, start_hole: 1 }).select("id").single();
+      if (error) return fail(error);
+      day.groups.push({ id: data.id, name: `Group ${n}`, position: n, tee_time: null, start_hole: 1, published: false, members: [], scorekeeperId: null });
+      toGroupId = data.id;
+    }
     const target = day.groups.find((g) => g.id === toGroupId);
     if (!target) return fail("Group not found.");
     const from = day.groups.find((g) => g.members.includes(userId));
@@ -258,6 +281,9 @@ export async function publishGroups(gameId: string): Promise<Result> {
     const ungrouped = active.filter((f) => !grouped.has(f.golfer.id));
     if (ungrouped.length) return fail(`Put everyone in a group first (missing: ${ungrouped.map((f) => f.golfer.first_name).join(", ")}).`);
     const used = day.groups.filter((g) => g.members.length > 0);
+    const isActive = (u: string) => day.field.some((f) => f.golfer.id === u && f.status === "active");
+    const tooSmall = used.filter((g) => g.members.filter(isActive).length < MIN_GAME_GOLFERS_PER_GROUP);
+    if (tooSmall.length) return fail(`Every group needs at least ${MIN_GAME_GOLFERS_PER_GROUP} golfers from the game (${tooSmall.map((g) => g.name).join(", ")} ${tooSmall.length === 1 ? "has" : "have"} fewer).`);
     const noKeeper = used.filter((g) => !g.scorekeeperId || !g.members.includes(g.scorekeeperId));
     if (noKeeper.length) return fail(`Pick a scorekeeper for ${noKeeper.map((g) => g.name).join(", ")}.`);
 

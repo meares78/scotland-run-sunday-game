@@ -39,7 +39,13 @@ export interface Snapshot {
 export interface FieldEntry {
   golfer: Golfer;
   status: "active" | "withdrawn" | "dnf" | "dq";
+  /** Said at sign-up they already have a group (organizer links them up). */
+  ownGroup: boolean;
+  groupNote: string | null;
 }
+
+/** Fewest golfers from the game allowed in a group (someone has to check each card). */
+export const MIN_GAME_GOLFERS_PER_GROUP = 2;
 
 export interface GroupInfo {
   id: string;
@@ -73,7 +79,7 @@ export interface GameDay {
   rules: RuleSet;
   holes: Hole[];
   tees: Tee[];
-  registered: Golfer[];
+  registered: (Golfer & { ownGroup: boolean; groupNote: string | null })[];
   field: FieldEntry[];
   snapshots: Record<string, Snapshot>;
   groups: GroupInfo[];

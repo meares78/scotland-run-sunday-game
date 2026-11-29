@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGame, getViewer } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName } from "@/lib/format";
-import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
+import { GroupChoice, ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
 import { Avatar } from "@/components/Avatar";
 import { VenmoLink } from "@/components/VenmoLink";
@@ -48,6 +48,9 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
       <section className="card space-y-4 p-5">
         <FieldStatus count={game.registered.length} min={game.min_players} />
         <ImInButton gameId={game.id} registered={game.myStatus === "registered"} open={game.registrationOpen} />
+        {game.myStatus === "registered" && !game.groupsPublished && (
+          <GroupChoice key={`${game.myOwnGroup}${game.myGroupNote}`} gameId={game.id} ownGroup={game.myOwnGroup} note={game.myGroupNote} open={game.registrationOpen} />
+        )}
         <div className="flex items-center justify-between rounded-xl bg-cream p-3 text-sm">
           <span className="text-slate">Organizer</span>
           <span className="flex items-center gap-2 font-semibold">{game.organizer ? fullName(game.organizer) : "Not yet"}{game.organizer && <VenmoLink handle={game.organizer.venmo_handle} compact />}</span>
@@ -66,7 +69,10 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
               <li key={p.id} className="flex min-h-14 items-center gap-3 px-4">
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
-                <span className="min-w-0 flex-1 truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}</span>
+                  {p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
+                </span>
                 <VenmoLink handle={p.venmo_handle} />
               </li>
             ))}

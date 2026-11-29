@@ -31,9 +31,11 @@ export interface GameSummary {
   state: GameState;
   registration_closes_at: string;
   min_players: number;
-  registered: PersonLite[];
+  registered: (PersonLite & { ownGroup: boolean; groupNote: string | null })[];
   organizer: PersonLite | null;
   myStatus: "registered" | "withdrawn" | null;
+  myOwnGroup: boolean;
+  myGroupNote: string | null;
   registrationOpen: boolean;
   groupsPublished: boolean;
   isDemo: boolean;
@@ -55,7 +57,7 @@ export const getViewer = cache(async () => {
 const GAME_SELECT = `
   id, game_date, state, registration_closes_at, is_demo,
   rule_sets ( min_players ),
-  registrations!registrations_game_id_fkey ( status, user_id, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
+  registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   groups ( published )
 `;
@@ -63,7 +65,7 @@ const GAME_SELECT = `
 type RawGame = {
   id: string; game_date: string; state: GameState; registration_closes_at: string; is_demo: boolean;
   rule_sets: { min_players: number } | null;
-  registrations: { status: "registered" | "withdrawn"; user_id: string; profiles: PersonLite | null }[];
+  registrations: { status: "registered" | "withdrawn"; user_id: string; has_own_group: boolean; group_note: string | null; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
   groups: { published: boolean }[];
 };
@@ -71,7 +73,7 @@ type RawGame = {
 function summarize(g: RawGame, userId: string): GameSummary {
   const registered = g.registrations
     .filter((r) => r.status === "registered" && r.profiles)
-    .map((r) => r.profiles!)
+    .map((r) => ({ ...r.profiles!, ownGroup: r.has_own_group, groupNote: r.group_note }))
     .sort((a, b) => (a.last_name || a.email).localeCompare(b.last_name || b.email));
   const mine = g.registrations.find((r) => r.user_id === userId);
   return {
@@ -83,6 +85,8 @@ function summarize(g: RawGame, userId: string): GameSummary {
     registered,
     organizer: g.organizer_assignments.find((o) => o.active)?.profiles ?? null,
     myStatus: mine?.status ?? null,
+    myOwnGroup: mine?.has_own_group ?? false,
+    myGroupNote: mine?.group_note ?? null,
     registrationOpen: g.state === "registration_open" && new Date(g.registration_closes_at) > new Date(),
     groupsPublished: g.groups.some((x) => x.published),
     isDemo: g.is_demo,
