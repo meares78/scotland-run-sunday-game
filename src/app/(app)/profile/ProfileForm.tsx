@@ -8,6 +8,7 @@ import { HandicapInput } from "@/components/HandicapInput";
 export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_text: string }; tees: string[] }) {
   const [state, action, pending] = useActionState(updateProfile, null);
   const [hi, setHi] = useState(profile.handicap_text);
+  const [tee, setTee] = useState(profile.preferred_tee_name ?? "");
   return (
     <form action={action} className="card space-y-4 p-5">
       <div className="grid grid-cols-2 gap-3">
@@ -50,7 +51,8 @@ export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_t
       <p className="-mt-2 text-xs text-slate">Plus handicap? Tap the “+” button, e.g. +1.2.</p>
       <div>
         <label className="label" htmlFor="preferred_tee_name">Usual tees</label>
-        <select className="field" id="preferred_tee_name" name="preferred_tee_name" defaultValue={profile.preferred_tee_name ?? ""}>
+        {/* Controlled: after a save React resets uncontrolled fields, and a select would snap back to the tee it first loaded with. */}
+        <select className="field" id="preferred_tee_name" name="preferred_tee_name" value={tee} onChange={(e) => setTee(e.target.value)}>
           <option value="">Choose…</option>
           {tees.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
