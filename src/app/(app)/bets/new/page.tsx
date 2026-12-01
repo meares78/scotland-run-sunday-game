@@ -36,7 +36,7 @@ export default async function NewBetPage({ searchParams }: { searchParams: Promi
         <p className="eyebrow">{formatGameDate(day.game.game_date, "long")}{day.game.is_demo ? " · Test game" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">Bet {nameOf(opp)}</h1>
         <p className="text-sm text-slate">
-          Nassau: front 9, back 9 and the 18, plus birdies.
+          Nassau: three match-play matches (front 9, back 9 and the 18), plus birdies.
           {mine.ph != null && theirs.ph != null && ` You play ${formatHandicap(mine.ph)}, ${opp.first_name} plays ${formatHandicap(theirs.ph)}.`}
         </p>
       </header>

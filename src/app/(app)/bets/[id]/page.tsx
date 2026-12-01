@@ -29,7 +29,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
     : `${receiver!.first_name} gets ${diff} stroke${diff === 1 ? "" : "s"}${p.estimate || o.estimate ? " (about, until handicaps are locked)" : ""}`;
   const r = bet.result;
   const label = (side: "a" | "b" | "push" | "void") =>
-    side === "a" ? `${bet.proposer.first_name} wins` : side === "b" ? `${bet.opponent.first_name} wins` : side === "push" ? "Push" : "No result (incomplete)";
+    side === "a" ? `${bet.proposer.first_name} wins` : side === "b" ? `${bet.opponent.first_name} wins` : side === "push" ? "All square" : "No result (not finished)";
   const viewerNet = mine ? netFor(bet, me) : 0;
   const winner = r ? (r.totalCents > 0 ? bet.proposer : r.totalCents < 0 ? bet.opponent : null) : null;
   const loser = winner ? (winner.id === bet.proposer.id ? bet.opponent : bet.proposer) : null;
@@ -50,7 +50,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
 
       <section className="card space-y-2 p-5">
         <p className="font-display text-2xl text-forest-900">{betTerms(bet)}</p>
-        <p className="text-sm text-slate">Front 9 · Back 9 · Overall{bet.birdieCents ? " · per gross birdie" : ""}. Ties push.</p>
+        <p className="text-sm text-slate">Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? " Plus every gross birdie pays." : ""}</p>
         {bet.kind === "net" && <p className="text-sm font-semibold text-forest-800">{strokeLine}</p>}
         {p.ph != null && o.ph != null && (
           <p className="text-xs text-slate">{bet.proposer.first_name} plays {formatHandicap(p.ph)} · {bet.opponent.first_name} plays {formatHandicap(o.ph)}</p>
@@ -65,17 +65,21 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
 
       {r && (
         <section className="card overflow-hidden">
+          <p className="px-4 pt-3 text-xs text-slate">Holes won in each match{bet.kind === "net" ? ", net of strokes" : ""}.</p>
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-4 font-semibold"> </th><th className="text-right font-semibold">{bet.proposer.first_name}</th><th className="text-right font-semibold">{bet.opponent.first_name}</th><th className="pr-4 text-right font-semibold">Result</th></tr>
+              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="text-right font-semibold" title="Holes won">{bet.proposer.first_name}</th><th className="text-right font-semibold" title="Holes won">{bet.opponent.first_name}</th><th className="pr-4 text-right font-semibold">Result</th></tr>
             </thead>
             <tbody>
               {r.segments.map((s) => (
                 <tr key={s.name} className="border-t border-line">
                   <td className="py-2.5 pl-4 font-semibold">{s.name}</td>
-                  <td className="text-right">{s.aScore ?? "–"}</td>
-                  <td className="text-right">{s.bScore ?? "–"}</td>
-                  <td className="pr-4 text-right">{label(s.outcome)}{s.cents ? ` $${Math.abs(s.cents) / 100}` : ""}</td>
+                  <td className="text-right">{s.outcome === "void" ? "–" : s.aHoles}</td>
+                  <td className="text-right">{s.outcome === "void" ? "–" : s.bHoles}</td>
+                  <td className="pr-4 text-right">
+                    {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
+                    {s.cents ? <span className="block text-xs text-slate">${Math.abs(s.cents) / 100}</span> : null}
+                  </td>
                 </tr>
               ))}
               <tr className="border-t border-line">

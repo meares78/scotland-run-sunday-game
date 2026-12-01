@@ -51,9 +51,9 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
         ))}
       </div>
       <div className="grid grid-cols-3 gap-2">
-        {field("front", "Front 9", "Holes 1–9")}
-        {field("back", "Back 9", "Holes 10–18")}
-        {field("overall", "Overall", "All 18")}
+        {field("front", "Front 9", "Match, holes 1–9")}
+        {field("back", "Back 9", "Match, holes 10–18")}
+        {field("overall", "Overall", "18-hole match")}
       </div>
       {field("birdie", "Per birdie", "Each real (gross) birdie pays this; eagles count twice")}
       {mode === "offer" && (
@@ -63,7 +63,7 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
         </label>
       )}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-        Most you can win or lose on the Nassau: <b className="text-charcoal">${max.toLocaleString()}</b>{a.birdie ? `, plus $${a.birdie} a birdie` : ""}. Ties push.
+        Most you can win or lose on the Nassau: <b className="text-charcoal">${max.toLocaleString()}</b>{a.birdie ? `, plus $${a.birdie} a birdie` : ""}. Each match is won on holes; a halved match pushes.
       </p>
       <button className="btn-primary min-h-14 w-full text-lg" disabled={pending} onClick={submit}>
         {pending ? "Sending…" : mode === "offer" ? `Bet ${opponentFirst}` : `Suggest these amounts to ${opponentFirst}`}
