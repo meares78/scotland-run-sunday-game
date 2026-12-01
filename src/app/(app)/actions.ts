@@ -70,37 +70,89 @@ export async function volunteerToOrganize(gameId: string): Promise<ActionResult>
   return done();
 }
 
-export async function updateProfile(_: unknown, form: FormData): Promise<ActionResult & { saved?: boolean }> {
-  const { supabase, userId } = await viewer();
+type ProfilePatch = Record<string, string | number | boolean | null>;
+
+/** Validate the profile form; shared by "your profile" and the admin editor. */
+function profilePatch(form: FormData): { patch: ProfilePatch } | { error: string } {
   const hiText = String(form.get("handicap_index") ?? "").trim();
   let handicap_index: number | null = null;
   if (hiText) {
     try {
       handicap_index = parseHandicapIndex(hiText);
     } catch (e) {
-      return { ok: false, error: (e as Error).message };
+      return { error: (e as Error).message };
     }
   }
   const ghin = String(form.get("ghin_number") ?? "").trim();
-  if (ghin && !/^\d{5,10}$/.test(ghin)) return { ok: false, error: "GHIN number should be 5–10 digits." };
+  if (ghin && !/^\d{5,10}$/.test(ghin)) return { error: "GHIN number should be 5–10 digits." };
   const venmo = String(form.get("venmo_handle") ?? "").trim().replace(/^@/, "");
   if (venmo && !/^[A-Za-z0-9_-]{5,30}$/.test(venmo)) {
-    return { ok: false, error: "Venmo usernames are 5–30 letters, numbers, dashes or underscores (no @ needed)." };
+    return { error: "Venmo usernames are 5–30 letters, numbers, dashes or underscores (no @ needed)." };
   }
-  const { error } = await supabase.from("profiles").update({
-    first_name: String(form.get("first_name") ?? "").trim(),
-    last_name: String(form.get("last_name") ?? "").trim(),
-    phone: String(form.get("phone") ?? "").trim() || null,
-    ghin_number: ghin || null,
-    venmo_handle: venmo || null,
-    handicap_index,
-    preferred_tee_name: String(form.get("preferred_tee_name") ?? "") || null,
-    notify_email: form.get("notify_email") === "on",
-    notify_push: form.get("notify_push") === "on",
-  }).eq("id", userId);
+  const first = String(form.get("first_name") ?? "").trim(), last = String(form.get("last_name") ?? "").trim();
+  if (!first || !last) return { error: "First and last name are required." };
+  return {
+    patch: {
+      first_name: first,
+      last_name: last,
+      phone: String(form.get("phone") ?? "").trim() || null,
+      ghin_number: ghin || null,
+      venmo_handle: venmo || null,
+      handicap_index,
+      preferred_tee_name: String(form.get("preferred_tee_name") ?? "") || null,
+      notify_email: form.get("notify_email") === "on",
+      notify_push: form.get("notify_push") === "on",
+    },
+  };
+}
+
+async function saveProfile(id: string, form: FormData): Promise<ActionResult & { saved?: boolean }> {
+  const { supabase } = await viewer();
+  const v = profilePatch(form);
+  if ("error" in v) return { ok: false, error: v.error };
+  const { data, error } = await supabase.from("profiles").update(v.patch).eq("id", id).select("id");
   if (error) {
     return { ok: false, error: error.code === "23505" ? "That GHIN number is already on another golfer's profile." : error.message };
   }
+  if (!data?.length) return { ok: false, error: "You don't have permission to change this profile." };
   revalidatePath("/", "layout");
   return { ok: true, saved: true };
+}
+
+export async function updateProfile(_: unknown, form: FormData): Promise<ActionResult & { saved?: boolean }> {
+  const { userId } = await viewer();
+  return saveProfile(userId, form);
+}
+
+/** Admin: edit any golfer's profile (the database only allows this for admins). */
+export async function adminUpdateProfile(golferId: string, _: unknown, form: FormData): Promise<ActionResult & { saved?: boolean }> {
+  return saveProfile(golferId, form);
+}
+
+/** The game a golfer sees first on Home. */
+export async function setHomeSeries(seriesId: string): Promise<ActionResult> {
+  const { supabase, userId } = await viewer();
+  const { error } = await supabase.from("profiles").update({ home_series_id: seriesId }).eq("id", userId);
+  if (error) return { ok: false, error: friendly(error.message) };
+  return done();
+}
+
+/**
+ * Organizer/admin: play this week's Tue/Fri/Sat game with Sunday Game rules (or switch back).
+ * Only before groups go out, so nobody's handicaps or groups are affected mid-setup.
+ */
+export async function setGameFormat(gameId: string, format: "sunday_game" | "day_format"): Promise<ActionResult> {
+  const { supabase } = await viewer();
+  const { data: game } = await supabase.from("games").select("state, game_series ( default_format )").eq("id", gameId).single();
+  if (!game) return { ok: false, error: "Game not found." };
+  if ((game.game_series as unknown as { default_format: string } | null)?.default_format === "sunday_game") {
+    return { ok: false, error: "Sunday games always use Sunday Game rules." };
+  }
+  if (!["registration_open", "registration_closed"].includes(game.state)) {
+    return { ok: false, error: "Groups are already out, so the format can't change now." };
+  }
+  const { data, error } = await supabase.from("games").update({ format }).eq("id", gameId).select("id");
+  if (error) return { ok: false, error: friendly(error.message) };
+  if (!data?.length) return { ok: false, error: "Only this game's organizer or an admin can change its format." };
+  return done();
 }

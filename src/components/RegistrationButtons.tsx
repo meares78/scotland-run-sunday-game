@@ -40,7 +40,7 @@ export function OrganizeButton({ gameId }: { gameId: string }) {
   if (confirming) {
     return (
       <div className="rounded-xl bg-forest-50 p-3 text-sm">
-        <p className="mb-2 font-semibold text-forest-900">Run this Sunday&apos;s game? You&apos;ll manage sign-ups, groups and final results.</p>
+        <p className="mb-2 font-semibold text-forest-900">Run this game? You&apos;ll manage sign-ups, groups and final results.</p>
         <div className="flex gap-2">
           <button className="btn-primary min-h-11 px-4" disabled={pending}
             onClick={() => start(async () => { const r = await volunteerToOrganize(gameId); if (!r.ok) setError(r.error); setConfirming(false); })}>

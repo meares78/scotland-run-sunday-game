@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getViewer, type Profile } from "@/lib/data";
+import { formatHandicap } from "@/engine/handicap";
+import { GolferSearch } from "./GolferSearch";
+
+export const metadata = { title: "Administration" };
+
+export default async function AdminPage() {
+  const { supabase, isAdmin } = await getViewer();
+  if (!isAdmin) notFound();
+  const [{ data: golfers }, { data: admins }] = await Promise.all([
+    supabase.from("profiles").select("id, first_name, last_name, email, handicap_index, preferred_tee_name, venmo_handle, is_demo").order("last_name"),
+    supabase.from("app_admins").select("user_id"),
+  ]);
+  const adminIds = new Set((admins ?? []).map((a) => a.user_id));
+  const rows = ((golfers ?? []) as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
+    .filter((g) => !g.is_demo)
+    .map((g) => ({
+      id: g.id,
+      name: `${g.first_name} ${g.last_name}`.trim() || g.email,
+      email: g.email,
+      detail: [g.handicap_index == null ? "No index" : `HI ${formatHandicap(Number(g.handicap_index), 1)}`, g.preferred_tee_name, g.venmo_handle ? `@${g.venmo_handle}` : null].filter(Boolean).join(" · "),
+      admin: adminIds.has(g.id),
+      missing: g.handicap_index == null || !g.first_name,
+    }));
+  return (
+    <div className="space-y-4">
+      <Link href="/more" className="text-sm font-semibold text-forest-700">← More</Link>
+      <header>
+        <p className="eyebrow">Administration</p>
+        <h1 className="font-display text-2xl text-forest-900">Golfers ({rows.length})</h1>
+        <p className="text-sm text-slate">Tap a golfer to edit their name, handicap, tees, Venmo and contact details.</p>
+      </header>
+      <GolferSearch rows={rows} />
+    </div>
+  );
+}

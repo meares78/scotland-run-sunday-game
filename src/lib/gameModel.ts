@@ -71,7 +71,8 @@ export interface Card {
 }
 
 export interface GameDay {
-  game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null };
+  game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null;
+    format: "sunday_game" | "day_format"; seriesShort: string };
   userId: string;
   isAdmin: boolean;
   canManage: boolean;
@@ -192,3 +193,15 @@ export function teesByGolfer(day: GameDay): Record<string, string> {
   }
   return out;
 }
+
+/** Playing handicap for the bet: the locked-in one if handicaps are set, otherwise an estimate from the profile. */
+export function playingHandicapFor(day: GameDay, golferId: string): { ph: number | null; estimate: boolean } {
+  const snap = day.snapshots[golferId];
+  if (snap) return { ph: snap.playing_handicap, estimate: false };
+  const g = day.registered.find((r) => r.id === golferId) ?? day.field.find((f) => f.golfer.id === golferId)?.golfer;
+  if (!g || g.handicap_index == null) return { ph: null, estimate: true };
+  const fallback = day.tees.find((t) => t.label === "White")?.id ?? day.tees[0]?.id;
+  const tee = day.tees.find((t) => t.id === defaultTeeFor(g, day.tees, fallback));
+  return tee ? { ph: buildSnapshot(g.handicap_index, tee, day.holes).playing_handicap, estimate: true } : { ph: null, estimate: true };
+}
+

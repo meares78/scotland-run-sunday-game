@@ -6,6 +6,8 @@ import { GroupChoice, ImInButton, OrganizeButton } from "@/components/Registrati
 import { FieldStatus } from "@/components/FieldStatus";
 import { Avatar } from "@/components/Avatar";
 import { VenmoLink } from "@/components/VenmoLink";
+import { PlayerRow, type BetOption } from "@/components/PlayerMenu";
+import { FormatSwitch } from "@/components/Days";
 
 export const metadata = { title: "Who's playing" };
 
@@ -18,15 +20,27 @@ const STATE_LABEL: Record<string, string> = {
 
 export default async function WhosPlayingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ userId, isAdmin }, game] = await Promise.all([getViewer(), getGame(id)]);
+  const [{ userId, isAdmin, supabase }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
+  const { data: myBets } = await supabase.from("bets").select("id, proposer_id, opponent_id, status")
+    .eq("game_id", id).in("status", ["offered", "accepted"]).or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`);
+  const imIn = game.myStatus === "registered";
+  const started = !["registration_open", "registration_closed", "groups_published"].includes(game.state);
+  const betFor = (golferId: string): BetOption => {
+    const existing = (myBets ?? []).find((b) => b.proposer_id === golferId || b.opponent_id === golferId);
+    if (existing) return { kind: "existing", href: `/bets/${existing.id}`, label: existing.status === "accepted" ? "See your bet" : "See your bet offer" };
+    if (game.format !== "sunday_game") return { kind: "unavailable", reason: "Bets are for Sunday Game rounds for now." };
+    if (!imIn) return { kind: "unavailable", reason: "Sign up for this game to bet other golfers." };
+    if (started) return { kind: "unavailable", reason: "Bets close once the round starts." };
+    return { kind: "bet", href: `/bets/new?game=${id}&opponent=${golferId}` };
+  };
   const canManage = isAdmin || game.organizer?.id === userId;
   const showBoard = game.groupsPublished || game.state === "finalized";
   return (
     <div className="space-y-4">
       <Link href="/games" className="text-sm font-semibold text-forest-700">← Upcoming</Link>
       <header>
-        <p className="eyebrow">Who&apos;s playing{game.isDemo ? " · 🧪 Test game" : ""}</p>
+        <p className="eyebrow">{game.seriesShort} game · Who&apos;s playing{game.isDemo ? " · 🧪 Test game" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(game.game_date, "long")}</h1>
         <p className="text-sm text-slate">
           {STATE_LABEL[game.state]}
@@ -45,6 +59,20 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
         </div>
       )}
 
+      {game.format === "day_format" && (
+        <section className="card space-y-3 p-5">
+          <p className="font-display text-xl text-forest-900">The {game.seriesShort} game is coming soon</p>
+          <p className="text-sm text-slate">{game.seriesShort} has its own format, which isn&apos;t in the app yet. You can still sign up. If the organizer switches this week to Sunday Game rules, groups and scoring work just like Sunday.</p>
+          {canManage && <FormatSwitch gameId={game.id} short={game.seriesShort} format="day_format" />}
+        </section>
+      )}
+      {game.format === "sunday_game" && game.seriesShort !== "Sunday" && (
+        <section className="card space-y-2 p-4">
+          <p className="text-sm font-semibold text-forest-900">Sunday Game rules this week</p>
+          {canManage && !game.groupsPublished && <FormatSwitch gameId={game.id} short={game.seriesShort} format="sunday_game" />}
+        </section>
+      )}
+
       <section className="card space-y-4 p-5">
         <FieldStatus count={game.registered.length} min={game.min_players} />
         <ImInButton gameId={game.id} registered={game.myStatus === "registered"} open={game.registrationOpen} />
@@ -61,12 +89,15 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
 
       <section aria-labelledby="players">
         <h2 id="players" className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Registered golfers</h2>
+        {game.format === "sunday_game" && game.registered.length > 1 && (
+          <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer.</p>
+        )}
         {game.registered.length === 0 ? (
           <p className="card p-4 text-slate">No one yet. Be the first.</p>
         ) : (
           <ol className="card divide-y divide-line">
             {game.registered.map((p, i) => (
-              <li key={p.id} className="flex min-h-14 items-center gap-3 px-4">
+              <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} betsHref={`/bets/golfer/${p.id}`}>
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
                 <span className="min-w-0 flex-1">
@@ -74,7 +105,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
                   {p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
                 </span>
                 <VenmoLink handle={p.venmo_handle} />
-              </li>
+              </PlayerRow>
             ))}
           </ol>
         )}

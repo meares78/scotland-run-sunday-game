@@ -5,8 +5,12 @@ import { updateProfile } from "../actions";
 import type { Profile } from "@/lib/data";
 import { HandicapInput } from "@/components/HandicapInput";
 
-export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_text: string }; tees: string[] }) {
-  const [state, action, pending] = useActionState(updateProfile, null);
+type SaveAction = (prev: unknown, form: FormData) => Promise<{ ok: boolean; error?: string; saved?: boolean }>;
+
+export function ProfileForm({ profile, tees, save = updateProfile, saveLabel = "Save profile" }: {
+  profile: Profile & { handicap_text: string }; tees: string[]; save?: SaveAction; saveLabel?: string;
+}) {
+  const [state, action, pending] = useActionState(save, null);
   const [hi, setHi] = useState(profile.handicap_text);
   const [tee, setTee] = useState(profile.preferred_tee_name ?? "");
   return (
@@ -62,7 +66,7 @@ export function ProfileForm({ profile, tees }: { profile: Profile & { handicap_t
         <label className="flex min-h-12 items-center gap-3"><input type="checkbox" name="notify_email" defaultChecked={profile.notify_email} className="size-5 accent-forest-700" /> Email</label>
         <label className="flex min-h-12 items-center gap-3"><input type="checkbox" name="notify_push" defaultChecked={profile.notify_push} className="size-5 accent-forest-700" /> Phone notifications</label>
       </fieldset>
-      <button className="btn-primary w-full" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
+      <button className="btn-primary w-full" disabled={pending}>{pending ? "Saving…" : saveLabel}</button>
       {state && !state.ok && <p role="alert" className="text-sm font-semibold text-birdie">{state.error}</p>}
       {state?.ok && <p role="status" className="text-sm font-semibold text-forest-700">✓ Saved</p>}
     </form>

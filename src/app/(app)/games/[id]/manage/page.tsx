@@ -5,6 +5,7 @@ import { defaultTeeFor, holesCompleted, isSigned, nameOf, phase, teesByGolfer } 
 import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { ActionButton } from "@/components/ActionButton";
+import { FormatSwitch } from "@/components/Days";
 import { AddGolfer, GroupsEditor, HandicapTable, StatusSelect, type GroupEdit, type HcpRow } from "./SetupForms";
 import {
   addGroup, closeSignups, finalizeGame, makeGroups, publishGroups, reopenGroupCards, reopenSignups, resetTestGame, unpublishGroups,
@@ -26,6 +27,19 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
       </div>
     );
   }
+  if (day.game.format !== "sunday_game") {
+    return (
+      <div className="space-y-4">
+        <Link href={`/games/${id}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>
+        <section className="card space-y-3 p-5">
+          <p className="eyebrow">Organizer tools</p>
+          <h1 className="font-display text-2xl text-forest-900">{day.game.seriesShort} game · {formatGameDate(day.game.game_date)}</h1>
+          <p className="text-sm text-slate">The {day.game.seriesShort} format isn&apos;t in the app yet. To run this week with sign-ups, groups, scoring and payouts, switch it to Sunday Game rules.</p>
+          <FormatSwitch gameId={id} short={day.game.seriesShort} format="day_format" />
+        </section>
+      </div>
+    );
+  }
   const p = phase(day);
   const step = p === "signups" ? 0 : p === "setup" ? 1 : p === "final" ? 3 : 2;
   const active = day.field.filter((f) => f.status === "active");
@@ -39,6 +53,7 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
       <header>
         <p className="eyebrow">Organizer tools</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(day.game.game_date, "long")}</h1>
+        {day.game.seriesShort !== "Sunday" && <span className="pill mr-2 mt-1 bg-forest-100 text-forest-800">{day.game.seriesShort} · Sunday Game rules</span>}
         {day.game.is_demo && <span className="pill mt-1 bg-gold-100 text-forest-950">🧪 Test game · doesn&apos;t count</span>}
       </header>
 

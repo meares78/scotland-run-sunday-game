@@ -14,7 +14,7 @@ export default async function OrganizePage() {
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-forest-900">Organizer dashboard</h1>
       {mine.length === 0 ? (
-        <p className="card p-5 text-slate">You aren&apos;t organizing any upcoming Sundays. Volunteer from a game&apos;s Who&apos;s Playing page.</p>
+        <p className="card p-5 text-slate">You aren&apos;t organizing any upcoming games. Volunteer from a game&apos;s Who&apos;s Playing page.</p>
       ) : (
         <ul className="space-y-2">
           {mine.map((g) => (

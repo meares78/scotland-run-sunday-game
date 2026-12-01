@@ -19,7 +19,7 @@ export default async function MyGamePage() {
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-forest-900">My Game</h1>
       {played.length === 0 ? (
-        <p className="card p-5 text-slate">Your rounds, winnings, skins and twos appear here after each Sunday&apos;s results are made official. Test games don&apos;t count.</p>
+        <p className="card p-5 text-slate">Your rounds, winnings, skins and twos appear here after each game&apos;s results are made official. Test games don&apos;t count.</p>
       ) : (
         <>
           <section className="grid grid-cols-2 gap-3">

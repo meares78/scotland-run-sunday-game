@@ -50,6 +50,7 @@ export async function closeSignups(gameId: string): Promise<Result> {
   return guard(async () => {
     const day = await managed(gameId);
     if (day.game.state !== "registration_open") return fail("Sign-ups are already closed.");
+    if (day.game.format !== "sunday_game") return fail(`Switch this ${day.game.seriesShort} game to Sunday Game rules first.`);
     const { supabase } = await viewer();
     if (day.registered.length > 0) {
       const { error } = await supabase.from("participants").upsert(

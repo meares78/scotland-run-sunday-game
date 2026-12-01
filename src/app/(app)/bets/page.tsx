@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { getViewer } from "@/lib/data";
+import { betTerms, getAllBets, getGolferBets, netFor, type BetView } from "@/lib/bets";
+import { formatGameDate, fullName, money } from "@/lib/format";
+
+export const metadata = { title: "Bets" };
+
+export default async function BetsPage() {
+  const { userId } = await getViewer();
+  const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
+  const waiting = mine.filter((b) => b.status === "offered" && b.awaitingId === userId);
+  const sent = mine.filter((b) => b.status === "offered" && b.awaitingId !== userId);
+  const upcoming = all.filter((b) => !b.settled && b.gameState !== "cancelled");
+  const settled = all.filter((b) => b.settled);
+
+  // standings: everyone's running total from settled bets (test games excluded)
+  const totals = new Map<string, { name: string; cents: number; bets: number }>();
+  for (const b of settled.filter((x) => !x.isDemo)) {
+    for (const p of [b.proposer, b.opponent]) {
+      const t = totals.get(p.id) ?? { name: fullName(p), cents: 0, bets: 0 };
+      t.cents += netFor(b, p.id); t.bets += 1;
+      totals.set(p.id, t);
+    }
+  }
+  const standings = [...totals.entries()].sort((a, b) => b[1].cents - a[1].cents);
+
+  return (
+    <div className="space-y-5">
+      <header className="flex items-end justify-between gap-2">
+        <div>
+          <p className="eyebrow">Side bets</p>
+          <h1 className="font-display text-3xl text-forest-900">Bets</h1>
+        </div>
+        <Link href={`/bets/golfer/${userId}`} className="btn-outline min-h-11 px-4 text-sm">My bets</Link>
+      </header>
+      <p className="rounded-xl bg-cream p-3 text-sm text-slate">
+        To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b>.
+      </p>
+
+      {waiting.length > 0 && <BetList title="Waiting on you" bets={waiting} me={userId} highlight />}
+      {sent.length > 0 && <BetList title="Your offers" bets={sent} me={userId} />}
+      <BetList title="This week" bets={upcoming} me={userId} empty="No bets on yet for the coming games." />
+
+      {standings.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Running totals</h2>
+          <ol className="card divide-y divide-line">
+            {standings.map(([id, t]) => (
+              <li key={id}>
+                <Link href={`/bets/golfer/${id}`} className={`flex min-h-12 items-center justify-between px-4 ${id === userId ? "bg-gold-100" : ""}`}>
+                  <span className="font-semibold">{t.name} <span className="text-xs font-normal text-slate">· {t.bets} bet{t.bets === 1 ? "" : "s"}</span></span>
+                  <span className={`font-bold ${t.cents > 0 ? "text-forest-700" : t.cents < 0 ? "text-birdie" : ""}`}>{money(t.cents)}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <BetList title="Results" bets={settled.slice(0, 40)} me={userId} empty="Settled bets show here once a game's results are official." />
+    </div>
+  );
+}
+
+function BetList({ title, bets, me, empty, highlight }: { title: string; bets: BetView[]; me: string; empty?: string; highlight?: boolean }) {
+  return (
+    <section>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">{title}</h2>
+      {bets.length === 0 ? <p className="card p-4 text-sm text-slate">{empty}</p> : (
+        <ul className="card divide-y divide-line">
+          {bets.map((b) => {
+            const r = b.result;
+            const winner = r ? (r.totalCents > 0 ? b.proposer : r.totalCents < 0 ? b.opponent : null) : null;
+            return (
+              <li key={b.id}>
+                <Link href={`/bets/${b.id}`} className={`flex min-h-14 items-center justify-between gap-3 px-4 py-2 ${highlight ? "bg-gold-100" : ""}`}>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{fullName(b.proposer)} vs {fullName(b.opponent)}</span>
+                    <span className="block truncate text-xs text-slate">{formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""} · {betTerms(b)}</span>
+                  </span>
+                  <span className="shrink-0 text-right text-sm">
+                    {r ? (winner ? <><b>{winner.first_name}</b> +${Math.abs(r.totalCents) / 100}</> : "Square")
+                      : b.status === "offered" ? (b.awaitingId === me ? <b className="text-gold-600">Answer →</b> : "Pending") : "On"}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

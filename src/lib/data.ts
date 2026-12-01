@@ -20,8 +20,14 @@ export interface Profile {
   preferred_tee_name: string | null;
   notify_email: boolean;
   notify_push: boolean;
+  home_series_id: string | null;
   created_at: string;
 }
+
+/** A weekly game: Tuesday, Friday, Saturday or Sunday. */
+export interface Series { id: string; name: string; short_name: string; day_of_week: number; default_format: GameFormat; sort_order: number }
+/** sunday_game = the full Sunday Game flow; day_format = that day's own game (coming later). */
+export type GameFormat = "sunday_game" | "day_format";
 
 export interface PersonLite { id: string; first_name: string; last_name: string; email: string; venmo_handle: string | null }
 
@@ -39,6 +45,9 @@ export interface GameSummary {
   registrationOpen: boolean;
   groupsPublished: boolean;
   isDemo: boolean;
+  seriesId: string;
+  seriesShort: string;
+  format: GameFormat;
 }
 
 export const getViewer = cache(async () => {
@@ -55,7 +64,7 @@ export const getViewer = cache(async () => {
 });
 
 const GAME_SELECT = `
-  id, game_date, state, registration_closes_at, is_demo,
+  id, game_date, state, registration_closes_at, is_demo, format, series_id, game_series ( short_name ),
   rule_sets ( min_players ),
   registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
@@ -64,6 +73,7 @@ const GAME_SELECT = `
 
 type RawGame = {
   id: string; game_date: string; state: GameState; registration_closes_at: string; is_demo: boolean;
+  format: GameFormat; series_id: string; game_series: { short_name: string } | null;
   rule_sets: { min_players: number } | null;
   registrations: { status: "registered" | "withdrawn"; user_id: string; has_own_group: boolean; group_note: string | null; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
@@ -90,20 +100,39 @@ function summarize(g: RawGame, userId: string): GameSummary {
     registrationOpen: g.state === "registration_open" && new Date(g.registration_closes_at) > new Date(),
     groupsPublished: g.groups.some((x) => x.published),
     isDemo: g.is_demo,
+    seriesId: g.series_id,
+    seriesShort: g.game_series?.short_name ?? "Sunday",
+    format: g.format,
   };
 }
 
-export async function getUpcomingGames(): Promise<GameSummary[]> {
-  const { supabase, userId } = await getViewer();
-  const { data, error } = await supabase
-    .from("games")
-    .select(GAME_SELECT)
-    .eq("is_demo", false)
-    .gte("game_date", todayEastern())
-    .neq("state", "cancelled")
-    .order("game_date")
-    .limit(8);
+export const getSeries = cache(async (): Promise<Series[]> => {
+  const { supabase } = await getViewer();
+  const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order").order("sort_order");
   if (error) throw error;
+  return (data ?? []) as Series[];
+});
+
+/** Upcoming games for every day (or one series), soonest first. Keeps 8 weeks of games ahead. */
+export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]> {
+  const { supabase, userId } = await getViewer();
+  const load = () => {
+    let q = supabase.from("games").select(GAME_SELECT).eq("is_demo", false).gte("game_date", todayEastern()).neq("state", "cancelled");
+    if (seriesId) q = q.eq("series_id", seriesId);
+    return q.order("game_date").limit(seriesId ? 8 : 40);
+  };
+  let { data, error } = await load();
+  if (error) throw error;
+  // Top up the calendar when any day is running low (idempotent).
+  const perSeries = new Map<string, number>();
+  for (const g of (data ?? []) as unknown as RawGame[]) perSeries.set(g.series_id, (perSeries.get(g.series_id) ?? 0) + 1);
+  const series = await getSeries();
+  const low = (seriesId ? series.filter((s) => s.id === seriesId) : series).some((s) => (perSeries.get(s.id) ?? 0) < 6);
+  if (low) {
+    await supabase.rpc("top_up_games");
+    ({ data, error } = await load());
+    if (error) throw error;
+  }
   return (data as unknown as RawGame[]).map((g) => summarize(g, userId));
 }
 

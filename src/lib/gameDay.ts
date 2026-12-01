@@ -14,7 +14,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   const { supabase, userId, isAdmin } = await getViewer();
   const { data: game, error } = await supabase
     .from("games")
-    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, rule_sets ( config )")
+    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, game_series ( short_name ), rule_sets ( config )")
     .eq("id", gameId)
     .maybeSingle();
   if (error) throw error;
@@ -70,6 +70,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     game: {
       id: game.id, game_date: game.game_date, state: game.state as GameState, is_demo: game.is_demo,
       registration_closes_at: game.registration_closes_at, finalized_at: game.finalized_at,
+      format: game.format, seriesShort: (game.game_series as unknown as { short_name: string } | null)?.short_name ?? "Sunday",
     },
     userId,
     isAdmin,

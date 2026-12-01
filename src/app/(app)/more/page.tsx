@@ -9,11 +9,12 @@ export default async function MorePage() {
   const links = [
     { href: "/profile", label: "Profile", ready: true },
     { href: "/games", label: "Who's Playing", ready: true },
+    { href: "/bets", label: "Bets", ready: true },
     { href: "/my-game", label: "Game History", ready: true },
     { href: "#", label: "Season Leaderboard", ready: false },
     { href: "#", label: "Notifications", ready: false },
     { href: "/organize", label: "Organizer Dashboard", ready: true },
-    ...(isAdmin ? [{ href: "#", label: "Administration", ready: false }] : []),
+    ...(isAdmin ? [{ href: "/admin", label: "Administration: edit golfers", ready: true }] : []),
   ];
   return (
     <div className="space-y-4">

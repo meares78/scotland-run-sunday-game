@@ -9,7 +9,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
 insert into public.app_admins values ('00000000-0000-0000-0000-0000000000a1');
 select public.ensure_upcoming_games();
 insert into public.registrations (game_id, user_id)
-select id, u from (select id from public.games where not is_demo order by game_date limit 1) g,
+select id, u from (select id from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date limit 1) g,
   unnest(array['00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000b2']::uuid[]) u;
 
 create function pg_temp.as_user(u text) returns void language sql as $$
@@ -23,9 +23,9 @@ set local role authenticated;
 
 -- 0. once the first game is finished, the test game copies the NEXT game's sign-ups
 reset role;
-update public.games set state = 'finalized' where id = (select id from public.games where not is_demo order by game_date limit 1);
+update public.games set state = 'finalized' where id = (select id from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date limit 1);
 insert into public.registrations (game_id, user_id)
-  select id, '00000000-0000-0000-0000-0000000000c3' from public.games where not is_demo order by game_date offset 1 limit 1;
+  select id, '00000000-0000-0000-0000-0000000000c3' from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date offset 1 limit 1;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 set local role authenticated;
 do $$ declare g uuid := public.reset_demo_game(); begin
@@ -133,7 +133,7 @@ create temp table t_demo2 as select public.reset_demo_game() as id;
 do $$ begin
   if exists (select 1 from public.games where id = (select id from t_demo)) then raise exception 'FAIL: old demo kept'; end if;
   if (select count(*) from public.games where is_demo) <> 1 then raise exception 'FAIL: demo count'; end if;
-  if (select count(*) from public.games where not is_demo) < 8 then raise exception 'FAIL: real games touched'; end if;
+  if (select count(*) from public.games where not is_demo) < 32 then raise exception 'FAIL: real games touched'; end if;
   raise notice 'PASS: reset replaced the test game, real games untouched';
 end $$;
 rollback;

@@ -1,27 +1,47 @@
 import Link from "next/link";
-import { getUpcomingGames } from "@/lib/data";
-import { formatEastern, formatGameDate, fullName } from "@/lib/format";
+import { getSeries, getUpcomingGames } from "@/lib/data";
+import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton } from "@/components/RegistrationButtons";
 
 export const metadata = { title: "Upcoming games" };
 
-export default async function GamesPage() {
-  const games = await getUpcomingGames();
+export default async function GamesPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const { day } = await searchParams;
+  const series = await getSeries();
+  const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase());
+  const games = await getUpcomingGames(current?.id);
+  const [y, m, d] = todayEastern().split("-").map(Number);
+  const cutoff = new Date(Date.UTC(y, m - 1, d + 20)).toISOString().slice(0, 10);
+  const shown = current ? games : games.filter((g) => g.game_date <= cutoff);
+  const chip = (href: string, label: string, on: boolean) => (
+    <Link key={label} href={href} aria-current={on ? "page" : undefined}
+      className={`pill whitespace-nowrap px-3 py-2 text-sm ${on ? "bg-forest-800 text-white" : "bg-line text-slate"}`}>{label}</Link>
+  );
   return (
     <div className="space-y-3">
-      <h1 className="font-display text-2xl text-forest-900">Upcoming Sundays</h1>
-      <p className="text-sm text-slate">Sign up for as many Sundays as you like. Each one has its own list.</p>
+      <h1 className="font-display text-2xl text-forest-900">Upcoming games</h1>
+      <nav aria-label="Filter by day" className="flex gap-2 overflow-x-auto">
+        {chip("/games", "All days", !current)}
+        {series.map((s) => chip(`/games?day=${s.short_name.toLowerCase()}`, s.short_name, current?.id === s.id))}
+      </nav>
+      <p className="text-sm text-slate">{current ? `The next 8 ${current.short_name}s.` : "The next three weeks."} Sign up for as many as you like. Each game has its own list.</p>
       <ul className="space-y-3">
-        {games.map((g) => {
+        {shown.map((g) => {
           const met = g.registered.length >= g.min_players;
+          const own = g.format === "day_format";
           return (
             <li key={g.id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
                 <Link href={`/games/${g.id}`} className="min-w-0">
+                  <p className="eyebrow">{g.seriesShort} game{g.format === "sunday_game" && g.seriesShort !== "Sunday" ? " · Sunday rules" : ""}</p>
                   <p className="font-display text-xl text-forest-900">{formatGameDate(g.game_date)}</p>
-                  <p className="text-sm text-slate">
-                    {g.registered.length} playing {met ? "· ✓ official" : `· need ${g.min_players - g.registered.length} more`}
-                  </p>
+                  {own ? (
+                    <p className="text-sm text-slate">{g.seriesShort} format coming soon · {g.registered.length} signed up</p>
+                  ) : (
+                    <p className="text-sm text-slate">
+                      {g.registered.length} playing {met ? "· ✓ official" : `· need ${g.min_players - g.registered.length} more`}
+                    </p>
+                  )}
                   <p className="text-sm text-slate">Organizer: {g.organizer ? fullName(g.organizer) : "needed"}</p>
                   {g.registrationOpen && <p className="text-xs text-slate">Closes {formatEastern(g.registration_closes_at, true)}</p>}
                 </Link>

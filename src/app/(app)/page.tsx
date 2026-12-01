@@ -1,15 +1,24 @@
 import Link from "next/link";
-import { getUpcomingGames, getViewer } from "@/lib/data";
+import { getSeries, getUpcomingGames, getViewer, type GameSummary } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
+import { DayPicker, FormatSwitch, HomeGameButton } from "@/components/Days";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
+import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
+import { money } from "@/lib/format";
 
-export default async function HomePage() {
-  const [{ profile, isAdmin }, games, demo, active, toSign] = await Promise.all([getViewer(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign()]);
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const { day } = await searchParams;
+  const [{ profile, isAdmin, userId }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
+    getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
+  ]);
+  const sunday = series.find((s) => s.name === "Sunday Game") ?? series[series.length - 1];
+  const home = series.find((s) => s.id === profile.home_series_id) ?? sunday;
+  const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase()) ?? home;
+  const nextOf = (id: string) => games.find((g) => g.seriesId === id);
+  const next = nextOf(current.id);
   const liveReal = active.filter((g) => !g.is_demo);
-  const next = games[0];
-  const isGameDay = next?.game_date === todayEastern();
   const needsProfile = profile.handicap_index == null || !profile.first_name;
 
   return (
@@ -22,6 +31,16 @@ export default async function HomePage() {
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
       )}
+
+      {offers.map((b) => (
+        <Link key={b.id} href={`/bets/${b.id}`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
+          <span>
+            <span className="block font-display text-xl text-forest-950">🤝 {b.fromName} wants a bet</span>
+            <span className="text-sm text-forest-900">{b.summary} · {formatGameDate(b.gameDate)}. Accept, decline or suggest different amounts.</span>
+          </span>
+          <span aria-hidden className="text-2xl text-gold-600">→</span>
+        </Link>
+      ))}
 
       {toSign.map((c) => (
         <Link key={c.gameId} href={`/games/${c.gameId}/card`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
@@ -50,51 +69,95 @@ export default async function HomePage() {
         </Link>
       )}
 
+      <DayPicker
+        selected={current.id}
+        days={series.map((s) => {
+          const g = nextOf(s.id);
+          return { id: s.id, short: s.short_name, nextDate: g ? formatGameDate(g.game_date).replace(/^\w+, /, "") : null, isHome: s.id === home.id };
+        })}
+      />
+
       {next ? (
-        <section className="card overflow-hidden" aria-labelledby="next-game">
-          <div className="bg-forest-800 px-5 py-4 text-white">
-            <p className="eyebrow !text-gold-500">{isGameDay ? "Today" : "Next Sunday game"}</p>
-            <h1 id="next-game" className="font-display text-3xl">{formatGameDate(next.game_date, "long")}</h1>
-            <p className="mt-1 text-sm text-forest-100">
-              {next.registrationOpen ? `Sign-ups close ${formatEastern(next.registration_closes_at)}` : "Registration closed"}
-            </p>
-          </div>
-          <div className="space-y-4 p-5">
-            <div className="flex items-center gap-2">
-              <span className={`pill ${next.myStatus === "registered" ? "bg-forest-100 text-forest-800" : "bg-line text-slate"}`}>
-                {next.myStatus === "registered" ? "✓ You're playing" : "Not signed up"}
-              </span>
-            </div>
-            <ImInButton gameId={next.id} registered={next.myStatus === "registered"} open={next.registrationOpen} />
-            <FieldStatus count={next.registered.length} min={next.min_players} />
-            <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-xl bg-cream p-3">
-                <dt className="text-slate">Organizer</dt>
-                <dd className="font-semibold">{next.organizer ? fullName(next.organizer) : "Not yet"}</dd>
-              </div>
-              <div className="rounded-xl bg-cream p-3">
-                <dt className="text-slate">Groups</dt>
-                <dd className="font-semibold">{next.groupsPublished ? "Published" : "Not yet"}</dd>
-              </div>
-            </dl>
-            {!next.organizer && next.state !== "finalized" && <OrganizeButton gameId={next.id} />}
-            <Link href={`/games/${next.id}`} className="btn-quiet w-full border border-line">See who&apos;s playing</Link>
-          </div>
-        </section>
+        next.format === "sunday_game"
+          ? <GameCard game={next} short={current.short_name} switched={current.default_format === "day_format"} canManage={isAdmin || next.organizer?.id === userId} />
+          : <DayPlaceholder game={next} short={current.short_name} canManage={isAdmin || next.organizer?.id === userId} />
       ) : (
-        <p className="card p-5">No upcoming games yet.</p>
+        <p className="card p-5">No upcoming {current.short_name} games yet.</p>
       )}
+      <HomeGameButton seriesId={current.id} short={current.short_name} isHome={current.id === home.id} />
 
       <section className="grid grid-cols-2 gap-3">
         <Link href="/games" className="card p-4">
           <p className="eyebrow">Upcoming</p>
-          <p className="mt-1 font-semibold">{games.filter((g) => g.myStatus === "registered").length} Sundays signed up</p>
+          <p className="mt-1 font-semibold">{games.filter((g) => g.myStatus === "registered").length} games signed up</p>
         </Link>
-        <Link href="/my-game" className="card p-4">
-          <p className="eyebrow">This year</p>
-          <p className="mt-1 font-semibold">Winnings coming soon</p>
+        <Link href="/bets" className="card p-4">
+          <p className="eyebrow">Bets</p>
+          <p className="mt-1 font-semibold">{betTotal.count ? `${money(betTotal.cents)} all-time` : "Make a bet"}</p>
         </Link>
       </section>
     </div>
+  );
+}
+
+function GameCard({ game, short, switched, canManage }: { game: GameSummary; short: string; switched: boolean; canManage: boolean }) {
+  const isGameDay = game.game_date === todayEastern();
+  return (
+    <section className="card overflow-hidden" aria-labelledby="next-game">
+      <div className="bg-forest-800 px-5 py-4 text-white">
+        <p className="eyebrow !text-gold-500">{isGameDay ? "Today" : `Next ${short} game`}</p>
+        <h1 id="next-game" className="font-display text-3xl">{formatGameDate(game.game_date, "long")}</h1>
+        <p className="mt-1 text-sm text-forest-100">
+          {game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at)}` : "Registration closed"}
+        </p>
+        {switched && <p className="mt-2 inline-block rounded-full bg-gold-500 px-3 py-1 text-xs font-bold text-forest-950">Sunday Game rules this week</p>}
+      </div>
+      <div className="space-y-4 p-5">
+        <div className="flex items-center gap-2">
+          <span className={`pill ${game.myStatus === "registered" ? "bg-forest-100 text-forest-800" : "bg-line text-slate"}`}>
+            {game.myStatus === "registered" ? "✓ You're playing" : "Not signed up"}
+          </span>
+        </div>
+        <ImInButton gameId={game.id} registered={game.myStatus === "registered"} open={game.registrationOpen} />
+        <FieldStatus count={game.registered.length} min={game.min_players} />
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div className="rounded-xl bg-cream p-3">
+            <dt className="text-slate">Organizer</dt>
+            <dd className="font-semibold">{game.organizer ? fullName(game.organizer) : "Not yet"}</dd>
+          </div>
+          <div className="rounded-xl bg-cream p-3">
+            <dt className="text-slate">Groups</dt>
+            <dd className="font-semibold">{game.groupsPublished ? "Published" : "Not yet"}</dd>
+          </div>
+        </dl>
+        {!game.organizer && game.state !== "finalized" && <OrganizeButton gameId={game.id} />}
+        {switched && canManage && !game.groupsPublished && <FormatSwitch gameId={game.id} short={short} format="sunday_game" />}
+        <Link href={`/games/${game.id}`} className="btn-quiet w-full border border-line">See who&apos;s playing</Link>
+      </div>
+    </section>
+  );
+}
+
+function DayPlaceholder({ game, short, canManage }: { game: GameSummary; short: string; canManage: boolean }) {
+  return (
+    <section className="card overflow-hidden">
+      <div className="bg-forest-800 px-5 py-4 text-white">
+        <p className="eyebrow !text-gold-500">Next {short} game</p>
+        <h1 className="font-display text-3xl">{formatGameDate(game.game_date, "long")}</h1>
+      </div>
+      <div className="space-y-4 p-5">
+        <div className="rounded-xl bg-cream p-4 text-center">
+          <p className="text-2xl" aria-hidden>⛳</p>
+          <p className="font-display text-xl text-forest-900">The {short} game is coming soon</p>
+          <p className="mt-1 text-sm text-slate">{short} has its own format, which isn&apos;t in the app yet. If the organizer switches this week to Sunday Game rules, sign-ups, groups and scoring work here just like Sunday.</p>
+        </div>
+        <div className="flex items-center justify-between rounded-xl bg-cream p-3 text-sm">
+          <span className="text-slate">Organizer</span>
+          <span className="font-semibold">{game.organizer ? fullName(game.organizer) : "Not yet"}</span>
+        </div>
+        {!game.organizer && <OrganizeButton gameId={game.id} />}
+        {canManage && <FormatSwitch gameId={game.id} short={short} format="day_format" />}
+      </div>
+    </section>
   );
 }
