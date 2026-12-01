@@ -23,6 +23,7 @@ export interface SegmentResult {
   name: "Front" | "Back" | "Overall";
   amountCents: number;
   /** Holes won by each golfer and halved, up to the point the match was decided. */
+  decidedOnHole: number | null;
   aHoles: number;
   bHoles: number;
   halved: number;
@@ -31,8 +32,23 @@ export interface SegmentResult {
   outcome: SegmentOutcome;
   cents: number; // + A wins, - B wins
 }
+/** One hole of the bet, for the hole-by-hole card. */
+export interface BetHole {
+  number: number;
+  par: number;
+  strokeIndex: number;
+  aGross: number | null;
+  bGross: number | null;
+  aStrokes: number;          // strokes received on this hole (net bets)
+  bStrokes: number;
+  winner: "a" | "b" | "halve" | null;  // null = a score is missing
+  /** Match standing after this hole (+ = A up), or null once that match was already decided / void. */
+  nineLead: number | null;   // the front-9 match on holes 1-9, the back-9 match on 10-18
+  overallLead: number | null;
+}
 export interface NassauResult {
   strokes: { receiver: "a" | "b" | null; count: number; perHole: number[] };
+  holes: BetHole[];
   segments: SegmentResult[];
   birdies: { a: number; b: number; cents: number };
   totalCents: number;
@@ -59,19 +75,20 @@ export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauG
     for (let k = 0; k < idx.length; k++) {
       const as = score("a", idx[k]), bs = score("b", idx[k]);
       // A card stopped before the match was decided (decided matches return below as soon as they're out of reach).
-      if (as == null || bs == null) return { name, amountCents, aHoles, bHoles, halved, label: "—", outcome: "void", cents: 0 };
+      if (as == null || bs == null) return { name, amountCents, aHoles, bHoles, halved, decidedOnHole: null, label: "—", outcome: "void", cents: 0 };
       if (as < bs) aHoles++; else if (bs < as) bHoles++; else halved++;
       const nowLead = aHoles - bHoles, nowLeft = idx.length - k - 1;
       if (Math.abs(nowLead) > nowLeft) {
         const label = nowLeft === 0 ? `${Math.abs(nowLead)} up` : `${Math.abs(nowLead)}&${nowLeft}`;
         const outcome = nowLead > 0 ? "a" : "b";
-        return { name, amountCents, aHoles, bHoles, halved, label, outcome, cents: outcome === "a" ? amountCents : -amountCents };
+        return { name, amountCents, aHoles, bHoles, halved, decidedOnHole: holes[idx[k]].number, label, outcome, cents: outcome === "a" ? amountCents : -amountCents };
       }
     }
     const lead = aHoles - bHoles;
-    if (lead === 0) return { name, amountCents, aHoles, bHoles, halved, label: "AS", outcome: "push", cents: 0 };
+    const last = idx.length ? holes[idx[idx.length - 1]].number : null;
+    if (lead === 0) return { name, amountCents, aHoles, bHoles, halved, decidedOnHole: last, label: "AS", outcome: "push", cents: 0 };
     const outcome = lead > 0 ? "a" : "b";
-    return { name, amountCents, aHoles, bHoles, halved, label: `${Math.abs(lead)} up`, outcome, cents: outcome === "a" ? amountCents : -amountCents };
+    return { name, amountCents, aHoles, bHoles, halved, decidedOnHole: last, label: `${Math.abs(lead)} up`, outcome, cents: outcome === "a" ? amountCents : -amountCents };
   };
 
   const order = holes.map((_, i) => i).sort((x, y) => holes[x].number - holes[y].number);
@@ -82,11 +99,39 @@ export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauG
     match("Back", back, terms.backCents),
     match("Overall", order, terms.overallCents),
   ];
+  // hole-by-hole card with running match standings
+  const winnerOf = (i: number): BetHole["winner"] => {
+    const as = score("a", i), bs = score("b", i);
+    if (as == null || bs == null) return null;
+    return as < bs ? "a" : bs < as ? "b" : "halve";
+  };
+  const running = (idx: number[], seg: SegmentResult) => {
+    const out = new Map<number, number | null>();
+    let lead = 0, live = seg.outcome !== "void";
+    for (const i of idx) {
+      const w = winnerOf(i);
+      if (!live || w == null) { out.set(i, null); live = live && w != null; continue; }
+      lead += w === "a" ? 1 : w === "b" ? -1 : 0;
+      out.set(i, lead);
+      if (seg.decidedOnHole === holes[i].number) live = false;
+    }
+    return out;
+  };
+  const nineLead = new Map([...running(front, segments[0]), ...running(back, segments[1])]);
+  const overallLead = running(order, segments[2]);
+  const betHoles: BetHole[] = order.map((i) => ({
+    number: holes[i].number, par: holes[i].par, strokeIndex: holes[i].strokeIndex,
+    aGross: a.gross[i] ?? null, bGross: b.gross[i] ?? null,
+    aStrokes: receiver === "a" ? perHole[i] : 0, bStrokes: receiver === "b" ? perHole[i] : 0,
+    winner: winnerOf(i), nineLead: nineLead.get(i) ?? null, overallLead: overallLead.get(i) ?? null,
+  }));
+
   const ab = holes.reduce((s, h, i) => s + birdiesOn(a.gross[i], h.par), 0);
   const bb = holes.reduce((s, h, i) => s + birdiesOn(b.gross[i], h.par), 0);
   const birdieCents = (ab - bb) * terms.birdieCents;
   return {
     strokes: { receiver, count: receiver ? diff : 0, perHole },
+    holes: betHoles,
     segments,
     birdies: { a: ab, b: bb, cents: birdieCents },
     totalCents: segments.reduce((s, x) => s + x.cents, 0) + birdieCents,

@@ -100,3 +100,27 @@ describe("incomplete cards", () => {
     expect(r.complete).toBe(false);
   });
 });
+
+describe("hole-by-hole card", () => {
+  it("front closed out 3&2, but holes 8-9 still count in the 18-hole match (Chris vs Al case)", () => {
+    // A loses holes 1,2,4 (A bogeys), halves 3,5,6,7 -> B 3 up after 7 = front over 3&2. A then wins 8 and 9.
+    const aD = [1, 1, 0, 1, 0, 0, 0, -1, -1, /* back */ -1, 0, -1, 0, 0, 1, -1, 1, 0];
+    const bD = [0, 0, 0, 0, 0, 0, 0, 0, 0, /* back */ 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const r = settleNassau(H, terms("gross", 1000, 1000, 2000, 0), { gross: card((i) => aD[i]), playingHandicap: 0 }, { gross: card((i) => bD[i]), playingHandicap: 0 });
+    expect(r.segments[0]).toMatchObject({ outcome: "b", label: "3&2", decidedOnHole: 7 });
+    // after the front match ended, its standing is blank, but the 18-hole match keeps counting
+    expect(r.holes[7]).toMatchObject({ number: 8, winner: "a", nineLead: null, overallLead: -2 });
+    expect(r.holes[8]).toMatchObject({ number: 9, winner: "a", nineLead: null, overallLead: -1 });
+    // back: A wins 10, 12, 16; B wins 15, 17 -> A 1 up; overall -1 + 1 = all square
+    expect(r.segments[1]).toMatchObject({ outcome: "a", label: "1 up" });
+    expect(r.segments[2]).toMatchObject({ outcome: "push", label: "AS" });
+    expect(r.holes[17].overallLead).toBe(0);
+    expect(r.holes.every((h, i) => h.number === i + 1)).toBe(true);
+  });
+
+  it("shows strokes on the right golfer's holes", () => {
+    const r = settleNassau(H, terms("net"), { gross: par, playingHandicap: 1 }, { gross: par, playingHandicap: 9 });
+    expect(r.holes.filter((h) => h.bStrokes === 1).map((h) => h.strokeIndex).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.holes.every((h) => h.aStrokes === 0)).toBe(true);
+  });
+});

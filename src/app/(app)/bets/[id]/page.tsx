@@ -7,6 +7,7 @@ import { formatGameDate, fullName, money } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { VenmoLink } from "@/components/VenmoLink";
 import { BetActions } from "./BetActions";
+import { BetScorecard } from "./BetScorecard";
 
 export const metadata = { title: "Bet" };
 
@@ -65,28 +66,29 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
 
       {r && (
         <section className="card overflow-hidden">
-          <p className="px-4 pt-3 text-xs text-slate">Holes won in each match{bet.kind === "net" ? ", net of strokes" : ""}.</p>
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="text-right font-semibold" title="Holes won">{bet.proposer.first_name}</th><th className="text-right font-semibold" title="Holes won">{bet.opponent.first_name}</th><th className="pr-4 text-right font-semibold">Result</th></tr>
+              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="font-semibold">Result</th><th className="pr-4 text-right font-semibold">$</th></tr>
             </thead>
             <tbody>
-              {r.segments.map((s) => (
-                <tr key={s.name} className="border-t border-line">
-                  <td className="py-2.5 pl-4 font-semibold">{s.name}</td>
-                  <td className="text-right">{s.outcome === "void" ? "–" : s.aHoles}</td>
-                  <td className="text-right">{s.outcome === "void" ? "–" : s.bHoles}</td>
-                  <td className="pr-4 text-right">
-                    {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
-                    {s.cents ? <span className="block text-xs text-slate">${Math.abs(s.cents) / 100}</span> : null}
-                  </td>
-                </tr>
-              ))}
+              {r.segments.map((s) => {
+                const lastHole = s.name === "Front" ? 9 : 18;
+                const early = s.decidedOnHole != null && s.decidedOnHole < lastHole;
+                return (
+                  <tr key={s.name} className="border-t border-line">
+                    <td className="py-2.5 pl-4 font-semibold">{s.name === "Overall" ? "Overall (18)" : s.name}</td>
+                    <td>
+                      {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
+                      {early && <span className="block text-xs text-slate">decided on hole {s.decidedOnHole}</span>}
+                    </td>
+                    <td className="pr-4 text-right font-semibold">{s.cents ? `$${Math.abs(s.cents) / 100}` : "–"}</td>
+                  </tr>
+                );
+              })}
               <tr className="border-t border-line">
                 <td className="py-2.5 pl-4 font-semibold">Birdies</td>
-                <td className="text-right">{r.birdies.a}</td>
-                <td className="text-right">{r.birdies.b}</td>
-                <td className="pr-4 text-right">{r.birdies.cents ? `${r.birdies.cents > 0 ? bet.proposer.first_name : bet.opponent.first_name} $${Math.abs(r.birdies.cents) / 100}` : "Even"}</td>
+                <td>{bet.proposer.first_name} {r.birdies.a} · {bet.opponent.first_name} {r.birdies.b}</td>
+                <td className="pr-4 text-right font-semibold">{r.birdies.cents ? `${(r.birdies.cents > 0 ? bet.proposer : bet.opponent).first_name} $${Math.abs(r.birdies.cents) / 100}` : "–"}</td>
               </tr>
             </tbody>
           </table>
@@ -102,6 +104,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           </div>
         </section>
       )}
+      {r && <BetScorecard holes={r.holes} aName={bet.proposer.first_name} bName={bet.opponent.first_name} net={bet.kind === "net"} />}
       {bet.status === "accepted" && !r && (
         <p className="card p-4 text-sm text-slate">The bet settles automatically when the game&apos;s results are made official.</p>
       )}
