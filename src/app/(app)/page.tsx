@@ -108,7 +108,7 @@ function GameCard({ game, short, switched, canManage }: { game: GameSummary; sho
         <p className="eyebrow !text-gold-500">{isGameDay ? "Today" : `Next ${short} game`}</p>
         <h1 id="next-game" className="font-display text-3xl">{formatGameDate(game.game_date, "long")}</h1>
         <p className="mt-1 text-sm text-forest-100">
-          {game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at)}` : "Registration closed"}
+          {game.state === "finalized" ? "Final results are in" : game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at)}` : "Registration closed"}
         </p>
         {switched && <p className="mt-2 inline-block rounded-full bg-gold-500 px-3 py-1 text-xs font-bold text-forest-950">Sunday Game rules this week</p>}
       </div>
@@ -132,6 +132,9 @@ function GameCard({ game, short, switched, canManage }: { game: GameSummary; sho
         </dl>
         {!game.organizer && game.state !== "finalized" && <OrganizeButton gameId={game.id} />}
         {switched && canManage && !game.groupsPublished && <FormatSwitch gameId={game.id} short={short} format="sunday_game" />}
+        {game.state === "finalized" && (
+          <Link href={`/games/${game.id}/results`} className="btn-primary w-full">🏆 See results</Link>
+        )}
         <Link href={`/games/${game.id}`} className="btn-quiet w-full border border-line">See who&apos;s playing</Link>
       </div>
     </section>
