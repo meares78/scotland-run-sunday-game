@@ -19,10 +19,20 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+/** Vercel preview builds (the dev branch) use the dev database. Never shown on the live site. */
+const isTestSite = process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "development";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${fraunces.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {isTestSite && (
+          <div role="note" className="sticky top-0 z-50 bg-gold-500 px-3 py-1 text-center text-xs font-bold text-forest-950">
+            🧪 TEST SITE · practice data only, not the real Sunday Game
+          </div>
+        )}
+        {children}
+      </body>
     </html>
   );
 }
