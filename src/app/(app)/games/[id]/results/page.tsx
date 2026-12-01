@@ -35,6 +35,13 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
       ) : (
         <p className="card p-5 text-slate">The leaderboard appears once the organizer publishes the groups.</p>
       )}
+      {(final || result) && (
+        <Link href={`/bets?game=${id}`} className="card flex items-center justify-between p-4">
+          <span><span className="block font-semibold text-forest-900">🤝 Bets for this game</span>
+            <span className="text-sm text-slate">Every side bet, who won each match and who owes whom</span></span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
+      )}
       {day.groups.some((g) => g.published) && (
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">{day.canSeeAll ? "Groups" : "Your group"}</h2>

@@ -91,7 +91,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <p className="eyebrow">Upcoming</p>
           <p className="mt-1 font-semibold">{games.filter((g) => g.myStatus === "registered").length} games signed up</p>
         </Link>
-        <Link href="/bets" className="card p-4">
+        <Link href={betTotal.count ? "/my-game#bets" : "/bets"} className="card p-4">
           <p className="eyebrow">Bets</p>
           <p className="mt-1 font-semibold">{betTotal.count ? `${money(betTotal.cents)} all-time` : "Make a bet"}</p>
         </Link>

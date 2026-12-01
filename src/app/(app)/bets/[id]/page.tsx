@@ -116,7 +116,10 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           current={{ kind: bet.kind, front: bet.frontCents / 100, back: bet.backCents / 100, overall: bet.overallCents / 100, birdie: bet.birdieCents / 100 }}
           strokeNote={{ net: strokeLine, gross: "Straight up, no strokes" }} otherFirst={other.first_name} />
       )}
-      <Link href={`/bets/golfer/${mine ? me : bet.proposer.id}`} className="btn-quiet w-full border border-line">{mine ? "My bets & running total" : `${bet.proposer.first_name}'s bets`}</Link>
+      <div className="grid grid-cols-2 gap-2">
+        <Link href={`/bets?game=${bet.gameId}`} className="btn-quiet border border-line text-sm">All bets this game</Link>
+        <Link href={mine ? "/my-game#bets" : `/bets/golfer/${bet.proposer.id}`} className="btn-quiet border border-line text-sm">{mine ? "My bets" : `${bet.proposer.first_name}'s bets`}</Link>
+      </div>
     </div>
   );
 }

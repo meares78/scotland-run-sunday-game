@@ -2,13 +2,15 @@ import Link from "next/link";
 import { getMyHistory } from "@/lib/gameDay";
 import { formatGameDate, money } from "@/lib/format";
 import { dollars } from "@/engine/money";
+import { getViewer } from "@/lib/data";
+import { GolferBets } from "@/components/GolferBets";
 
 export const metadata = { title: "My Game" };
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 export default async function MyGamePage() {
-  const history = await getMyHistory();
+  const [history, { userId }] = await Promise.all([getMyHistory(), getViewer()]);
   const played = history.filter((h) => h.me);
   const winnings = played.reduce((a, h) => a + h.me!.totalWinningsCents, 0);
   const net = played.reduce((a, h) => a + h.me!.netResultCents, 0);
@@ -18,6 +20,11 @@ export default async function MyGamePage() {
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl text-forest-900">My Game</h1>
+      <nav aria-label="Sections" className="flex gap-2">
+        <a href="#rounds" className="pill bg-forest-800 px-3 py-2 text-sm text-white">Rounds</a>
+        <a href="#bets" className="pill bg-line px-3 py-2 text-sm text-slate">Bets</a>
+      </nav>
+      <h2 id="rounds" className="scroll-mt-20 text-sm font-semibold uppercase tracking-wider text-slate">Rounds</h2>
       {played.length === 0 ? (
         <p className="card p-5 text-slate">Your rounds, winnings, skins and twos appear here after each game&apos;s results are made official. Test games don&apos;t count.</p>
       ) : (
@@ -48,6 +55,14 @@ export default async function MyGamePage() {
           </ul>
         </>
       )}
+
+      <section id="bets" className="scroll-mt-20 space-y-3 border-t border-line pt-5">
+        <div className="flex items-end justify-between gap-2">
+          <h2 className="font-display text-2xl text-forest-900">My bets</h2>
+          <Link href="/bets" className="text-sm font-semibold text-forest-700">All bets →</Link>
+        </div>
+        <GolferBets golferId={userId} me />
+      </section>
     </div>
   );
 }

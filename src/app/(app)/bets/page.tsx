@@ -5,9 +5,11 @@ import { formatGameDate, fullName, money } from "@/lib/format";
 
 export const metadata = { title: "Bets" };
 
-export default async function BetsPage() {
+export default async function BetsPage({ searchParams }: { searchParams: Promise<{ game?: string }> }) {
+  const { game } = await searchParams;
   const { userId } = await getViewer();
   const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
+  if (game) return <GameBets gameId={game} bets={all.filter((b) => b.gameId === game)} me={userId} />;
   const waiting = mine.filter((b) => b.status === "offered" && b.awaitingId === userId);
   const sent = mine.filter((b) => b.status === "offered" && b.awaitingId !== userId);
   const upcoming = all.filter((b) => !b.settled && b.gameState !== "cancelled");
@@ -31,7 +33,7 @@ export default async function BetsPage() {
           <p className="eyebrow">Side bets</p>
           <h1 className="font-display text-3xl text-forest-900">Bets</h1>
         </div>
-        <Link href={`/bets/golfer/${userId}`} className="btn-outline min-h-11 px-4 text-sm">My bets</Link>
+        <Link href="/my-game#bets" className="btn-outline min-h-11 px-4 text-sm">My bets</Link>
       </header>
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
         To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b>.
@@ -47,7 +49,7 @@ export default async function BetsPage() {
           <ol className="card divide-y divide-line">
             {standings.map(([id, t]) => (
               <li key={id}>
-                <Link href={`/bets/golfer/${id}`} className={`flex min-h-12 items-center justify-between px-4 ${id === userId ? "bg-gold-100" : ""}`}>
+                <Link href={id === userId ? "/my-game#bets" : `/bets/golfer/${id}`} className={`flex min-h-12 items-center justify-between px-4 ${id === userId ? "bg-gold-100" : ""}`}>
                   <span className="font-semibold">{t.name} <span className="text-xs font-normal text-slate">· {t.bets} bet{t.bets === 1 ? "" : "s"}</span></span>
                   <span className={`font-bold ${t.cents > 0 ? "text-forest-700" : t.cents < 0 ? "text-birdie" : ""}`}>{money(t.cents)}</span>
                 </Link>
@@ -89,5 +91,30 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
         </ul>
       )}
     </section>
+  );
+}
+
+/** Every bet in one game, e.g. from the results page. */
+function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[]; me: string }) {
+  const date = bets[0]?.gameDate;
+  const settled = bets.filter((b) => b.settled);
+  const moved = settled.reduce((s, b) => s + Math.abs(b.result!.totalCents), 0);
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between text-sm font-semibold">
+        <Link href={`/games/${gameId}/results`} className="text-forest-700">← Results</Link>
+        <Link href="/bets" className="text-forest-700">All bets →</Link>
+      </div>
+      <header>
+        <p className="eyebrow">Bets{bets[0]?.isDemo ? " · Test game" : ""}</p>
+        <h1 className="font-display text-3xl text-forest-900">{date ? formatGameDate(date, "long") : "This game"}</h1>
+        {bets.length > 0 && (
+          <p className="text-sm text-slate">
+            {bets.length} bet{bets.length === 1 ? "" : "s"}{settled.length ? ` · $${(moved / 100).toLocaleString()} changing hands` : ""}
+          </p>
+        )}
+      </header>
+      <BetList title={settled.length === bets.length && bets.length ? "Results" : "Bets"} bets={bets} me={me} empty="No bets were made for this game." />
+    </div>
   );
 }
