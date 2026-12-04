@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
-import { betTerms, getAllBets, getGolferBets, netFor, type BetView } from "@/lib/bets";
+import { betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
 import { formatGameDate, fullName, money } from "@/lib/format";
 
 export const metadata = { title: "Bets" };
@@ -10,15 +10,15 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
   const { userId } = await getViewer();
   const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
   if (game) return <GameBets gameId={game} bets={all.filter((b) => b.gameId === game)} me={userId} />;
-  const waiting = mine.filter((b) => b.status === "offered" && b.awaitingId === userId);
-  const sent = mine.filter((b) => b.status === "offered" && b.awaitingId !== userId);
+  const waiting = mine.filter((b) => waitingOn(b, userId));
+  const sent = mine.filter((b) => b.status === "offered" && !waitingOn(b, userId));
   const upcoming = all.filter((b) => !b.settled && b.gameState !== "cancelled");
   const settled = all.filter((b) => b.settled);
 
   // standings: everyone's running total from settled bets (test games excluded)
   const totals = new Map<string, { name: string; cents: number; bets: number }>();
   for (const b of settled.filter((x) => !x.isDemo)) {
-    for (const p of [b.proposer, b.opponent]) {
+    for (const p of betPlayers(b)) {
       const t = totals.get(p.id) ?? { name: fullName(p), cents: 0, bets: 0 };
       t.cents += netFor(b, p.id); t.bets += 1;
       totals.set(p.id, t);
@@ -36,7 +36,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
         <Link href="/my-game#bets" className="btn-outline min-h-11 px-4 text-sm">My bets</Link>
       </header>
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-        To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b>.
+        To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b> (1v1) or <b>Partner up</b> (2v2 better ball).
       </p>
 
       {waiting.length > 0 && <BetList title="Waiting on you" bets={waiting} me={userId} highlight />}
@@ -72,17 +72,17 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
         <ul className="card divide-y divide-line">
           {bets.map((b) => {
             const r = b.result;
-            const winner = r ? (r.totalCents > 0 ? b.proposer : r.totalCents < 0 ? b.opponent : null) : null;
+            const winSide = r ? (r.totalCents > 0 ? "a" : r.totalCents < 0 ? "b" : null) : null;
             return (
               <li key={b.id}>
                 <Link href={`/bets/${b.id}`} className={`flex min-h-14 items-center justify-between gap-3 px-4 py-2 ${highlight ? "bg-gold-100" : ""}`}>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{fullName(b.proposer)} vs {fullName(b.opponent)}</span>
+                    <span className="block truncate font-semibold">{matchup(b)}</span>
                     <span className="block truncate text-xs text-slate">{formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""} · {betTerms(b)}</span>
                   </span>
                   <span className="shrink-0 text-right text-sm">
-                    {r ? (winner ? <><b>{winner.first_name}</b> +${Math.abs(r.totalCents) / 100}</> : "Square")
-                      : b.status === "offered" ? (b.awaitingId === me ? <b className="text-gold-600">Answer →</b> : "Pending") : "On"}
+                    {r ? (winSide ? <><b>{sideName(b, winSide, false)}</b> +${Math.abs(r.totalCents) / 100}{b.format === "better_ball" ? " each" : ""}</> : "Square")
+                      : b.status === "offered" ? (waitingOn(b, me) ? <b className="text-gold-600">Answer →</b> : "Pending") : "On"}
                   </span>
                 </Link>
               </li>
@@ -98,7 +98,7 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
 function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[]; me: string }) {
   const date = bets[0]?.gameDate;
   const settled = bets.filter((b) => b.settled);
-  const moved = settled.reduce((s, b) => s + Math.abs(b.result!.totalCents), 0);
+  const moved = settled.reduce((s, b) => s + moneyMoved(b), 0);
   return (
     <div className="space-y-4">
       <div className="flex justify-between text-sm font-semibold">

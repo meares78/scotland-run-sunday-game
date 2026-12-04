@@ -10,10 +10,12 @@ export type BetOption =
 
 /**
  * A golfer row on Who's playing. Press and hold (touch) or right-click / click and hold (mouse)
- * opens a menu with "Bet this player". The ⋯ button opens the same menu.
+ * opens a menu with "Bet this player" (1v1) and 2v2 better-ball options. The ⋯ button opens the same menu.
  */
-export function PlayerRow({ children, name, bet, betsHref, isMe }: {
+export function PlayerRow({ children, name, bet, team, betsHref, isMe }: {
   children: React.ReactNode; name: string; bet: BetOption; betsHref: string; isMe: boolean;
+  /** 2v2 better ball: start a team bet with this golfer as your partner, or as an opponent. */
+  team?: { partner: string; against: string };
 }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,6 +60,12 @@ export function PlayerRow({ children, name, bet, betsHref, isMe }: {
               {bet.kind === "bet" && <Link href={bet.href} className="btn-primary w-full" autoFocus>🤝 Bet this player</Link>}
               {bet.kind === "existing" && <Link href={bet.href} className="btn-primary w-full" autoFocus>{bet.label}</Link>}
               {bet.kind === "unavailable" && <p className="rounded-xl bg-cream p-3 text-center text-sm text-slate">🤝 {bet.reason}</p>}
+              {team && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Link href={team.partner} className="btn-outline text-sm">👥 Partner up (2v2)</Link>
+                  <Link href={team.against} className="btn-outline text-sm">2v2 against them</Link>
+                </div>
+              )}
               <Link href={betsHref} className="btn-outline w-full">See their bets</Link>
               <button className="btn-quiet w-full" onClick={() => setOpen(false)}>Cancel</button>
             </div>

@@ -47,6 +47,7 @@ export interface BetHole {
   overallLead: number | null;
 }
 export interface NassauResult {
+  format: "single";
   strokes: { receiver: "a" | "b" | null; count: number; perHole: number[] };
   holes: BetHole[];
   segments: SegmentResult[];
@@ -59,16 +60,8 @@ export function birdiesOn(gross: number | null, par: number): number {
   return gross == null ? 0 : Math.max(0, par - gross);
 }
 
-export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauGolfer, b: NassauGolfer): NassauResult {
-  const diff = Math.abs(a.playingHandicap - b.playingHandicap);
-  const receiver: "a" | "b" | null = terms.kind === "net" && diff > 0 ? (a.playingHandicap > b.playingHandicap ? "a" : "b") : null;
-  const perHole = receiver ? strokeAllocation(diff, holes.map((h) => h.strokeIndex)) : holes.map(() => 0);
-  const score = (who: "a" | "b", i: number) => {
-    const g = (who === "a" ? a : b).gross[i];
-    if (g == null) return null;
-    return receiver === who ? g - perHole[i] : g;
-  };
-
+/** Match play over 18 holes from each side's per-hole score (lower wins; null = missing). */
+function playNassau(holes: NassauHole[], terms: NassauTerms, score: (side: "a" | "b", i: number) => number | null) {
   /** Play one match over the given holes, in hole order. */
   const match = (name: SegmentResult["name"], idx: number[], amountCents: number): SegmentResult => {
     let aHoles = 0, bHoles = 0, halved = 0;
@@ -99,7 +92,6 @@ export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauG
     match("Back", back, terms.backCents),
     match("Overall", order, terms.overallCents),
   ];
-  // hole-by-hole card with running match standings
   const winnerOf = (i: number): BetHole["winner"] => {
     const as = score("a", i), bs = score("b", i);
     if (as == null || bs == null) return null;
@@ -119,6 +111,19 @@ export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauG
   };
   const nineLead = new Map([...running(front, segments[0]), ...running(back, segments[1])]);
   const overallLead = running(order, segments[2]);
+  return { order, segments, winnerOf, nineLead, overallLead };
+}
+
+export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauGolfer, b: NassauGolfer): NassauResult {
+  const diff = Math.abs(a.playingHandicap - b.playingHandicap);
+  const receiver: "a" | "b" | null = terms.kind === "net" && diff > 0 ? (a.playingHandicap > b.playingHandicap ? "a" : "b") : null;
+  const perHole = receiver ? strokeAllocation(diff, holes.map((h) => h.strokeIndex)) : holes.map(() => 0);
+  const score = (who: "a" | "b", i: number) => {
+    const g = (who === "a" ? a : b).gross[i];
+    if (g == null) return null;
+    return receiver === who ? g - perHole[i] : g;
+  };
+  const { order, segments, winnerOf, nineLead, overallLead } = playNassau(holes, terms, score);
   const betHoles: BetHole[] = order.map((i) => ({
     number: holes[i].number, par: holes[i].par, strokeIndex: holes[i].strokeIndex,
     aGross: a.gross[i] ?? null, bGross: b.gross[i] ?? null,
@@ -130,8 +135,86 @@ export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauG
   const bb = holes.reduce((s, h, i) => s + birdiesOn(b.gross[i], h.par), 0);
   const birdieCents = (ab - bb) * terms.birdieCents;
   return {
+    format: "single",
     strokes: { receiver, count: receiver ? diff : 0, perHole },
     holes: betHoles,
+    segments,
+    birdies: { a: ab, b: bb, cents: birdieCents },
+    totalCents: segments.reduce((s, x) => s + x.cents, 0) + birdieCents,
+    complete: segments.every((s) => s.outcome !== "void"),
+  };
+}
+
+/** One hole of a 2v2 better-ball bet. Players are [A1, A2, B1, B2]. */
+export interface TeamBetHole {
+  number: number;
+  par: number;
+  strokeIndex: number;
+  gross: (number | null)[];
+  strokes: number[];
+  /** Each side's ball for the hole (net in a net bet), and which players' scores counted. */
+  aBall: number | null;
+  bBall: number | null;
+  counted: boolean[];
+  winner: "a" | "b" | "halve" | null;
+  nineLead: number | null;
+  overallLead: number | null;
+}
+export interface BetterBallResult {
+  format: "better_ball";
+  /** Strokes each player gets, off the lowest playing handicap of the four. */
+  strokes: { counts: number[] };
+  holes: TeamBetHole[];
+  segments: SegmentResult[];
+  birdies: { a: number; b: number; cents: number };
+  /** Per person, from side A's point of view: each A player wins (or each B player wins) this much. */
+  totalCents: number;
+  complete: boolean;
+}
+
+/**
+ * 2v2 better ball: each hole, a side's score is the best score of its two players (net of strokes in a net bet).
+ * Net strokes come off the low player of the four, on the hardest holes by stroke index. If one partner has no
+ * score on a hole, the other partner's ball counts. Birdies: every gross birdie by either partner counts for the side.
+ * Amounts are per person.
+ */
+export function settleBetterBall(holes: NassauHole[], terms: NassauTerms, a: [NassauGolfer, NassauGolfer], b: [NassauGolfer, NassauGolfer]): BetterBallResult {
+  const players = [...a, ...b];
+  const low = Math.min(...players.map((p) => p.playingHandicap));
+  const counts = players.map((p) => (terms.kind === "net" ? p.playingHandicap - low : 0));
+  const sis = holes.map((h) => h.strokeIndex);
+  const alloc = counts.map((c) => (c > 0 ? strokeAllocation(c, sis) : holes.map(() => 0)));
+  const net = (p: number, i: number) => {
+    const g = players[p].gross[i];
+    return g == null ? null : g - alloc[p][i];
+  };
+  const ball = (side: "a" | "b", i: number) => {
+    const [x, y] = side === "a" ? [0, 1] : [2, 3];
+    const vals = [net(x, i), net(y, i)].filter((v): v is number => v != null);
+    return vals.length ? Math.min(...vals) : null;
+  };
+  const { order, segments, winnerOf, nineLead, overallLead } = playNassau(holes, terms, ball);
+  const teamHoles: TeamBetHole[] = order.map((i) => {
+    const aBall = ball("a", i), bBall = ball("b", i);
+    return {
+      number: holes[i].number, par: holes[i].par, strokeIndex: holes[i].strokeIndex,
+      gross: players.map((p) => p.gross[i] ?? null),
+      strokes: alloc.map((x) => x[i]),
+      aBall, bBall,
+      counted: players.map((_, p) => {
+        const v = net(p, i);
+        return v != null && v === (p < 2 ? aBall : bBall);
+      }),
+      winner: winnerOf(i), nineLead: nineLead.get(i) ?? null, overallLead: overallLead.get(i) ?? null,
+    };
+  });
+  const birdiesFor = (ps: NassauGolfer[]) => ps.reduce((s, p) => s + holes.reduce((t, h, i) => t + birdiesOn(p.gross[i], h.par), 0), 0);
+  const ab = birdiesFor(a), bb = birdiesFor(b);
+  const birdieCents = (ab - bb) * terms.birdieCents;
+  return {
+    format: "better_ball",
+    strokes: { counts },
+    holes: teamHoles,
     segments,
     birdies: { a: ab, b: bb, cents: birdieCents },
     totalCents: segments.reduce((s, x) => s + x.cents, 0) + birdieCents,

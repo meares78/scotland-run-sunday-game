@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCOTLAND_RUN_HOLES } from "./scotlandRun";
-import { birdiesOn, settleNassau, type NassauTerms } from "./nassau";
+import { birdiesOn, settleBetterBall, settleNassau, type NassauTerms } from "./nassau";
 
 const H = SCOTLAND_RUN_HOLES;
 const terms = (kind: "gross" | "net", f = 500, b = 500, o = 1000, bird = 200): NassauTerms =>
@@ -122,5 +122,42 @@ describe("hole-by-hole card", () => {
     const r = settleNassau(H, terms("net"), { gross: par, playingHandicap: 1 }, { gross: par, playingHandicap: 9 });
     expect(r.holes.filter((h) => h.bStrokes === 1).map((h) => h.strokeIndex).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(r.holes.every((h) => h.aStrokes === 0)).toBe(true);
+  });
+});
+
+describe("2v2 better ball", () => {
+  const g = (delta: (i: number) => number, ph = 0) => ({ gross: card(delta), playingHandicap: ph });
+  it("each hole uses the better of the two partners", () => {
+    // A1 bogeys the odd holes, A2 bogeys the even holes: their best ball is par everywhere.
+    // B1 and B2 both bogey hole 1, par otherwise. A wins hole 1 only.
+    const a1 = g((i) => (i % 2 === 0 ? 1 : 0)), a2 = g((i) => (i % 2 === 1 ? 1 : 0));
+    const b1 = g((i) => (i === 0 ? 1 : 0)), b2 = g((i) => (i === 0 ? 1 : 0));
+    const r = settleBetterBall(H, terms("gross", 500, 500, 1000, 0), [a1, a2], [b1, b2]);
+    expect(r.holes[0]).toMatchObject({ aBall: H[0].par, bBall: H[0].par + 1, winner: "a" });
+    expect(r.holes[0].counted).toEqual([false, true, true, true]); // B tied, both count
+    expect(r.segments.map((s) => s.outcome)).toEqual(["a", "push", "a"]);
+    expect(r.totalCents).toBe(1500); // per person
+  });
+  it("net strokes come off the low player of the four", () => {
+    const pars = () => g(() => 0);
+    const r = settleBetterBall(H, terms("net"), [{ ...pars(), playingHandicap: 4 }, { ...pars(), playingHandicap: 10 }],
+      [{ ...pars(), playingHandicap: 2 }, { ...pars(), playingHandicap: 20 }]);
+    expect(r.strokes.counts).toEqual([2, 8, 0, 18]);
+    // B2 gets a stroke on every hole, so B's ball is a net birdie everywhere: B wins every match.
+    expect(r.segments.every((s) => s.outcome === "b")).toBe(true);
+  });
+  it("if one partner has no score, the other's ball counts; birdies count for both partners", () => {
+    const a1 = { gross: card(() => 0).map((x, i) => (i < 9 ? x : null)), playingHandicap: 0 };
+    const a2 = g((i) => (i === 12 ? -1 : 0));
+    const b1 = g(() => 0), b2 = g((i) => (i === 3 ? -1 : 0));
+    const r = settleBetterBall(H, terms("gross", 500, 500, 1000, 200), [a1, a2], [b1, b2]);
+    expect(r.complete).toBe(true);
+    expect(r.birdies).toEqual({ a: 1, b: 1, cents: 0 });
+    expect(r.segments.map((s) => s.outcome)).toEqual(["b", "a", "push"]);
+  });
+  it("a hole where neither partner has a score voids the open matches", () => {
+    const miss = { gross: card(() => 0).map((x, i) => (i === 17 ? null : x)), playingHandicap: 0 };
+    const r = settleBetterBall(H, terms("gross"), [miss, miss], [g(() => 0), g(() => 0)]);
+    expect(r.segments.map((s) => s.outcome)).toEqual(["push", "void", "void"]);
   });
 });

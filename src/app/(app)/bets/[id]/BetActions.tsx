@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { respondToBet, type BetAmounts } from "../actions";
 import { BetForm } from "../BetForm";
 
-export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeNote, otherFirst }: {
+export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeNote, otherFirst, team = false }: {
   betId: string; myTurn: boolean; canCancel: boolean; canVoid: boolean; current: BetAmounts;
-  strokeNote: { net: string; gross: string }; otherFirst: string;
+  strokeNote: { net: string; gross: string }; otherFirst: string; team?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [mode, setMode] = useState<"idle" | "counter" | "confirm-void">("idle");
@@ -18,6 +18,7 @@ export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeN
     return (
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold text-forest-900">Suggest different amounts</h2>
+        {team && <p className="text-sm text-slate">Everyone else in the bet will need to accept the new amounts.</p>}
         <BetForm mode="counter" betId={betId} initial={current} strokeNote={strokeNote} opponentFirst={otherFirst} />
         <button className="btn-quiet w-full" onClick={() => setMode("idle")}>Back</button>
       </section>
@@ -35,11 +36,11 @@ export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeN
         </>
       )}
       {canCancel && !myTurn && (
-        <button className="btn-quiet w-full border border-line" disabled={pending} onClick={() => run("cancel")}>Withdraw this offer</button>
+        <button className="btn-quiet w-full border border-line" disabled={pending} onClick={() => run("cancel")}>{team ? "Call off this offer" : "Withdraw this offer"}</button>
       )}
       {canVoid && (mode === "confirm-void" ? (
         <div className="rounded-xl bg-cream p-3 text-sm">
-          <p className="mb-2 font-semibold">Void this bet for both golfers? (Organizer/admin)</p>
+          <p className="mb-2 font-semibold">Void this bet for {team ? "all four golfers" : "both golfers"}? (Organizer/admin)</p>
           <div className="flex gap-2">
             <button className="btn-primary min-h-11 px-4" disabled={pending} onClick={() => run("cancel")}>Void it</button>
             <button className="btn-quiet min-h-11 px-4" onClick={() => setMode("idle")}>Keep it</button>

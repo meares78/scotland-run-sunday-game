@@ -35,7 +35,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {offers.map((b) => (
         <Link key={b.id} href={`/bets/${b.id}`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
           <span>
-            <span className="block font-display text-xl text-forest-950">🤝 {b.fromName} wants a bet</span>
+            <span className="block font-display text-xl text-forest-950">{b.team ? `👥 ${b.fromName} wants a 2v2 bet` : `🤝 ${b.fromName} wants a bet`}</span>
+            {b.team && <span className="block text-sm font-semibold text-forest-900">{b.matchup}</span>}
             <span className="text-sm text-forest-900">{b.summary} · {formatGameDate(b.gameDate)}. Accept, decline or suggest different amounts.</span>
           </span>
           <span aria-hidden className="text-2xl text-gold-600">→</span>

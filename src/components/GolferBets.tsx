@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { betTerms, getGolferBets, netFor, otherSide } from "@/lib/bets";
+import { againstLabel, betTerms, getGolferBets, isTeamBet, netFor, sidePlayers, sideOf, waitingOn } from "@/lib/bets";
 import { formatGameDate, fullName, money } from "@/lib/format";
 
 /** Running total, record, open offers, upcoming bets, results by opponent and week-by-week history. */
@@ -14,13 +14,14 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
   const open = bets.filter((b) => !b.settled && b.status === "accepted");
   const offers = bets.filter((b) => b.status === "offered");
 
-  // by opponent
+  // by opponent (or opposing team)
   const vs = new Map<string, { name: string; cents: number; n: number }>();
   for (const b of settled) {
-    const o = otherSide(b, golferId);
-    const v = vs.get(o.id) ?? { name: fullName(o), cents: 0, n: 0 };
+    const them = sidePlayers(b, sideOf(b, golferId) === "a" ? "b" : "a");
+    const key = them.map((p) => p.id).sort().join("+");
+    const v = vs.get(key) ?? { name: isTeamBet(b) ? `${them.map((p) => fullName(p)).join(" & ")} (2v2)` : fullName(them[0]), cents: 0, n: 0 };
     v.cents += netFor(b, golferId); v.n += 1;
-    vs.set(o.id, v);
+    vs.set(key, v);
   }
   // by week
   const weeks = new Map<string, typeof settled>();
@@ -46,8 +47,8 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
           <ul className="card divide-y divide-line">
             {offers.map((b) => (
               <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between px-4 text-sm">
-                <span>vs <b>{fullName(otherSide(b, golferId))}</b> · {formatGameDate(b.gameDate)}</span>
-                <span className={b.awaitingId === golferId ? "font-bold text-gold-600" : "text-slate"}>{b.awaitingId === golferId ? "Answer →" : "Pending"}</span>
+                <span>vs <b>{againstLabel(b, golferId)}</b> · {formatGameDate(b.gameDate)}</span>
+                <span className={waitingOn(b, golferId) ? "font-bold text-gold-600" : "text-slate"}>{waitingOn(b, golferId) ? "Answer →" : "Pending"}</span>
               </Link></li>
             ))}
           </ul>
@@ -60,7 +61,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
           <ul className="card divide-y divide-line">
             {open.map((b) => (
               <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
-                <span className="min-w-0 truncate">vs <b>{fullName(otherSide(b, golferId))}</b> · {formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""}</span>
+                <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> · {formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""}</span>
                 <span className="shrink-0 text-slate">{betTerms(b)}</span>
               </Link></li>
             ))}
@@ -97,7 +98,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
                   <ul className="divide-y divide-line">
                     {list.map((b) => (
                       <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
-                        <span className="min-w-0 truncate">vs <b>{fullName(otherSide(b, golferId))}</b> <span className="text-slate">· {betTerms(b)}</span></span>
+                        <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> <span className="text-slate">· {betTerms(b)}</span></span>
                         <span className={`shrink-0 font-semibold ${netFor(b, golferId) > 0 ? "text-forest-700" : netFor(b, golferId) < 0 ? "text-birdie" : ""}`}>{money(netFor(b, golferId))}</span>
                       </Link></li>
                     ))}

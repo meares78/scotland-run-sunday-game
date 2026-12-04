@@ -59,3 +59,16 @@ export async function counterBet(betId: string, a: BetAmounts): Promise<Result> 
   if (error) return { ok: false, error: error.message };
   return done(betId);
 }
+
+export async function proposeTeamBet(gameId: string, partnerId: string, opponentIds: [string, string], a: BetAmounts, note: string): Promise<Result> {
+  const bad = check(a);
+  if (bad) return { ok: false, error: bad };
+  if (!partnerId || !opponentIds[0] || !opponentIds[1]) return { ok: false, error: "Pick your partner and both opponents." };
+  const supabase = await client();
+  const { data, error } = await supabase.rpc("propose_team_bet", {
+    p_game: gameId, p_partner: partnerId, p_opponent: opponentIds[0], p_opponent_partner: opponentIds[1], p_kind: a.kind,
+    p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
+  });
+  if (error) return { ok: false, error: error.message };
+  return done(data as string);
+}

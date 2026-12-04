@@ -1,9 +1,15 @@
 import "server-only";
 import { getViewer, type GameState, type PersonLite } from "@/lib/data";
 import { fullName } from "@/lib/format";
-import { settleNassau, type NassauHole, type NassauResult } from "@/engine/nassau";
+import { settleBetterBall, settleNassau, type BetterBallResult, type NassauHole, type NassauResult } from "@/engine/nassau";
 
 export type BetStatus = "offered" | "accepted" | "declined" | "cancelled";
+/** Bet formats. Which ones a club offers will become club configuration. */
+export type BetFormat = "single" | "better_ball";
+export const BET_FORMATS: Record<BetFormat, { label: string; short: string }> = {
+  single: { label: "1 v 1", short: "1v1" },
+  better_ball: { label: "2 v 2 better ball", short: "2v2" },
+};
 
 export interface BetView {
   id: string;
@@ -11,6 +17,7 @@ export interface BetView {
   gameDate: string;
   gameState: GameState;
   isDemo: boolean;
+  format: BetFormat;
   kind: "gross" | "net";
   frontCents: number;
   backCents: number;
@@ -23,30 +30,38 @@ export interface BetView {
   note: string | null;
   proposer: PersonLite;
   opponent: PersonLite;
+  /** 2v2 only: the proposer's partner and the opponent's partner. */
+  proposerPartner: PersonLite | null;
+  opponentPartner: PersonLite | null;
+  /** 2v2 only: who still has to accept the current terms. */
+  waitingOn: string[];
   /** Settled once the game's results are official; from the proposer's point of view. */
-  result: NassauResult | null;
+  result: NassauResult | BetterBallResult | null;
   /** Bet is accepted, game final, and the result counts. */
   settled: boolean;
 }
 
 const SELECT = `
-  id, game_id, kind, front_cents, back_cents, overall_cents, birdie_cents, status, awaiting_id, offered_by, counters, note,
+  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, status, awaiting_id, offered_by, counters, note,
   games ( game_date, state, is_demo, course_version_id ),
   proposer:profiles!bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
-  opponent:profiles!bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle )
+  opponent:profiles!bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle ),
+  proposer_partner:profiles!bets_proposer_partner_id_fkey ( id, first_name, last_name, email, venmo_handle ),
+  opponent_partner:profiles!bets_opponent_partner_id_fkey ( id, first_name, last_name, email, venmo_handle )
 `;
 
 type Raw = {
-  id: string; game_id: string; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number;
+  id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number;
   status: BetStatus; awaiting_id: string | null; offered_by: string | null; counters: number; note: string | null;
   games: { game_date: string; state: GameState; is_demo: boolean; course_version_id: string };
-  proposer: PersonLite; opponent: PersonLite;
+  proposer: PersonLite; opponent: PersonLite; proposer_partner: PersonLite | null; opponent_partner: PersonLite | null;
 };
 
-export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents">) => {
+export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat }) => {
   const d = (c: number) => `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   const nassau = `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
-  return `${b.kind === "net" ? "Net" : "Gross"} ${nassau}${b.birdieCents ? ` · birdies ${d(b.birdieCents)}` : ""}`;
+  const team = "format" in b && b.format === "better_ball";
+  return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} ${nassau}${b.birdieCents ? ` · birdies ${d(b.birdieCents)}` : ""}${team ? " each" : ""}`;
 };
 
 /** Load bets matching a filter and settle the ones whose games are final. */
@@ -59,7 +74,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   // Everything needed to settle final games in a few queries.
   const finals = rows.filter((r) => r.status === "accepted" && r.games.state === "finalized");
   const gameIds = [...new Set(finals.map((r) => r.game_id))];
-  const userIds = [...new Set(finals.flatMap((r) => [r.proposer.id, r.opponent.id]))];
+  const userIds = [...new Set(finals.flatMap((r) => [r.proposer, r.opponent, r.proposer_partner, r.opponent_partner].filter(Boolean).map((p) => p!.id)))];
   const versions = [...new Set(finals.map((r) => r.games.course_version_id))];
   const holesBy = new Map<string, NassauHole[]>();
   const snaps = new Map<string, number>();
@@ -85,20 +100,23 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   }
 
   return rows.map((r) => {
-    let result: NassauResult | null = null;
+    let result: NassauResult | BetterBallResult | null = null;
     if (r.status === "accepted" && r.games.state === "finalized") {
       const holes = holesBy.get(r.games.course_version_id) ?? [];
       const side = (u: string) => ({
         gross: gross.get(`${r.game_id}:${u}`) ?? Array(18).fill(null),
         playingHandicap: snaps.get(`${r.game_id}:${u}`) ?? 0,
       });
-      if (holes.length) {
-        result = settleNassau(holes, { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents },
-          side(r.proposer.id), side(r.opponent.id));
+      const terms = { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents };
+      if (holes.length && r.format === "better_ball" && r.proposer_partner && r.opponent_partner) {
+        result = settleBetterBall(holes, terms, [side(r.proposer.id), side(r.proposer_partner.id)], [side(r.opponent.id), side(r.opponent_partner.id)]);
+      } else if (holes.length) {
+        result = settleNassau(holes, terms, side(r.proposer.id), side(r.opponent.id));
       }
     }
     return {
       id: r.id, gameId: r.game_id, gameDate: r.games.game_date, gameState: r.games.state, isDemo: r.games.is_demo,
+      format: r.format ?? "single", proposerPartner: r.proposer_partner, opponentPartner: r.opponent_partner, waitingOn: r.waiting_on ?? [],
       kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents,
       status: r.status, awaitingId: r.awaiting_id, offeredById: r.offered_by, counters: r.counters, note: r.note,
       proposer: r.proposer, opponent: r.opponent, result, settled: Boolean(result),
@@ -110,9 +128,46 @@ function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"]) {
   return supabase.from("bets").select(SELECT);
 }
 
-/** Net for one golfer: + they won, - they lost. */
-export const netFor = (b: BetView, golferId: string) =>
-  b.result ? (b.proposer.id === golferId ? b.result.totalCents : -b.result.totalCents) : 0;
+export const isTeamBet = (b: BetView) => b.format === "better_ball";
+
+/** Players on each side: [proposer(, partner)] and [opponent(, partner)]. */
+export const sidePlayers = (b: BetView, side: "a" | "b"): PersonLite[] =>
+  (side === "a" ? [b.proposer, b.proposerPartner] : [b.opponent, b.opponentPartner]).filter((p): p is PersonLite => Boolean(p));
+export const betPlayers = (b: BetView) => [...sidePlayers(b, "a"), ...sidePlayers(b, "b")];
+
+/** Which side a golfer is on, or null if they're not in the bet. */
+export const sideOf = (b: BetView, golferId: string): "a" | "b" | null =>
+  sidePlayers(b, "a").some((p) => p.id === golferId) ? "a" : sidePlayers(b, "b").some((p) => p.id === golferId) ? "b" : null;
+
+/** "Chris Meares" or "Chris & Al" for a side. */
+export const sideName = (b: BetView, side: "a" | "b", full = true) => {
+  const ps = sidePlayers(b, side);
+  return ps.length === 1 ? (full ? fullName(ps[0]) : ps[0].first_name) : ps.map((p) => p.first_name).join(" & ");
+};
+export const matchup = (b: BetView) => `${sideName(b, "a")} vs ${sideName(b, "b")}`;
+
+/** Is this offer waiting on this golfer's answer? */
+export const waitingOn = (b: BetView, golferId: string) =>
+  b.status === "offered" && (isTeamBet(b) ? b.waitingOn.includes(golferId) : b.awaitingId === golferId);
+
+/** Net for one golfer: + they won, - they lost. Team amounts are per person. */
+export const netFor = (b: BetView, golferId: string) => {
+  if (!b.result) return 0;
+  const s = sideOf(b, golferId);
+  return s === "a" ? b.result.totalCents : s === "b" ? -b.result.totalCents : 0;
+};
+
+/** Who a golfer is playing against, e.g. "Al Grant" or "Sam & Joe (with Tom)". */
+export const againstLabel = (b: BetView, golferId: string) => {
+  const s = sideOf(b, golferId);
+  const them = s === "b" ? "a" : "b";
+  if (!isTeamBet(b)) return sideName(b, them);
+  const partner = sidePlayers(b, s ?? "a").find((p) => p.id !== golferId);
+  return `${sideName(b, them)}${partner ? ` (with ${partner.first_name})` : ""}`;
+};
+
+/** Total money that changes hands on a settled bet. */
+export const moneyMoved = (b: BetView) => (b.result ? Math.abs(b.result.totalCents) * sidePlayers(b, "a").length : 0);
 
 export const otherSide = (b: BetView, golferId: string) => (b.proposer.id === golferId ? b.opponent : b.proposer);
 
@@ -122,8 +177,11 @@ export async function getBet(id: string) {
 
 export async function getBetsWaitingOnMe() {
   const { userId } = await getViewer();
-  const bets = await load((q) => q.eq("status", "offered").eq("awaiting_id", userId));
-  return bets.map((b) => ({ id: b.id, gameDate: b.gameDate, fromName: fullName(otherSide(b, userId)), summary: betTerms(b) }));
+  const bets = await load((q) => q.eq("status", "offered").or(`awaiting_id.eq.${userId},waiting_on.cs.{${userId}}`));
+  return bets.map((b) => {
+    const from = betPlayers(b).find((p) => p.id === b.offeredById) ?? b.proposer;
+    return { id: b.id, gameDate: b.gameDate, team: isTeamBet(b), fromName: fullName(from), matchup: matchup(b), summary: betTerms(b) };
+  });
 }
 
 /** Bets the whole group can see: this week's accepted bets and recent results. */
@@ -135,7 +193,7 @@ export async function getAllBets() {
 export async function getGolferBets(golferId: string) {
   const { userId } = await getViewer();
   const statuses = golferId === userId ? ["offered", "accepted"] : ["accepted"];
-  return load((q) => q.or(`proposer_id.eq.${golferId},opponent_id.eq.${golferId}`).in("status", statuses));
+  return load((q) => q.or(`proposer_id.eq.${golferId},opponent_id.eq.${golferId},proposer_partner_id.eq.${golferId},opponent_partner_id.eq.${golferId}`).in("status", statuses));
 }
 
 /** Running total of settled bets (test games excluded). */

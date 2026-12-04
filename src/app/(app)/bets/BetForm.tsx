@@ -2,11 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { counterBet, proposeBet, type BetAmounts } from "./actions";
+import { counterBet, proposeBet, proposeTeamBet, type BetAmounts } from "./actions";
 
 /** Gross/net + Nassau amounts. Used to offer a bet and to suggest different amounts. */
-export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, opponentFirst }: {
+export function BetForm({ mode, gameId, opponentId, team, betId, initial, strokeNote, opponentFirst, onKindChange }: {
   mode: "offer" | "counter";
+  /** 2v2 offer: partner and both opponents (all must be picked to send). */
+  team?: { partnerId: string; opponentIds: [string, string] };
+  onKindChange?: (k: "gross" | "net") => void;
   gameId?: string;
   opponentId?: string;
   betId?: string;
@@ -33,7 +36,9 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
   const submit = () =>
     start(async () => {
       setErr(null);
-      const r = mode === "offer" ? await proposeBet(gameId!, opponentId!, a, note) : await counterBet(betId!, a);
+      const r = mode === "counter" ? await counterBet(betId!, a)
+        : team ? await proposeTeamBet(gameId!, team.partnerId, team.opponentIds, a, note)
+        : await proposeBet(gameId!, opponentId!, a, note);
       if (!r.ok) setErr(r.error);
       else router.push(`/bets/${r.id ?? betId}`);
     });
@@ -43,7 +48,7 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
     <div className="space-y-4">
       <div role="radiogroup" aria-label="Bet type" className="grid grid-cols-2 gap-2">
         {(["net", "gross"] as const).map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={a.kind === k} onClick={() => setA({ ...a, kind: k })}
+          <button key={k} type="button" role="radio" aria-checked={a.kind === k} onClick={() => { setA({ ...a, kind: k }); onKindChange?.(k); }}
             className={`rounded-xl border-2 p-3 text-left ${a.kind === k ? "border-forest-700 bg-forest-50" : "border-line bg-paper"}`}>
             <span className="block font-semibold text-forest-900">{a.kind === k ? "● " : "○ "}{k === "net" ? "Net" : "Gross"}</span>
             <span className="block text-xs text-slate">{k === "net" ? strokeNote.net : strokeNote.gross}</span>
@@ -55,7 +60,7 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
         {field("back", "Back 9", "Match, holes 10–18")}
         {field("overall", "Overall", "18-hole match")}
       </div>
-      {field("birdie", "Per birdie", "Each real (gross) birdie pays this; eagles count twice")}
+      {field("birdie", "Per birdie", team ? "Every gross birdie by either partner pays this; eagles count twice" : "Each real (gross) birdie pays this; eagles count twice")}
       {mode === "offer" && (
         <label className="block">
           <span className="label">Note (optional)</span>
@@ -63,10 +68,11 @@ export function BetForm({ mode, gameId, opponentId, betId, initial, strokeNote, 
         </label>
       )}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-        Most you can win or lose on the Nassau: <b className="text-charcoal">${max.toLocaleString()}</b>{a.birdie ? `, plus $${a.birdie} a birdie` : ""}. Each match is won on holes; a halved match pushes.
+        Most you can win or lose on the Nassau: <b className="text-charcoal">${max.toLocaleString()}</b>{team ? " each" : ""}{a.birdie ? `, plus $${a.birdie} a birdie` : ""}. Each match is won on holes; a halved match pushes.
+        {team && " Amounts are per person: each player on the losing side pays one player on the winning side."}
       </p>
-      <button className="btn-primary min-h-14 w-full text-lg" disabled={pending} onClick={submit}>
-        {pending ? "Sending…" : mode === "offer" ? `Bet ${opponentFirst}` : `Suggest these amounts to ${opponentFirst}`}
+      <button className="btn-primary min-h-14 w-full text-lg" disabled={pending || (team && (!team.partnerId || !team.opponentIds[0] || !team.opponentIds[1]))} onClick={submit}>
+        {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 bet` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}
       </button>
       {err && <p role="alert" className="text-sm font-semibold text-birdie">{err}</p>}
     </div>

@@ -23,7 +23,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
   const [{ userId, isAdmin, supabase }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
   const { data: myBets } = await supabase.from("bets").select("id, proposer_id, opponent_id, status")
-    .eq("game_id", id).in("status", ["offered", "accepted"]).or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`);
+    .eq("game_id", id).eq("format", "single").in("status", ["offered", "accepted"]).or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`);
   const imIn = game.myStatus === "registered";
   const started = !["registration_open", "registration_closed", "groups_published"].includes(game.state);
   const betFor = (golferId: string): BetOption => {
@@ -34,6 +34,9 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
     if (started) return { kind: "unavailable", reason: "Bets close once the round starts." };
     return { kind: "bet", href: `/bets/new?game=${id}&opponent=${golferId}` };
   };
+  const teamOpen = game.format === "sunday_game" && imIn && !started && game.registered.length >= 4;
+  const teamHrefs = (golferId: string) => (teamOpen
+    ? { partner: `/bets/new-team?game=${id}&partner=${golferId}`, against: `/bets/new-team?game=${id}&opponent=${golferId}` } : undefined);
   const canManage = isAdmin || game.organizer?.id === userId;
   const showBoard = game.groupsPublished || game.state === "finalized";
   return (
@@ -90,14 +93,17 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
       <section aria-labelledby="players">
         <h2 id="players" className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Registered golfers</h2>
         {game.format === "sunday_game" && game.registered.length > 1 && (
-          <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer.</p>
+          <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer, or partner up for a 2v2.</p>
+        )}
+        {teamOpen && (
+          <Link href={`/bets/new-team?game=${id}`} className="btn-outline mb-3 w-full">👥 Set up a 2v2 bet</Link>
         )}
         {game.registered.length === 0 ? (
           <p className="card p-4 text-slate">No one yet. Be the first.</p>
         ) : (
           <ol className="card divide-y divide-line">
             {game.registered.map((p, i) => (
-              <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} betsHref={`/bets/golfer/${p.id}`}>
+              <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} team={teamHrefs(p.id)} betsHref={`/bets/golfer/${p.id}`}>
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
                 <span className="min-w-0 flex-1">
