@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
+import { getViewer } from "@/lib/data";
 import { nameOf, playingHandicapFor } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
@@ -10,16 +11,17 @@ export const metadata = { title: "Make a bet" };
 
 export default async function NewBetPage({ searchParams }: { searchParams: Promise<{ game?: string; opponent?: string }> }) {
   const { game, opponent } = await searchParams;
-  if (!game || !opponent) notFound();
+  if (!game) notFound();
   const day = await getGameDay(game);
   if (!day) notFound();
-  const opp = day.registered.find((r) => r.id === opponent);
   const meIn = day.registered.some((r) => r.id === day.userId);
   const back = <Link href={`/games/${game}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>;
-  if (!opp || opp.id === day.userId) notFound();
   if (!meIn) {
     return <div className="space-y-3">{back}<p className="card p-5 text-slate">Sign up for this game first, then you can bet other golfers in it.</p></div>;
   }
+  if (!opponent) return <PickOpponent gameId={game} day={day} back={back} />;
+  const opp = day.registered.find((r) => r.id === opponent);
+  if (!opp || opp.id === day.userId) notFound();
 
   const mine = playingHandicapFor(day, day.userId), theirs = playingHandicapFor(day, opp.id);
   let netNote = "Strokes: the difference in playing handicaps";
@@ -45,6 +47,40 @@ export default async function NewBetPage({ searchParams }: { searchParams: Promi
           strokeNote={{ net: netNote, gross: "Straight up, no strokes" }} />
       </section>
       <p className="text-xs text-slate">{opp.first_name} gets a notice to accept, decline or suggest different amounts. Bets close once either of you has a score entered.</p>
+    </div>
+  );
+}
+
+/** No opponent yet: pick who to bet. Golfers you already have a 1v1 with this week link to that bet. */
+async function PickOpponent({ gameId, day, back }: { gameId: string; day: NonNullable<Awaited<ReturnType<typeof getGameDay>>>; back: React.ReactNode }) {
+  const { supabase } = await getViewer();
+  const { data: mine } = await supabase.from("bets").select("id, proposer_id, opponent_id")
+    .eq("game_id", gameId).eq("format", "single").in("status", ["offered", "accepted"])
+    .or(`proposer_id.eq.${day.userId},opponent_id.eq.${day.userId}`);
+  const existing = new Map((mine ?? []).map((b) => [b.proposer_id === day.userId ? b.opponent_id : b.proposer_id, b.id]));
+  const others = day.registered.filter((r) => r.id !== day.userId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  return (
+    <div className="space-y-4">
+      {back}
+      <header>
+        <p className="eyebrow">{formatGameDate(day.game.game_date, "long")}{day.game.is_demo ? " · Test game" : ""}</p>
+        <h1 className="font-display text-3xl text-forest-900">1v1 bet</h1>
+        <p className="text-sm text-slate">Who do you want to bet?</p>
+      </header>
+      <ul className="card divide-y divide-line">
+        {others.map((r) => {
+          const ph = playingHandicapFor(day, r.id).ph;
+          const bet = existing.get(r.id);
+          return (
+            <li key={r.id}>
+              <Link href={bet ? `/bets/${bet}` : `/bets/new?game=${gameId}&opponent=${r.id}`} className="flex min-h-14 items-center justify-between gap-3 px-4">
+                <span className="font-semibold">{nameOf(r)}{ph != null && <span className="ml-2 text-sm font-normal text-slate">plays {formatHandicap(ph)}</span>}</span>
+                <span className={`shrink-0 text-sm ${bet ? "text-slate" : "font-semibold text-forest-700"}`}>{bet ? "See your bet" : "Bet →"}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

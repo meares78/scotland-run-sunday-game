@@ -34,7 +34,8 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
     if (started) return { kind: "unavailable", reason: "Bets close once the round starts." };
     return { kind: "bet", href: `/bets/new?game=${id}&opponent=${golferId}` };
   };
-  const teamOpen = game.format === "sunday_game" && imIn && !started && game.registered.length >= 4;
+  const betsOpen = game.format === "sunday_game" && imIn && !started && game.registered.length >= 2;
+  const teamOpen = betsOpen && game.registered.length >= 4;
   const teamHrefs = (golferId: string) => (teamOpen
     ? { partner: `/bets/new-team?game=${id}&partner=${golferId}`, against: `/bets/new-team?game=${id}&opponent=${golferId}` } : undefined);
   const canManage = isAdmin || game.organizer?.id === userId;
@@ -95,8 +96,12 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
         {game.format === "sunday_game" && game.registered.length > 1 && (
           <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer, or partner up for a 2v2.</p>
         )}
-        {teamOpen && (
-          <Link href={`/bets/new-team?game=${id}`} className="btn-outline mb-3 w-full">👥 Set up a 2v2 bet</Link>
+        {betsOpen && (
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <Link href={`/bets/new?game=${id}`} className="btn-outline">🤝 1v1 bet</Link>
+            {teamOpen ? <Link href={`/bets/new-team?game=${id}`} className="btn-outline">👥 2v2 bet</Link>
+              : <span className="btn-outline pointer-events-none opacity-50" aria-disabled="true">👥 2v2 needs 4</span>}
+          </div>
         )}
         {game.registered.length === 0 ? (
           <p className="card p-4 text-slate">No one yet. Be the first.</p>
