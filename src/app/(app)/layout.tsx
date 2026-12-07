@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
 import { Avatar } from "@/components/Avatar";
 import { getViewer } from "@/lib/data";
+import { AlertNavigator } from "@/components/AlertNavigator";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { profile } = await getViewer();
@@ -16,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </header>
       <main className="px-4 pt-4">{children}</main>
       <BottomNav />
+      <AlertNavigator />
     </div>
   );
 }
