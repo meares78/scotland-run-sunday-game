@@ -134,10 +134,19 @@ select count(*) from public.record_bet_results((select id from t_g), jsonb_build
 select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o1')) = 90 and (select taker_result from public.exchange_offers where id = pg_temp.id('o1')) = -90, 'o1 settles: creator +90, taker -90');
 select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o2')) = -60 and (select taker_result from public.exchange_offers where id = pg_temp.id('o2')) = 60, 'o2 settles: creator -60, taker +60');
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o3')) = 'voided', 'tie voids the offer');
+-- a halved match corrected to a win: the tie-voided offer goes under review, then re-settles
+select count(*) from public.record_bet_results((select id from t_g), jsonb_build_array(jsonb_build_object('bet_id', pg_temp.id('team'), 'overall', 'a')));
+select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o3')) = 'under_review', 'tie corrected to a win -> under review');
+select public.exchange_admin_resettle(pg_temp.id('o3'), 'Halved corrected to a win');
+select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o3')) = 50, 'o3 re-settled: creator +50');
+select count(*) from public.record_bet_results((select id from t_g), jsonb_build_array(jsonb_build_object('bet_id', pg_temp.id('team'), 'overall', 'push')));
+select public.exchange_admin_resettle(pg_temp.id('o3'), 'Back to halved');
+select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o3')) = 'voided' and (select coalesce(sum(credits), 0) from public.exchange_ledger where offer_id = pg_temp.id('o3')) = 0, 'back to a tie: voided, credits returned');
 select pg_temp.check((select coalesce(sum(credits), 0) from public.exchange_ledger) = 0, 'credits reconcile to zero');
 -- processing the same result again changes nothing
+reset role; create temp table t_n as select count(*) n from public.exchange_ledger; grant select on t_n to authenticated; set local role authenticated; select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select count(*) from public.record_bet_results((select id from t_g), jsonb_build_array(jsonb_build_object('bet_id', pg_temp.id('single'), 'overall', 'a')));
-select pg_temp.check((select count(*) from public.exchange_ledger) = 4, 'no duplicate settlement');
+select pg_temp.check((select count(*) from public.exchange_ledger) = (select n from t_n), 'no duplicate settlement');
 -- a corrected result puts settled offers under review; an admin re-settles with a reason
 select count(*) from public.record_bet_results((select id from t_g), jsonb_build_array(jsonb_build_object('bet_id', pg_temp.id('single'), 'overall', 'b')));
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o1')) = 'under_review', 'corrected result -> under review');

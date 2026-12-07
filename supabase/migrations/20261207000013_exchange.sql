@@ -337,10 +337,11 @@ declare
 begin
   return query select * from private.exchange_sweep(p_bet);
   for o in select * from public.exchange_offers x where x.bet_id = p_bet
-             and x.status in ('accepted', 'locked', 'pending_result', 'settled') order by x.created_at for update loop
+             and (x.status in ('accepted', 'locked', 'pending_result', 'settled') or (x.status = 'voided' and x.outcome = 'push'))
+           order by x.created_at for update loop
     select * into r from public.bet_results where bet_id = p_bet and market = o.market;
     continue when not found;
-    if o.status = 'settled' then
+    if o.status = 'settled' or o.status = 'voided' then   -- settled, or voided because the match was halved
       if r.outcome is distinct from o.outcome then
         perform private.exchange_move(o, 'under_review', 'The result was corrected after this offer settled',
                                       jsonb_build_object('settled_outcome', o.outcome, 'new_outcome', r.outcome));
