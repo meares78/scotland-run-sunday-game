@@ -69,11 +69,16 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
           {events.map((e) => (
             <li key={e.id} className="px-4 py-2">
               <span className="font-semibold">{e.to_status ? STATUS_LABEL[e.to_status] : "Note"}</span> · {formatEastern(e.at, true)}
-              {e.reason && <span className="block text-xs text-slate">{e.reason}{e.actor ? ` · ${e.actor.first_name} ${e.actor.last_name}` : ""}</span>}
+              {e.reason && <span className="block text-xs text-slate">{e.reason}{e.actor && !automatic(e) ? ` · ${e.actor.first_name} ${e.actor.last_name}` : automatic(e) ? " · automatic" : ""}</span>}
             </li>
           ))}
         </ol>
       </section>
     </div>
   );
+}
+
+/** Time- and state-driven changes happen when anyone opens the exchange; don't credit them to that person. */
+function automatic(e: { to_status: string | null; reason: string | null }) {
+  return e.to_status === "expired" || e.to_status === "locked" || /^The (underlying bet|game was cancelled)/.test(e.reason ?? "");
 }

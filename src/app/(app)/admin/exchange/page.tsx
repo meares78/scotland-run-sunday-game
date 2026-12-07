@@ -97,7 +97,7 @@ export default async function ExchangeAdminPage({ searchParams }: { searchParams
             const actor = e.actor as unknown as { first_name: string; last_name: string } | null;
             return (
               <li key={e.id} className="px-4 py-2">
-                <span className="font-semibold">{e.to_status ? STATUS_LABEL[e.to_status as OfferStatus] : "Settings"}</span> · {formatEastern(e.at, true)}{actor ? ` · ${actor.first_name} ${actor.last_name}` : ""}
+                <span className="font-semibold">{e.to_status ? STATUS_LABEL[e.to_status as OfferStatus] : "Settings"}</span> · {formatEastern(e.at, true)}{actor && !(e.to_status === "expired" || e.to_status === "locked" || /^The (underlying bet|game was cancelled)/.test(e.reason ?? "")) ? ` · ${actor.first_name} ${actor.last_name}` : e.to_status === "expired" || e.to_status === "locked" ? " · automatic" : ""}
                 {e.reason && <span className="block text-xs text-slate">{e.reason}</span>}
                 {e.offer_id && <Link href={`/exchange/offer/${e.offer_id}`} className="text-xs font-semibold text-forest-700">Offer →</Link>}
               </li>
