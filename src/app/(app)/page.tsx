@@ -4,6 +4,7 @@ import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/for
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
 import { DayPicker, FormatSwitch, HomeGameButton } from "@/components/Days";
+import { AlertPrompt } from "@/components/AlertPrompt";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
 import { money } from "@/lib/format";
@@ -70,6 +71,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
       )}
+
+      <AlertPrompt />
 
       <DayPicker
         selected={current.id}

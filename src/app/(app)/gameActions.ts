@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getGameDay } from "@/lib/gameDay";
 import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase } from "@/lib/gameModel";
 import { parseHandicapIndex } from "@/engine/handicap";
+import { dollars } from "@/engine/money";
+import { formatGameDate } from "@/lib/format";
+import { notify } from "@/lib/push";
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -355,6 +358,11 @@ export async function submitGroupCards(gameId: string, groupId: string): Promise
       .update({ status: "submitted", submitted_at: new Date().toISOString(), submitted_by: userId })
       .in("id", ids).eq("status", "in_progress");
     if (error) return fail(error);
+    await notify({ kind: "sign", groupId }, {
+      title: "✍️ Time to sign your card",
+      body: `Your scorekeeper submitted the cards for ${formatGameDate(day.game.game_date)}. Check your scores and sign.`,
+      url: `/games/${gameId}/card`,
+    });
     return ok("Cards submitted. Thanks for keeping score!");
   }) as Promise<Result>;
 }
@@ -435,6 +443,12 @@ export async function setEntryPaid(gameId: string, golferId: string, paid: boole
     const { supabase } = await viewer();
     const { error } = await supabase.rpc("set_entry_paid", { p_game: gameId, p_user: golferId, p_paid: paid });
     if (error) return fail(error);
+    if (paid) {
+      const { data: g } = await supabase.from("games").select("game_date").eq("id", gameId).maybeSingle();
+      await notify({ kind: "entry_paid", gameId, golferId }, {
+        title: "✓ Entry fee received", body: `You're paid up for ${g ? formatGameDate(g.game_date) : "this week's game"}.`, url: `/games/${gameId}`,
+      });
+    }
     return ok();
   }) as Promise<Result>;
 }
@@ -445,6 +459,15 @@ export async function setPaidOut(gameId: string, golferId: string, paid: boolean
     const { supabase } = await viewer();
     const { error } = await supabase.rpc("set_paid_out", { p_game: gameId, p_user: golferId, p_paid: paid });
     if (error) return fail(error);
+    if (paid) {
+      const day = await getGameDay(gameId);
+      const won = day?.official?.players.find((p) => p.id === golferId)?.totalWinningsCents ?? 0;
+      await notify({ kind: "paid_out", gameId, golferId }, {
+        title: "💵 You've been paid out",
+        body: `${won ? `${dollars(won)} for ` : "Your winnings for "}${day ? formatGameDate(day.game.game_date) : "the game"}. Check your Venmo.`,
+        url: `/games/${gameId}/results`,
+      });
+    }
     return ok();
   }) as Promise<Result>;
 }

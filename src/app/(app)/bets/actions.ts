@@ -2,6 +2,30 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { betTerms, getBet, isTeamBet, matchup } from "@/lib/bets";
+import { formatGameDate } from "@/lib/format";
+import { notify } from "@/lib/push";
+
+/** Alert the golfers a bet change concerns (the database works out who). */
+async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "decline") {
+  try {
+    const bet = await getBet(betId);
+    if (!bet) return;
+    const players = [bet.proposer, bet.proposerPartner, bet.opponent, bet.opponentPartner].filter(Boolean);
+    const by = players.find((p) => p!.id === bet.offeredById)?.first_name ?? bet.proposer.first_name;
+    const when = formatGameDate(bet.gameDate);
+    const team = isTeamBet(bet);
+    if (what === "accept" && bet.status !== "accepted") return; // 2v2: wait until everyone is in
+    const message =
+      what === "offer" ? { title: `${team ? "👥" : "🤝"} ${by} wants a ${team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet)} · ${when}` }
+      : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet)} · ${when}` }
+      : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet)} · ${when}` }
+      : { title: "Bet declined", body: `${matchup(bet)} · ${when}` };
+    await notify({ kind: "bet", betId }, { ...message, url: `/bets/${betId}` });
+  } catch (e) {
+    console.error("bet alert", (e as Error).message);
+  }
+}
 
 export type BetAmounts = { kind: "gross" | "net"; front: number; back: number; overall: number; birdie: number };
 type Result = { ok: true; id?: string } | { ok: false; error: string };
@@ -38,6 +62,7 @@ export async function proposeBet(gameId: string, opponentId: string, a: BetAmoun
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
   });
   if (error) return { ok: false, error: error.message };
+  await betAlert(data as string, "offer");
   return done(data as string);
 }
 
@@ -45,6 +70,7 @@ export async function respondToBet(betId: string, action: "accept" | "decline" |
   const supabase = await client();
   const { error } = await supabase.rpc("respond_bet", { p_bet: betId, p_action: action });
   if (error) return { ok: false, error: error.message };
+  if (action !== "cancel") await betAlert(betId, action);
   return done(betId);
 }
 
@@ -57,6 +83,7 @@ export async function counterBet(betId: string, a: BetAmounts): Promise<Result> 
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie),
   });
   if (error) return { ok: false, error: error.message };
+  await betAlert(betId, "counter");
   return done(betId);
 }
 
@@ -70,5 +97,6 @@ export async function proposeTeamBet(gameId: string, partnerId: string, opponent
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
   });
   if (error) return { ok: false, error: error.message };
+  await betAlert(data as string, "offer");
   return done(data as string);
 }

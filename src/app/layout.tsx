@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   description: "Scotland Run Sunday Game: sign-ups, groups, live scoring and payouts.",
   applicationName: "Sunday Game",
   appleWebApp: { capable: true, title: "Sunday Game", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
