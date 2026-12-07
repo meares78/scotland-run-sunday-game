@@ -19,7 +19,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
   for (const b of settled) {
     const them = sidePlayers(b, sideOf(b, golferId) === "a" ? "b" : "a");
     const key = them.map((p) => p.id).sort().join("+");
-    const v = vs.get(key) ?? { name: isTeamBet(b) ? `${them.map((p) => fullName(p)).join(" & ")} (2v2)` : fullName(them[0]), cents: 0, n: 0 };
+    const v = vs.get(key) ?? { name: isTeamBet(b) ? `${them.map((p) => fullName(p)).join(" & ")} (${b.format === "vegas" ? "Vegas" : "2v2"})` : fullName(them[0]), cents: 0, n: 0 };
     v.cents += netFor(b, golferId); v.n += 1;
     vs.set(key, v);
   }

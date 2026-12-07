@@ -132,7 +132,7 @@ export async function getExchangeMatches(): Promise<MatchInfo[]> {
 }
 export async function getMatch(betId: string): Promise<MatchInfo | null> {
   const [bet] = await getBetsByIds([betId]);
-  if (!bet) return null;
+  if (!bet || bet.format === "vegas") return null;   // exchange markets are Nassau matches
   return (await withStatus([bet]))[0];
 }
 async function withStatus(bets: BetView[]): Promise<MatchInfo[]> {

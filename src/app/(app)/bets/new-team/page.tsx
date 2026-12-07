@@ -7,8 +7,8 @@ import { TeamBetBuilder, type Pick } from "./TeamBetBuilder";
 
 export const metadata = { title: "2v2 bet" };
 
-export default async function NewTeamBetPage({ searchParams }: { searchParams: Promise<{ game?: string; partner?: string; opponent?: string }> }) {
-  const { game, partner, opponent } = await searchParams;
+export default async function NewTeamBetPage({ searchParams }: { searchParams: Promise<{ game?: string; partner?: string; opponent?: string; type?: string }> }) {
+  const { game, partner, opponent, type } = await searchParams;
   if (!game) notFound();
   const day = await getGameDay(game);
   if (!day) notFound();
@@ -32,13 +32,13 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
       {back}
       <header>
         <p className="eyebrow">{formatGameDate(day.game.game_date, "long")}{day.game.is_demo ? " · Test game" : ""}</p>
-        <h1 className="font-display text-3xl text-forest-900">2v2 better ball</h1>
+        <h1 className="font-display text-3xl text-forest-900">{type === "vegas" ? "Vegas" : "2v2 bet"}</h1>
         <p className="text-sm text-slate">
-          Pick a partner and two opponents. On each hole your team&apos;s best score plays theirs. Same Nassau as 1v1:
-          front 9, back 9 and the 18 as match play, plus birdies.
+          Pick a partner and two opponents, then the game: better ball Nassau (your team&apos;s best score each hole; front, back and 18
+          as match play, plus birdies) or Vegas (both scores make a number; points per hole).
         </p>
       </header>
-      <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} />
+      <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"} />
       <p className="text-xs text-slate">Your partner and both opponents each get a notice. The bet is on once all three accept; anyone can suggest different amounts, and then everyone accepts again. Bets close once any of the four has a score entered.</p>
     </div>
   );

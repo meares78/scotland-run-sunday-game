@@ -10,6 +10,7 @@ import { VenmoLink } from "@/components/VenmoLink";
 import { BetActions } from "./BetActions";
 import { BetScorecard } from "./BetScorecard";
 import { TeamScorecard } from "./TeamScorecard";
+import { VegasScorecard } from "./VegasScorecard";
 
 export const metadata = { title: "Bet" };
 
@@ -44,7 +45,8 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
       : `${hi.p.first_name} gets ${hi.ph! - low} stroke${hi.ph! - low === 1 ? "" : "s"}${about}`;
   }
 
-  const exchange = bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
+  const vegas = bet.format === "vegas";
+  const exchange = !vegas && bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
   const r = bet.result;
   const label = (side: "a" | "b" | "push" | "void") =>
     side === "a" ? `${sideName(bet, "a", false)} win${team ? "" : "s"}` : side === "b" ? `${sideName(bet, "b", false)} win${team ? "" : "s"}` : side === "push" ? "All square" : "No result (not finished)";
@@ -75,7 +77,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
         <p className="font-display text-2xl text-forest-900">{betTerms(bet)}</p>
         <p className="text-sm text-slate">
           {team ? "Better ball: on each hole, each team's best score counts. " : ""}
-          Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}
+          {vegas ? <>Vegas, gross. Each hole your two scores make a number, low score first (a 10 adds on: 4 and 10 = 50); the lower number wins the difference in points.
+            A birdie flips the other team&apos;s number (high score first); two under on a hole flips and doubles it. Paid per point on the 18-hole total.</> : <>
+          Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}</>}
           {team ? " Amounts are per person." : ""}
         </p>
         {bet.kind === "net" && <p className="text-sm font-semibold text-forest-800">{strokeLine}</p>}
@@ -100,7 +104,29 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
         )}
       </section>
 
-      {r && (
+      {r?.format === "vegas" && (
+        <section className="card overflow-hidden">
+          <div className="space-y-1 p-4">
+            <p className="text-sm text-slate">Total points</p>
+            <p className="font-display text-3xl text-forest-900">
+              {r.points === 0 ? "All square" : `${sideName(bet, r.points > 0 ? "a" : "b", false)} +${Math.abs(r.points)}`}
+            </p>
+            <p className="text-sm text-slate">{Math.abs(r.points)} points × ${((bet.pointCents ?? 0) / 100).toFixed(2)} = <b>${amount.toFixed(2)}</b> per person</p>
+            {!r.complete && <p className="text-sm font-semibold text-bogey">Not every hole has all four scores, so there&apos;s no result: nobody owes anything.</p>}
+          </div>
+          <div className="space-y-1 border-t border-line bg-cream px-4 py-3">
+            {payments.length ? payments.map(({ loser, winner }) => (
+              <p key={loser.id} className="flex items-center justify-between gap-2 font-semibold">
+                <span>{loser.first_name} owes {winner.first_name} <b className="font-display text-xl">${amount.toFixed(2)}</b></span>
+                {loser.id === me && <VenmoLink handle={winner.venmo_handle} />}
+              </p>
+            )) : <p className="font-semibold">{r.complete ? "All square: nobody owes anything." : "No result yet."}</p>}
+            {mine && <p className="mt-1 text-sm">You: <b>{money(viewerNet)}</b></p>}
+          </div>
+        </section>
+      )}
+      {r?.format === "vegas" && <VegasScorecard holes={r.holes} names={players.map((p) => p.first_name)} aName={sideName(bet, "a", false)} bName={sideName(bet, "b", false)} />}
+      {r && r.format !== "vegas" && (
         <section className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
@@ -153,6 +179,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           canCancel={mine && bet.status === "offered"}
           canVoid={day.canManage && bet.status === "accepted"}
           current={{ kind: bet.kind, front: bet.frontCents / 100, back: bet.backCents / 100, overall: bet.overallCents / 100, birdie: bet.birdieCents / 100 }}
+          vegasPoint={vegas ? (bet.pointCents ?? 0) / 100 : undefined}
           strokeNote={{ net: strokeLine, gross: "Straight up, no strokes" }}
           otherFirst={team ? "everyone" : (bet.proposer.id === me ? bet.opponent : bet.proposer).first_name}
           team={team} />

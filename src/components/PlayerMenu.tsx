@@ -64,7 +64,7 @@ export function PlayerRow({ children, name, bet, team, betsHref, isMe, highlight
               {bet.kind === "unavailable" && <p className="rounded-xl bg-cream p-3 text-center text-sm text-slate">🤝 {bet.reason}</p>}
               {team && (
                 <div className="grid grid-cols-2 gap-2">
-                  <Link href={team.partner} className="btn-outline text-sm">👥 Partner up (2v2)</Link>
+                  <Link href={team.partner} className="btn-outline text-sm">👥 Partner up (2v2 / Vegas)</Link>
                   <Link href={team.against} className="btn-outline text-sm">2v2 against them</Link>
                 </div>
               )}

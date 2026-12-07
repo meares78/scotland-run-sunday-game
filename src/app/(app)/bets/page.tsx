@@ -92,7 +92,7 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
                     <span className="block truncate text-xs text-slate">{formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""} · {betTerms(b)}</span>
                   </span>
                   <span className="shrink-0 text-right text-sm">
-                    {r ? (winSide ? <><b>{sideName(b, winSide, false)}</b> +${Math.abs(r.totalCents) / 100}{b.format === "better_ball" ? " each" : ""}</> : "Square")
+                    {r ? (winSide ? <><b>{sideName(b, winSide, false)}</b> +${Math.abs(r.totalCents) / 100}{b.format !== "single" ? " each" : ""}</> : "Square")
                       : b.status === "offered" ? (waitingOn(b, me) ? <b className="text-gold-600">Answer →</b> : "Pending") : "On"}
                   </span>
                 </Link>

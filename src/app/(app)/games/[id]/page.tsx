@@ -113,11 +113,16 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
           <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer, or partner up for a 2v2.</p>
         )}
         {betsOpen && (
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            <Link href={`/bets/new?game=${id}`} className="btn-outline">🤝 1v1 bet</Link>
-            {teamOpen ? <Link href={`/bets/new-team?game=${id}`} className="btn-outline">👥 2v2 bet</Link>
-              : <span className="btn-outline pointer-events-none opacity-50" aria-disabled="true">👥 2v2 needs 4</span>}
+          <>
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <Link href={`/bets/new?game=${id}`} className="btn-outline px-2 text-sm">🤝 1v1</Link>
+            {teamOpen ? <Link href={`/bets/new-team?game=${id}`} className="btn-outline px-2 text-sm">👥 2v2</Link>
+              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">👥 2v2</span>}
+            {teamOpen ? <Link href={`/bets/new-team?game=${id}&type=vegas`} className="btn-outline px-2 text-sm">🎲 Vegas</Link>
+              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">🎲 Vegas</span>}
           </div>
+          {!teamOpen && <p className="-mt-2 mb-3 text-xs text-slate">2v2 and Vegas need four golfers signed up.</p>}
+          </>
         )}
         {game.registered.length === 0 ? (
           <p className="card p-4 text-slate">No one yet. Be the first.</p>

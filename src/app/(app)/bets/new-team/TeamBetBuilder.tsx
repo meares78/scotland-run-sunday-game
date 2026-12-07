@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { BetForm } from "../BetForm";
+import { VegasForm } from "./VegasForm";
 
 export type Pick = { id: string; name: string; first: string; ph: number | null; estimate: boolean };
 
 /** Pick a partner and two opponents, then set the Nassau amounts. */
-export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpponent }: {
+export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpponent, initialGame = "nassau", vegasAllowed = true }: {
   gameId: string; me: Pick; players: Pick[]; initialPartner?: string; initialOpponent?: string;
+  initialGame?: "nassau" | "vegas"; vegasAllowed?: boolean;
 }) {
+  const [game, setGame] = useState<"nassau" | "vegas">(vegasAllowed ? initialGame : "nassau");
   const [partner, setPartner] = useState(initialPartner ?? "");
   const [opp1, setOpp1] = useState(initialOpponent ?? "");
   const [opp2, setOpp2] = useState("");
@@ -39,6 +42,21 @@ export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpp
 
   return (
     <div className="space-y-4">
+      {vegasAllowed && (
+        <div role="radiogroup" aria-label="Game" className="grid grid-cols-2 gap-1 rounded-xl bg-line p-1">
+          {([["nassau", "Better ball Nassau"], ["vegas", "🎲 Vegas"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={game === k} onClick={() => setGame(k)}
+              className={`min-h-11 rounded-lg text-sm font-semibold ${game === k ? "bg-paper text-forest-900 shadow-sm" : "text-slate"}`}>{l}</button>
+          ))}
+        </div>
+      )}
+      {game === "vegas" && (
+        <p className="rounded-xl bg-cream p-3 text-sm text-slate">
+          <b className="text-charcoal">Vegas, gross.</b> Each hole your two scores make a number, low score first (4 and 5 = 45; a 10 adds on: 4 and 10 = 50).
+          Lower number wins the difference in points. If a team birdies, the other team&apos;s number flips, high score first (5 and 6 = 65).
+          Two under on a hole (two birdies or an eagle) flips <i>and doubles</i> it. Paid per point on the 18-hole total.
+        </p>
+      )}
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold text-forest-900">Your team</h2>
         <p className="rounded-xl bg-forest-50 px-4 py-3 font-semibold">{me.name} (you)</p>
@@ -48,8 +66,12 @@ export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpp
         {select("Their partner", opp2, setOpp2, "opp2")}
       </section>
       <section className={`card p-5 ${ready ? "" : "opacity-60"}`}>
-        <BetForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} opponentFirst="them"
-          strokeNote={{ net: netNote, gross: "Straight up, no strokes" }} />
+        {game === "vegas" ? (
+          <VegasForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} />
+        ) : (
+          <BetForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} opponentFirst="them"
+            strokeNote={{ net: netNote, gross: "Straight up, no strokes" }} />
+        )}
         {!ready && <p className="mt-2 text-center text-sm text-slate">Pick your partner and both opponents to send it.</p>}
       </section>
     </div>

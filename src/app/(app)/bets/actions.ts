@@ -15,9 +15,10 @@ async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "d
     const by = players.find((p) => p!.id === bet.offeredById)?.first_name ?? bet.proposer.first_name;
     const when = formatGameDate(bet.gameDate);
     const team = isTeamBet(bet);
+    const vegas = bet.format === "vegas";
     if (what === "accept" && bet.status !== "accepted") return; // 2v2: wait until everyone is in
     const message =
-      what === "offer" ? { title: `${team ? "👥" : "🤝"} ${by} wants a ${team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet)} · ${when}` }
+      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet)} · ${when}` }
       : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet)} · ${when}` }
       : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet)} · ${when}` }
       : { title: "Bet declined", body: `${matchup(bet)} · ${when}` };
@@ -99,4 +100,26 @@ export async function proposeTeamBet(gameId: string, partnerId: string, opponent
   if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   await betAlert(data as string, "offer");
   return done(data as string);
+}
+
+export async function proposeVegasBet(gameId: string, partnerId: string, opponentIds: [string, string], perPoint: number, note: string): Promise<Result> {
+  if (!Number.isFinite(perPoint) || perPoint <= 0) return { ok: false, error: "Enter an amount per point." };
+  if (perPoint > 100) return { ok: false, error: "That's more than $100 a point." };
+  if (!partnerId || !opponentIds[0] || !opponentIds[1]) return { ok: false, error: "Pick your partner and both opponents." };
+  const supabase = await client();
+  const { data, error } = await supabase.rpc("propose_vegas_bet", {
+    p_game: gameId, p_partner: partnerId, p_opponent: opponentIds[0], p_opponent_partner: opponentIds[1], p_point: cents(perPoint), p_note: note,
+  });
+  if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
+  await betAlert(data as string, "offer");
+  return done(data as string);
+}
+
+export async function counterVegas(betId: string, perPoint: number): Promise<Result> {
+  if (!Number.isFinite(perPoint) || perPoint <= 0) return { ok: false, error: "Enter an amount per point." };
+  const supabase = await client();
+  const { error } = await supabase.rpc("respond_bet", { p_bet: betId, p_action: "counter", p_point: cents(perPoint) });
+  if (error) return { ok: false, error: error.message };
+  await betAlert(betId, "counter");
+  return done(betId);
 }

@@ -2,15 +2,18 @@ import "server-only";
 import { getViewer, type GameState, type PersonLite } from "@/lib/data";
 import { fullName } from "@/lib/format";
 import { settleBetterBall, settleNassau, type BetterBallResult, type NassauHole, type NassauResult } from "@/engine/nassau";
+import { settleVegas, type VegasResult } from "@/engine/vegas";
 import { dbFail } from "@/lib/dbError";
 
 export type BetStatus = "offered" | "accepted" | "declined" | "cancelled";
 /** Bet formats. Which ones a club offers will become club configuration. */
-export type BetFormat = "single" | "better_ball";
+export type BetFormat = "single" | "better_ball" | "vegas";
 export const BET_FORMATS: Record<BetFormat, { label: string; short: string }> = {
   single: { label: "1 v 1", short: "1v1" },
   better_ball: { label: "2 v 2 better ball", short: "2v2" },
+  vegas: { label: "Vegas (2 v 2)", short: "Vegas" },
 };
+export type BetResult = NassauResult | BetterBallResult | VegasResult;
 
 export interface BetView {
   id: string;
@@ -24,6 +27,8 @@ export interface BetView {
   backCents: number;
   overallCents: number;
   birdieCents: number;
+  /** Vegas only: amount per point, per person. */
+  pointCents: number | null;
   status: BetStatus;
   awaitingId: string | null;
   offeredById: string | null;
@@ -37,13 +42,13 @@ export interface BetView {
   /** 2v2 only: who still has to accept the current terms. */
   waitingOn: string[];
   /** Settled once the game's results are official; from the proposer's point of view. */
-  result: NassauResult | BetterBallResult | null;
+  result: BetResult | null;
   /** Bet is accepted, game final, and the result counts. */
   settled: boolean;
 }
 
 const SELECT = `
-  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, status, awaiting_id, offered_by, counters, note,
+  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, point_cents, status, awaiting_id, offered_by, counters, note,
   games ( game_date, state, is_demo, course_version_id ),
   proposer:profiles!bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
   opponent:profiles!bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle ),
@@ -52,16 +57,17 @@ const SELECT = `
 `;
 
 type Raw = {
-  id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number;
+  id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; point_cents: number | null;
   status: BetStatus; awaiting_id: string | null; offered_by: string | null; counters: number; note: string | null;
   games: { game_date: string; state: GameState; is_demo: boolean; course_version_id: string };
   proposer: PersonLite; opponent: PersonLite; proposer_partner: PersonLite | null; opponent_partner: PersonLite | null;
 };
 
-export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat }) => {
+export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat; pointCents?: number | null }) => {
   const d = (c: number) => `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  if (b.format === "vegas") return `Vegas · ${d(b.pointCents ?? 0)} a point each · gross`;
   const nassau = `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
-  const team = "format" in b && b.format === "better_ball";
+  const team = b.format === "better_ball";
   return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} ${nassau}${b.birdieCents ? ` · birdies ${d(b.birdieCents)}` : ""}${team ? " each" : ""}`;
 };
 
@@ -101,7 +107,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   }
 
   return rows.map((r) => {
-    let result: NassauResult | BetterBallResult | null = null;
+    let result: BetResult | null = null;
     if (r.status === "accepted" && r.games.state === "finalized") {
       const holes = holesBy.get(r.games.course_version_id) ?? [];
       const side = (u: string) => ({
@@ -109,7 +115,9 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
         playingHandicap: snaps.get(`${r.game_id}:${u}`) ?? 0,
       });
       const terms = { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents };
-      if (holes.length && r.format === "better_ball" && r.proposer_partner && r.opponent_partner) {
+      if (holes.length && r.format === "vegas" && r.proposer_partner && r.opponent_partner) {
+        result = settleVegas(holes, r.point_cents ?? 0, [side(r.proposer.id), side(r.proposer_partner.id)], [side(r.opponent.id), side(r.opponent_partner.id)]);
+      } else if (holes.length && r.format === "better_ball" && r.proposer_partner && r.opponent_partner) {
         result = settleBetterBall(holes, terms, [side(r.proposer.id), side(r.proposer_partner.id)], [side(r.opponent.id), side(r.opponent_partner.id)]);
       } else if (holes.length) {
         result = settleNassau(holes, terms, side(r.proposer.id), side(r.opponent.id));
@@ -118,7 +126,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
     return {
       id: r.id, gameId: r.game_id, gameDate: r.games.game_date, gameState: r.games.state, isDemo: r.games.is_demo,
       format: r.format ?? "single", proposerPartner: r.proposer_partner, opponentPartner: r.opponent_partner, waitingOn: r.waiting_on ?? [],
-      kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents,
+      kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pointCents: r.point_cents,
       status: r.status, awaitingId: r.awaiting_id, offeredById: r.offered_by, counters: r.counters, note: r.note,
       proposer: r.proposer, opponent: r.opponent, result, settled: Boolean(result),
     };
@@ -129,7 +137,9 @@ function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"]) {
   return supabase.from("bets").select(SELECT);
 }
 
-export const isTeamBet = (b: BetView) => b.format === "better_ball";
+export const isTeamBet = (b: BetView) => b.format !== "single";
+export const isVegas = (b: Pick<BetView, "format">) => b.format === "vegas";
+export const isNassau = (b: Pick<BetView, "format">) => b.format !== "vegas";
 
 /** Players on each side: [proposer(, partner)] and [opponent(, partner)]. */
 export const sidePlayers = (b: BetView, side: "a" | "b"): PersonLite[] =>
@@ -212,10 +222,10 @@ export async function getBetsByIds(ids: string[]) {
 
 /** Accepted bets on games that aren't final or cancelled yet. */
 export async function getUpcomingAcceptedBets() {
-  return (await load((q) => q.eq("status", "accepted"))).filter((b) => !["finalized", "cancelled"].includes(b.gameState));
+  return (await load((q) => q.eq("status", "accepted"))).filter((b) => !["finalized", "cancelled"].includes(b.gameState) && isNassau(b));
 }
 
 /** Accepted bets in one game (for recording results). */
 export async function getAcceptedBetsForGame(gameId: string) {
-  return load((q) => q.eq("game_id", gameId).eq("status", "accepted"));
+  return (await load((q) => q.eq("game_id", gameId).eq("status", "accepted"))).filter(isNassau);
 }

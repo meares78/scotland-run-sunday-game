@@ -3,10 +3,13 @@
 import { useState, useTransition } from "react";
 import { respondToBet, type BetAmounts } from "../actions";
 import { BetForm } from "../BetForm";
+import { VegasForm } from "../new-team/VegasForm";
 
-export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeNote, otherFirst, team = false }: {
+export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeNote, otherFirst, team = false, vegasPoint }: {
   betId: string; myTurn: boolean; canCancel: boolean; canVoid: boolean; current: BetAmounts;
   strokeNote: { net: string; gross: string }; otherFirst: string; team?: boolean;
+  /** Vegas: current amount per point (counter-offers change only this). */
+  vegasPoint?: number;
 }) {
   const [pending, start] = useTransition();
   const [mode, setMode] = useState<"idle" | "counter" | "confirm-void">("idle");
@@ -19,7 +22,9 @@ export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeN
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold text-forest-900">Suggest different amounts</h2>
         {team && <p className="text-sm text-slate">Everyone else in the bet will need to accept the new amounts.</p>}
-        <BetForm mode="counter" betId={betId} initial={current} strokeNote={strokeNote} opponentFirst={otherFirst} />
+        {vegasPoint != null
+          ? <VegasForm mode="counter" betId={betId} initial={vegasPoint} />
+          : <BetForm mode="counter" betId={betId} initial={current} strokeNote={strokeNote} opponentFirst={otherFirst} />}
         <button className="btn-quiet w-full" onClick={() => setMode("idle")}>Back</button>
       </section>
     );
