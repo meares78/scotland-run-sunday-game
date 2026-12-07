@@ -191,7 +191,7 @@ export async function getBetsWaitingOnMe() {
   const bets = await load((q) => q.eq("status", "offered").or(`awaiting_id.eq.${userId},waiting_on.cs.{${userId}}`));
   return bets.map((b) => {
     const from = betPlayers(b).find((p) => p.id === b.offeredById) ?? b.proposer;
-    return { id: b.id, gameDate: b.gameDate, team: isTeamBet(b), fromName: fullName(from), matchup: matchup(b), summary: betTerms(b) };
+    return { id: b.id, gameDate: b.gameDate, team: isTeamBet(b), vegas: b.format === "vegas", fromName: fullName(from), matchup: matchup(b), summary: betTerms(b) };
   });
 }
 
