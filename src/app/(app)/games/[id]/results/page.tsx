@@ -29,7 +29,8 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
       </header>
       {!final && result && <AutoRefresh seconds={30} />}
       {result ? (
-        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} gameId={id} />
+        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} gameId={id}
+          paidOut={Object.entries(day.payments).filter(([, m]) => m.paidOut).map(([u]) => u)} canMarkPaid={Boolean(final) && day.canManage} />
       ) : underway ? (
         <LeaderboardLocked day={day} />
       ) : (

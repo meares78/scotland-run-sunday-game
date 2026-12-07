@@ -12,7 +12,9 @@ export type BetOption =
  * A golfer row on Who's playing. Press and hold (touch) or right-click / click and hold (mouse)
  * opens a menu with "Bet this player" (1v1) and 2v2 better-ball options. The ⋯ button opens the same menu.
  */
-export function PlayerRow({ children, name, bet, team, betsHref, isMe }: {
+export function PlayerRow({ children, name, bet, team, betsHref, isMe, highlight = false }: {
+  /** Shade the row (e.g. entry fee paid). */
+  highlight?: boolean;
   children: React.ReactNode; name: string; bet: BetOption; betsHref: string; isMe: boolean;
   /** 2v2 better ball: start a team bet with this golfer as your partner, or as an opponent. */
   team?: { partner: string; against: string };
@@ -29,11 +31,11 @@ export function PlayerRow({ children, name, bet, team, betsHref, isMe }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  if (isMe) return <li className="flex min-h-14 items-center gap-3 px-4">{children}</li>;
+  if (isMe) return <li className={`flex min-h-14 items-center gap-3 px-4 ${highlight ? "bg-forest-50" : ""}`}>{children}</li>;
 
   return (
     <li
-      className="flex min-h-14 select-none items-center gap-3 px-4 [-webkit-touch-callout:none]"
+      className={`flex min-h-14 select-none items-center gap-3 px-4 [-webkit-touch-callout:none] ${highlight ? "bg-forest-50" : ""}`}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest("a,button")) return;
         start.current = { x: e.clientX, y: e.clientY };

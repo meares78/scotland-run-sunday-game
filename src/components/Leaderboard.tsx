@@ -6,12 +6,19 @@ import type { CompetitionResult, PlayerLine } from "@/engine/competition";
 import { dollars } from "@/engine/money";
 import { formatHandicap } from "@/engine/handicap";
 import { money } from "@/lib/format";
+import { PaidCheckbox } from "./PaidCheckbox";
 
 const TABS = ["Low net", "Skins", "Twos", "Money"] as const;
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 /** gameId: when given, each golfer's name links to their hole-by-hole scorecard. */
-export function Leaderboard({ result, final, meId, tees = {}, gameId }: { result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string>; gameId?: string }) {
+export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = [], canMarkPaid = false }: {
+  result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string>; gameId?: string;
+  /** Golfers the organizer has marked as paid out (shaded green for everyone). */
+  paidOut?: string[];
+  /** Organizer on a final game: show the paid-out checkboxes. */
+  canMarkPaid?: boolean;
+}) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Low net");
   const name = (id: string | null) => result.players.find((p) => p.id === id)?.name ?? "—";
   const projected = final ? "" : " (if it ended now)";
@@ -93,16 +100,37 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId }: { result
       {tab === "Money" && (
         <div className="space-y-3">
           <div className="card divide-y divide-line">
-            {[...result.players].sort((a, b) => b.totalWinningsCents - a.totalWinningsCents || a.name.localeCompare(b.name)).map((p) => (
-              <div key={p.id} className={`flex min-h-12 items-center justify-between gap-2 px-4 text-sm ${p.id === meId ? "bg-gold-100" : ""}`}>
-                <span className="min-w-0 truncate font-semibold">{p.name}</span>
-                <span className="text-right">
-                  <b>{dollars(p.totalWinningsCents)}</b>
-                  <span className={`ml-2 text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>{money(p.netResultCents)} after {dollars(p.entryFeeCents)} entry</span>
-                </span>
-              </div>
-            ))}
+            {[...result.players].sort((a, b) => b.totalWinningsCents - a.totalWinningsCents || a.name.localeCompare(b.name)).map((p) => {
+              const paid = final && p.totalWinningsCents > 0 && paidOut.includes(p.id);
+              return (
+                <div key={p.id} className={`flex min-h-12 items-center justify-between gap-2 px-4 text-sm ${paid ? "bg-forest-100" : p.id === meId ? "bg-gold-100" : ""}`}>
+                  <span className="min-w-0">
+                    <span className={`block truncate font-semibold ${paid ? "text-forest-800" : ""}`}>{p.name}</span>
+                    {paid && <span className="block text-xs font-semibold text-forest-700">✓ Paid out</span>}
+                  </span>
+                  <span className="flex items-center gap-1 text-right">
+                    <span>
+                      <b>{dollars(p.totalWinningsCents)}</b>
+                      <span className={`ml-2 text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>{money(p.netResultCents)} after {dollars(p.entryFeeCents)} entry</span>
+                    </span>
+                    {canMarkPaid && gameId && p.totalWinningsCents > 0 && (
+                      <PaidCheckbox gameId={gameId} golferId={p.id} name={p.name} kind="payout" checked={paidOut.includes(p.id)} />
+                    )}
+                  </span>
+                </div>
+              );
+            })}
           </div>
+          {final && (() => {
+            const winners = result.players.filter((p) => p.totalWinningsCents > 0);
+            const done = winners.filter((p) => paidOut.includes(p.id)).length;
+            return winners.length > 0 && (canMarkPaid || done > 0) ? (
+              <p className="px-1 text-xs text-slate">
+                <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-forest-100 align-middle" /> Paid out {done} of {winners.length}
+                {canMarkPaid ? ". Tick the box once you've paid someone. Everyone sees the green; only you see the boxes." : ""}
+              </p>
+            ) : null;
+          })()}
           <div className="card space-y-1 p-4 text-sm">
             <p className="font-semibold text-forest-900">The pot{projected}</p>
             <p>{r.fieldSize} golfers × {dollars(result.players[0]?.entryFeeCents ?? 0)} = <b>{dollars(r.entryFeesCents)}</b></p>

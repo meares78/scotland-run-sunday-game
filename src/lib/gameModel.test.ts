@@ -22,7 +22,7 @@ function day(n: number, opts: Partial<GameDay> = {}): GameDay {
   return {
     game: { id: "game", game_date: "2026-11-29", state: "groups_published", is_demo: true, registration_closes_at: "", finalized_at: null, format: "sunday_game", seriesShort: "Sunday" },
     userId: "g0", isAdmin: true, canManage: true, organizer: null, rules: SUNDAY_GAME_RULES,
-    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, canSeeAll: true, ...opts,
+    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, payments: {}, canSeeAll: true, ...opts,
   };
 }
 

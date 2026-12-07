@@ -426,3 +426,25 @@ export async function resetTestGame(): Promise<Result> {
   if (error) return fail(error);
   redirect(`/games/${data}/manage`);
 }
+
+// ---------------------------------------------------------------- money bookkeeping (record only)
+
+/** Organizer marks a golfer's entry fee as paid (or not). */
+export async function setEntryPaid(gameId: string, golferId: string, paid: boolean): Promise<Result> {
+  return guard(async () => {
+    const { supabase } = await viewer();
+    const { error } = await supabase.rpc("set_entry_paid", { p_game: gameId, p_user: golferId, p_paid: paid });
+    if (error) return fail(error);
+    return ok();
+  }) as Promise<Result>;
+}
+
+/** Organizer marks a golfer's winnings as paid out (or not). */
+export async function setPaidOut(gameId: string, golferId: string, paid: boolean): Promise<Result> {
+  return guard(async () => {
+    const { supabase } = await viewer();
+    const { error } = await supabase.rpc("set_paid_out", { p_game: gameId, p_user: golferId, p_paid: paid });
+    if (error) return fail(error);
+    return ok();
+  }) as Promise<Result>;
+}

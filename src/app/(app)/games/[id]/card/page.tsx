@@ -67,6 +67,7 @@ export default async function CardPage({ params, searchParams }: {
         <p className="text-sm font-semibold text-forest-800">
           {line.position != null ? `Finished ${line.tied ? "T" : ""}${line.position}` : ""}
           {line.totalWinningsCents ? ` · won ${dollars(line.totalWinningsCents)}` : ""}
+          {line.totalWinningsCents && day.payments[golferId]?.paidOut ? " · ✓ paid out" : ""}
         </p>
       )}
       {signed ? (

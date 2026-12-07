@@ -20,7 +20,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   if (error) throw error;
   if (!game) return null;
 
-  const [holes, tees, org, regs, parts, snaps, groups, cards, results] = await Promise.all([
+  const [holes, tees, org, regs, parts, snaps, groups, cards, results, marks] = await Promise.all([
     supabase.from("holes").select("hole_number, par, stroke_index_men").eq("course_version_id", game.course_version_id).order("hole_number"),
     supabase.from("tee_sets").select("id, name, gender, course_rating, slope, par, sort_order").eq("course_version_id", game.course_version_id).order("sort_order"),
     supabase.from("organizer_assignments").select(`user_id, profiles!organizer_assignments_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("active", true).maybeSingle(),
@@ -30,8 +30,9 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
     supabase.from("scorecards").select("id, user_id, group_id, status, signed_at, signed_by, dispute_note, hole_scores ( hole_number, gross, version )").eq("game_id", gameId),
     supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
+    supabase.from("payment_marks").select("user_id, entry_paid_at, paid_out_at").eq("game_id", gameId),
   ]);
-  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results]) if (r.error) throw r.error;
+  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results, marks]) if (r.error) throw r.error;
 
   const byName = (a: Golfer, b: Golfer) => (a.last_name || a.email).localeCompare(b.last_name || b.email) || a.first_name.localeCompare(b.first_name);
   const teeList: Tee[] = (tees.data ?? []).map((t) => ({
@@ -90,6 +91,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     groups: groupList,
     cards: cardMap,
     official: (results.data?.result as CompetitionResult | undefined) ?? null,
+    payments: Object.fromEntries((marks.data ?? []).map((m) => [m.user_id, { entryPaid: Boolean(m.entry_paid_at), paidOut: Boolean(m.paid_out_at) }])),
   };
 }
 

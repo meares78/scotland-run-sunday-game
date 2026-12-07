@@ -8,6 +8,7 @@ import { Avatar } from "@/components/Avatar";
 import { VenmoLink } from "@/components/VenmoLink";
 import { PlayerRow, type BetOption } from "@/components/PlayerMenu";
 import { FormatSwitch } from "@/components/Days";
+import { PaidCheckbox } from "@/components/PaidCheckbox";
 
 export const metadata = { title: "Who's playing" };
 
@@ -22,6 +23,8 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const [{ userId, isAdmin, supabase }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
+  const { data: marks } = await supabase.from("payment_marks").select("user_id").eq("game_id", id).not("entry_paid_at", "is", null);
+  const entryPaid = new Set((marks ?? []).map((m) => m.user_id));
   const { data: myBets } = await supabase.from("bets").select("id, proposer_id, opponent_id, status")
     .eq("game_id", id).eq("format", "single").in("status", ["offered", "accepted"]).or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`);
   const imIn = game.myStatus === "registered";
@@ -80,6 +83,11 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
       <section className="card space-y-4 p-5">
         <FieldStatus count={game.registered.length} min={game.min_players} />
         <ImInButton gameId={game.id} registered={game.myStatus === "registered"} open={game.registrationOpen} />
+        {imIn && (
+          <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${entryPaid.has(userId) ? "bg-forest-50 text-forest-800" : "bg-cream text-slate"}`}>
+            {entryPaid.has(userId) ? "✓ Entry fee paid" : "Entry fee: not marked paid yet"}
+          </p>
+        )}
         {game.myStatus === "registered" && !game.groupsPublished && (
           <GroupChoice key={`${game.myOwnGroup}${game.myGroupNote}`} gameId={game.id} ownGroup={game.myOwnGroup} note={game.myGroupNote} open={game.registrationOpen} />
         )}
@@ -92,7 +100,15 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
       </section>
 
       <section aria-labelledby="players">
-        <h2 id="players" className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Registered golfers</h2>
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <h2 id="players" className="text-sm font-semibold uppercase tracking-wider text-slate">Registered golfers</h2>
+          {entryPaid.size > 0 || canManage ? (
+            <span className="text-xs font-semibold text-forest-700">
+              <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-forest-50 align-middle ring-1 ring-forest-100" /> Entry paid {[...entryPaid].filter((u) => game.registered.some((r) => r.id === u)).length}/{game.registered.length}
+            </span>
+          ) : null}
+        </div>
+        {canManage && game.registered.length > 0 && <p className="mb-2 text-xs text-slate">Organizer: tick the box when a golfer pays their entry fee. Everyone sees the shading; only you see the boxes.</p>}
         {game.format === "sunday_game" && game.registered.length > 1 && (
           <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer, or partner up for a 2v2.</p>
         )}
@@ -108,14 +124,16 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
         ) : (
           <ol className="card divide-y divide-line">
             {game.registered.map((p, i) => (
-              <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} team={teamHrefs(p.id)} betsHref={`/bets/golfer/${p.id}`}>
+              <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} team={teamHrefs(p.id)} betsHref={`/bets/golfer/${p.id}`} highlight={entryPaid.has(p.id)}>
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}</span>
                   {p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
+                  {entryPaid.has(p.id) && <span className="block text-xs font-semibold text-forest-700">✓ Entry paid</span>}
                 </span>
                 <VenmoLink handle={p.venmo_handle} />
+                {canManage && <PaidCheckbox gameId={id} golferId={p.id} name={fullName(p)} kind="entry" checked={entryPaid.has(p.id)} />}
               </PlayerRow>
             ))}
           </ol>

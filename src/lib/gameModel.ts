@@ -86,6 +86,8 @@ export interface GameDay {
   groups: GroupInfo[];
   cards: Record<string, Card>;
   official: CompetitionResult | null;
+  /** Organizer's bookkeeping marks: entry fee paid, winnings paid out (record only; no money moves in the app). */
+  payments: Record<string, { entryPaid: boolean; paidOut: boolean }>;
   /** Organizer, final game, or the viewer has signed their own card: may see every score. */
   canSeeAll: boolean;
 }
