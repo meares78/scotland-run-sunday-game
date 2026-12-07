@@ -61,7 +61,7 @@ export async function proposeBet(gameId: string, opponentId: string, a: BetAmoun
     p_game: gameId, p_opponent: opponentId, p_kind: a.kind,
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   await betAlert(data as string, "offer");
   return done(data as string);
 }
@@ -69,7 +69,7 @@ export async function proposeBet(gameId: string, opponentId: string, a: BetAmoun
 export async function respondToBet(betId: string, action: "accept" | "decline" | "cancel"): Promise<Result> {
   const supabase = await client();
   const { error } = await supabase.rpc("respond_bet", { p_bet: betId, p_action: action });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   if (action !== "cancel") await betAlert(betId, action);
   return done(betId);
 }
@@ -82,7 +82,7 @@ export async function counterBet(betId: string, a: BetAmounts): Promise<Result> 
     p_bet: betId, p_action: "counter", p_kind: a.kind,
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie),
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   await betAlert(betId, "counter");
   return done(betId);
 }
@@ -96,7 +96,7 @@ export async function proposeTeamBet(gameId: string, partnerId: string, opponent
     p_game: gameId, p_partner: partnerId, p_opponent: opponentIds[0], p_opponent_partner: opponentIds[1], p_kind: a.kind,
     p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   await betAlert(data as string, "offer");
   return done(data as string);
 }

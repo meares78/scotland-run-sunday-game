@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { todayEastern } from "@/lib/format";
+import { dbFail, isExpiredSession } from "@/lib/dbError";
 
 export type GameState =
   | "registration_open" | "registration_closed" | "groups_published" | "ready_to_play"
@@ -55,11 +56,11 @@ export const getViewer = cache(async () => {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub as string | undefined;
   if (!userId) redirect("/login");
-  const [{ data: profile }, { data: admin }] = await Promise.all([
+  const [{ data: profile, error: pe }, { data: admin }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single(),
     supabase.from("app_admins").select("user_id").eq("user_id", userId).maybeSingle(),
   ]);
-  if (!profile) redirect("/login");
+  if (!profile) redirect(isExpiredSession(pe) ? "/auth/expired" : "/login");
   return { supabase, userId, profile: profile as Profile, isAdmin: Boolean(admin) };
 });
 
@@ -109,7 +110,7 @@ function summarize(g: RawGame, userId: string): GameSummary {
 export const getSeries = cache(async (): Promise<Series[]> => {
   const { supabase } = await getViewer();
   const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order").order("sort_order");
-  if (error) throw error;
+  if (error) dbFail(error);
   return (data ?? []) as Series[];
 });
 
@@ -122,7 +123,7 @@ export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]
     return q.order("game_date").limit(seriesId ? 8 : 40);
   };
   let { data, error } = await load();
-  if (error) throw error;
+  if (error) dbFail(error);
   // Top up the calendar when any day is running low (idempotent).
   const perSeries = new Map<string, number>();
   for (const g of (data ?? []) as unknown as RawGame[]) perSeries.set(g.series_id, (perSeries.get(g.series_id) ?? 0) + 1);
@@ -131,7 +132,7 @@ export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]
   if (low) {
     await supabase.rpc("top_up_games");
     ({ data, error } = await load());
-    if (error) throw error;
+    if (error) dbFail(error);
   }
   return (data as unknown as RawGame[]).map((g) => summarize(g, userId));
 }
@@ -139,7 +140,7 @@ export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]
 export async function getGame(id: string): Promise<GameSummary | null> {
   const { supabase, userId } = await getViewer();
   const { data, error } = await supabase.from("games").select(GAME_SELECT).eq("id", id).maybeSingle();
-  if (error) throw error;
+  if (error) dbFail(error);
   return data ? summarize(data as unknown as RawGame, userId) : null;
 }
 
@@ -161,7 +162,7 @@ export async function getLatestResults(seriesId: string): Promise<{ id: string; 
   const { data: game, error } = await supabase.from("games").select("id, game_date")
     .eq("series_id", seriesId).eq("is_demo", false).eq("state", "finalized")
     .order("game_date", { ascending: false }).limit(1).maybeSingle();
-  if (error) throw error;
+  if (error) dbFail(error);
   if (!game) return null;
   const { data: run } = await supabase.from("result_runs").select("result").eq("game_id", game.id).eq("official", true).is("retired_at", null).maybeSingle();
   const players = ((run?.result as { players?: { name: string; position: number | null; status: string }[] } | null)?.players ?? []);

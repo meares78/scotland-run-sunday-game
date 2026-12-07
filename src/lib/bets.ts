@@ -2,6 +2,7 @@ import "server-only";
 import { getViewer, type GameState, type PersonLite } from "@/lib/data";
 import { fullName } from "@/lib/format";
 import { settleBetterBall, settleNassau, type BetterBallResult, type NassauHole, type NassauResult } from "@/engine/nassau";
+import { dbFail } from "@/lib/dbError";
 
 export type BetStatus = "offered" | "accepted" | "declined" | "cancelled";
 /** Bet formats. Which ones a club offers will become club configuration. */
@@ -68,7 +69,7 @@ export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | 
 async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<BetView[]> {
   const { supabase } = await getViewer();
   const { data, error } = await filter(base(supabase)).order("created_at", { ascending: false }).limit(300);
-  if (error) throw error;
+  if (error) dbFail(error);
   const rows = (data ?? []) as unknown as Raw[];
 
   // Everything needed to settle final games in a few queries.
@@ -85,7 +86,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
       supabase.from("handicap_snapshots").select("game_id, user_id, playing_handicap").in("game_id", gameIds).in("user_id", userIds),
       supabase.from("scorecards").select("game_id, user_id, hole_scores ( hole_number, gross )").in("game_id", gameIds).in("user_id", userIds),
     ]);
-    for (const r of [h, s, c]) if (r.error) throw r.error;
+    for (const r of [h, s, c]) if (r.error) dbFail(r.error);
     for (const x of h.data ?? []) {
       const list = holesBy.get(x.course_version_id) ?? [];
       list.push({ number: x.hole_number, par: x.par, strokeIndex: x.stroke_index_men });

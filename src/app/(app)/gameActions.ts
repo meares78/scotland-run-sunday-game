@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getGameDay } from "@/lib/gameDay";
 import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase } from "@/lib/gameModel";
@@ -9,6 +9,7 @@ import { parseHandicapIndex } from "@/engine/handicap";
 import { dollars } from "@/engine/money";
 import { formatGameDate } from "@/lib/format";
 import { notify } from "@/lib/push";
+import { dbFail } from "@/lib/dbError";
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -23,6 +24,7 @@ async function viewer() {
 const fail = (e: { message: string } | string): Result => ({
   ok: false,
   error: typeof e === "string" ? e
+    : /jwt expired/i.test(e.message) ? "Your sign-in expired. Reload the page and sign in again."
     : /row-level security|permission/i.test(e.message) ? "Only the organizer can do that." : e.message,
 });
 
@@ -43,6 +45,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | Result> {
   try {
     return await fn();
   } catch (e) {
+    unstable_rethrow(e); // let redirects (e.g. an expired sign-in) through
     return fail(e as Error);
   }
 }
@@ -245,7 +248,7 @@ async function setKeeper(groupId: string, userId: string | null) {
   const { supabase } = await viewer();
   const { error } = await supabase.from("scorekeeper_assignments")
     .update({ active: false, ended_at: new Date().toISOString() }).eq("group_id", groupId).eq("active", true);
-  if (error) throw error;
+  if (error) dbFail(error);
   if (userId) {
     const { error: e2 } = await supabase.from("scorekeeper_assignments").insert({ group_id: groupId, user_id: userId });
     if (e2) throw e2;

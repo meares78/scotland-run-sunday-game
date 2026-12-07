@@ -2,6 +2,7 @@ import "server-only";
 import { getViewer, type GameState } from "@/lib/data";
 import type { CompetitionResult } from "@/engine/competition";
 import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type GroupInfo, type Snapshot, type Tee } from "@/lib/gameModel";
+import { dbFail } from "@/lib/dbError";
 
 const GOLFER = "id, first_name, last_name, email, venmo_handle, handicap_index, preferred_tee_name";
 
@@ -17,7 +18,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, game_series ( short_name ), rule_sets ( config )")
     .eq("id", gameId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) dbFail(error);
   if (!game) return null;
 
   const [holes, tees, org, regs, parts, snaps, groups, cards, results, marks] = await Promise.all([
@@ -32,7 +33,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
     supabase.from("payment_marks").select("user_id, entry_paid_at, paid_out_at").eq("game_id", gameId),
   ]);
-  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results, marks]) if (r.error) throw r.error;
+  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results, marks]) if (r.error) dbFail(r.error);
 
   const byName = (a: Golfer, b: Golfer) => (a.last_name || a.email).localeCompare(b.last_name || b.email) || a.first_name.localeCompare(b.first_name);
   const teeList: Tee[] = (tees.data ?? []).map((t) => ({
@@ -99,7 +100,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
 export async function getAllGolfers(): Promise<Golfer[]> {
   const { supabase } = await getViewer();
   const { data, error } = await supabase.from("profiles").select(GOLFER).eq("is_demo", false).order("last_name");
-  if (error) throw error;
+  if (error) dbFail(error);
   return (data ?? []).map((p) => golfer(p as Row));
 }
 
@@ -112,7 +113,7 @@ export async function getActiveGameIds(): Promise<{ id: string; game_date: strin
     .in("state", ["registration_closed", "groups_published", "ready_to_play", "in_progress", "scoring_complete", "pending_finalization"])
     .order("is_demo")
     .order("game_date");
-  if (error) throw error;
+  if (error) dbFail(error);
   return (data ?? [])
     .filter((g) => isAdmin || g.participants.some((p) => p.user_id === userId) || g.organizer_assignments.some((o) => o.active && o.user_id === userId))
     .map(({ id, game_date, is_demo, state }) => ({ id, game_date, is_demo, state: state as GameState }));
@@ -145,7 +146,7 @@ export async function getMyHistory() {
     .is("retired_at", null)
     .eq("games.is_demo", false)
     .eq("games.participants.user_id", userId);
-  if (error) throw error;
+  if (error) dbFail(error);
   return (data ?? [])
     .map((r) => {
       const g = r.games as unknown as { id: string; game_date: string };
@@ -165,7 +166,7 @@ export async function getCardsToSign(): Promise<{ gameId: string; game_date: str
     .eq("status", "submitted")
     .is("signed_at", null)
     .neq("games.state", "finalized");
-  if (error) throw error;
+  if (error) dbFail(error);
   return (data ?? []).map((c) => {
     const g = c.games as unknown as { game_date: string; is_demo: boolean };
     return { gameId: c.game_id, game_date: g.game_date, is_demo: g.is_demo };
