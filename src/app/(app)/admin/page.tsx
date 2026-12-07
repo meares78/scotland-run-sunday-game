@@ -27,6 +27,11 @@ export default async function AdminPage() {
   return (
     <div className="space-y-4">
       <Link href="/more" className="text-sm font-semibold text-forest-700">← More</Link>
+      <Link href="/admin/exchange" className="card flex items-center justify-between p-4">
+        <span><span className="block font-semibold text-forest-900">📈 Betting Exchange controls</span>
+          <span className="block text-sm text-slate">On/off switch, markets, limits, reviews and audit log</span></span>
+        <span aria-hidden className="text-xl text-slate">→</span>
+      </Link>
       <header>
         <p className="eyebrow">Administration</p>
         <h1 className="font-display text-2xl text-forest-900">Golfers ({rows.length})</h1>

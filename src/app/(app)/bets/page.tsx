@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
+import { exchangeOn } from "@/lib/exchange";
 import { betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
 import { formatGameDate, fullName, money } from "@/lib/format";
 
@@ -10,6 +11,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
   const { userId } = await getViewer();
   const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
   if (game) return <GameBets gameId={game} bets={all.filter((b) => b.gameId === game)} me={userId} />;
+  const exchange = await exchangeOn();
   const waiting = mine.filter((b) => waitingOn(b, userId));
   const sent = mine.filter((b) => b.status === "offered" && !waitingOn(b, userId));
   const upcoming = all.filter((b) => !b.settled && b.gameState !== "cancelled");
@@ -35,6 +37,15 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
         </div>
         <Link href="/my-game#bets" className="btn-outline min-h-11 px-4 text-sm">My bets</Link>
       </header>
+      {exchange && (
+        <Link href="/exchange" className="card flex items-center justify-between gap-3 p-4">
+          <span>
+            <span className="block font-semibold text-forest-900">📈 Betting Exchange</span>
+            <span className="block text-sm text-slate">Back a golfer or team in accepted matches, with play credits. No money.</span>
+          </span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
+      )}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
         To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b> (1v1) or <b>Partner up</b> (2v2 better ball).
       </p>

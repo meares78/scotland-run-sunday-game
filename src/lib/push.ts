@@ -13,7 +13,8 @@ export type PushEvent =
   | { kind: "bet"; betId: string }
   | { kind: "sign"; groupId: string }
   | { kind: "entry_paid"; gameId: string; golferId: string }
-  | { kind: "paid_out"; gameId: string; golferId: string };
+  | { kind: "paid_out"; gameId: string; golferId: string }
+  | { kind: "exchange"; offerId: string };
 
 export type PushMessage = { title: string; body: string; url: string };
 
@@ -37,6 +38,7 @@ export async function notify(event: PushEvent, message: PushMessage) {
       setup();
       const args = event.kind === "bet" ? { p_event: "bet", p_ref: event.betId }
         : event.kind === "sign" ? { p_event: "sign", p_ref: event.groupId }
+        : event.kind === "exchange" ? { p_event: "exchange", p_ref: event.offerId }
         : { p_event: event.kind, p_ref: event.gameId, p_user: event.golferId };
       const { data, error } = await supabase.rpc("push_targets", args);
       if (error) throw error;

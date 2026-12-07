@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { betPlayers, betTerms, getBet, isTeamBet, matchup, netFor, sideName, sideOf, sidePlayers, waitingOn } from "@/lib/bets";
 import { getGameDay } from "@/lib/gameDay";
+import { exchangeOn } from "@/lib/exchange";
 import { playingHandicapFor } from "@/lib/gameModel";
 import { formatGameDate, money } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
@@ -43,6 +44,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
       : `${hi.p.first_name} gets ${hi.ph! - low} stroke${hi.ph! - low === 1 ? "" : "s"}${about}`;
   }
 
+  const exchange = bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
   const r = bet.result;
   const label = (side: "a" | "b" | "push" | "void") =>
     side === "a" ? `${sideName(bet, "a", false)} win${team ? "" : "s"}` : side === "b" ? `${sideName(bet, "b", false)} win${team ? "" : "s"}` : side === "push" ? "All square" : "No result (not finished)";
@@ -154,6 +156,15 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           strokeNote={{ net: strokeLine, gross: "Straight up, no strokes" }}
           otherFirst={team ? "everyone" : (bet.proposer.id === me ? bet.opponent : bet.proposer).first_name}
           team={team} />
+      )}
+      {exchange && (
+        <Link href={`/exchange/match/${bet.id}`} className="card flex items-center justify-between gap-3 p-4">
+          <span>
+            <span className="block font-semibold text-forest-900">📈 On the Betting Exchange</span>
+            <span className="block text-sm text-slate">{mine ? "See play-credit offers on your match (you can't take part in them)" : "Create an exchange offer on this match (play credits)"}</span>
+          </span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
       )}
       <div className="grid grid-cols-2 gap-2">
         <Link href={`/bets?game=${bet.gameId}`} className="btn-quiet border border-line text-sm">All bets this game</Link>

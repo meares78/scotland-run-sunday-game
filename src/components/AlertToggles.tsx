@@ -7,6 +7,7 @@ const CATEGORIES = [
   { key: "bets", label: "Bets", help: "Someone offers you a bet, suggests different amounts, accepts or declines" },
   { key: "cards", label: "Sign your card", help: "Your scorekeeper submits your group's cards" },
   { key: "payments", label: "Payments", help: "The organizer marks your entry fee paid, or pays out your winnings" },
+  { key: "exchange", label: "Betting exchange (play credits)", help: "Your offer is taken, expires, is voided, settles or goes under review" },
 ] as const;
 
 /** Which kinds of alerts this golfer gets (applies to all their devices). */

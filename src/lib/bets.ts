@@ -203,3 +203,19 @@ export async function getMyBetTotal() {
   const bets = (await getGolferBets(userId)).filter((b) => b.settled && !b.isDemo);
   return { cents: bets.reduce((s, b) => s + netFor(b, userId), 0), count: bets.length };
 }
+
+/** Bets by id (used by the exchange, which only references existing bets). */
+export async function getBetsByIds(ids: string[]) {
+  if (!ids.length) return [];
+  return load((q) => q.in("id", [...new Set(ids)]));
+}
+
+/** Accepted bets on games that aren't final or cancelled yet. */
+export async function getUpcomingAcceptedBets() {
+  return (await load((q) => q.eq("status", "accepted"))).filter((b) => !["finalized", "cancelled"].includes(b.gameState));
+}
+
+/** Accepted bets in one game (for recording results). */
+export async function getAcceptedBetsForGame(gameId: string) {
+  return load((q) => q.eq("game_id", gameId).eq("status", "accepted"));
+}
