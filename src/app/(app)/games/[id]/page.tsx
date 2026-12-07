@@ -104,7 +104,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
           <h2 id="players" className="text-sm font-semibold uppercase tracking-wider text-slate">Registered golfers</h2>
           {entryPaid.size > 0 || canManage ? (
             <span className="text-xs font-semibold text-forest-700">
-              <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-forest-50 align-middle ring-1 ring-forest-100" /> Entry paid {[...entryPaid].filter((u) => game.registered.some((r) => r.id === u)).length}/{game.registered.length}
+              <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-forest-100 align-middle" /> Entry paid {[...entryPaid].filter((u) => game.registered.some((r) => r.id === u)).length}/{game.registered.length}
             </span>
           ) : null}
         </div>
@@ -130,9 +130,13 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}</span>
                   {p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
-                  {entryPaid.has(p.id) && <span className="block text-xs font-semibold text-forest-700">✓ Entry paid</span>}
+                  {(entryPaid.has(p.id) || (canManage && p.venmo_handle)) && (
+                    <span className="flex items-center gap-2 text-xs font-semibold text-forest-700">
+                      {entryPaid.has(p.id) && "✓ Entry paid"}{canManage && <VenmoLink handle={p.venmo_handle} compact />}
+                    </span>
+                  )}
                 </span>
-                <VenmoLink handle={p.venmo_handle} />
+                {!canManage && <VenmoLink handle={p.venmo_handle} />}
                 {canManage && <PaidCheckbox gameId={id} golferId={p.id} name={fullName(p)} kind="entry" checked={entryPaid.has(p.id)} />}
               </PlayerRow>
             ))}

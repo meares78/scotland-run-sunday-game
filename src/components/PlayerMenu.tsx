@@ -31,11 +31,11 @@ export function PlayerRow({ children, name, bet, team, betsHref, isMe, highlight
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  if (isMe) return <li className={`flex min-h-14 items-center gap-3 px-4 ${highlight ? "bg-forest-50" : ""}`}>{children}</li>;
+  if (isMe) return <li className={`flex min-h-14 items-center gap-3 px-4 ${highlight ? "bg-forest-100" : ""}`}>{children}</li>;
 
   return (
     <li
-      className={`flex min-h-14 select-none items-center gap-3 px-4 [-webkit-touch-callout:none] ${highlight ? "bg-forest-50" : ""}`}
+      className={`flex min-h-14 select-none items-center gap-3 px-4 [-webkit-touch-callout:none] ${highlight ? "bg-forest-100" : ""}`}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest("a,button")) return;
         start.current = { x: e.clientX, y: e.clientY };
