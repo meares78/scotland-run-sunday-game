@@ -85,7 +85,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
       {result && (
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Leaderboard</h2>
-          <Leaderboard result={result} final={false} meId={day.userId} tees={teesByGolfer(day)} />
+          <Leaderboard result={result} final={false} meId={day.userId} tees={teesByGolfer(day)} gameId={day.game.id} />
         </section>
       )}
       {underway && !result && <LeaderboardLocked day={day} />}

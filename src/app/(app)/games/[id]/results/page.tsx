@@ -29,7 +29,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
       </header>
       {!final && result && <AutoRefresh seconds={30} />}
       {result ? (
-        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} />
+        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} gameId={id} />
       ) : underway ? (
         <LeaderboardLocked day={day} />
       ) : (

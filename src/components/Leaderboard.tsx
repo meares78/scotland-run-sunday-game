@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { CompetitionResult, PlayerLine } from "@/engine/competition";
 import { dollars } from "@/engine/money";
@@ -9,7 +10,8 @@ import { money } from "@/lib/format";
 const TABS = ["Low net", "Skins", "Twos", "Money"] as const;
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
-export function Leaderboard({ result, final, meId, tees = {} }: { result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string> }) {
+/** gameId: when given, each golfer's name links to their hole-by-hole scorecard. */
+export function Leaderboard({ result, final, meId, tees = {}, gameId }: { result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string>; gameId?: string }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Low net");
   const name = (id: string | null) => result.players.find((p) => p.id === id)?.name ?? "—";
   const projected = final ? "" : " (if it ended now)";
@@ -41,7 +43,7 @@ export function Leaderboard({ result, final, meId, tees = {} }: { result: Compet
               <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Net</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">$</th></tr>
             </thead>
             <tbody>
-              {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} />)}
+              {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} href={gameId ? `/games/${gameId}/card?golfer=${p.id}&from=results` : undefined} />)}
               {out.map((p) => (
                 <tr key={p.id} className="border-t border-line text-slate">
                   <td className="py-2.5 pl-3 text-xs font-bold uppercase">{p.status}</td>
@@ -50,6 +52,7 @@ export function Leaderboard({ result, final, meId, tees = {} }: { result: Compet
               ))}
             </tbody>
           </table>
+          {gameId && <p className="border-t border-line px-3 py-2 text-xs text-slate">Tap a name to see that golfer&apos;s scorecard.</p>}
           {result.official && (
             <p className="border-t border-line px-3 py-2 text-xs text-slate">
               Top {result.paidPositions} paid{projected}: {result.positionPayoutsCents.map((c) => dollars(c)).join(" · ")}. Ties split the places they cover.
@@ -114,12 +117,16 @@ export function Leaderboard({ result, final, meId, tees = {} }: { result: Compet
   );
 }
 
-function Row({ p, me, tee }: { p: PlayerLine; me: boolean; tee?: string }) {
+function Row({ p, me, tee, href }: { p: PlayerLine; me: boolean; tee?: string; href?: string }) {
   return (
     <tr className={`border-t border-line ${me ? "bg-gold-100" : ""}`}>
       <td className="py-2.5 pl-3 font-semibold">{p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
       <td className="py-1.5 pr-1">
-        <span className="block font-semibold leading-tight">{p.name}</span>
+        {href && p.holesPlayed ? (
+          <Link href={href} className="block font-semibold leading-tight text-forest-900 underline decoration-line decoration-2 underline-offset-2">{p.name}</Link>
+        ) : (
+          <span className="block font-semibold leading-tight">{p.name}</span>
+        )}
         <span className="block text-xs text-slate">{tee ? `${tee} · ` : ""}{formatHandicap(p.playingHandicap)}</span>
       </td>
       <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>

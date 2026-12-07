@@ -4,20 +4,24 @@ import { getGameDay } from "@/lib/gameDay";
 import { isSigned, nameOf } from "@/lib/gameModel";
 import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
+import { dollars } from "@/engine/money";
 import { SignPanel } from "./SignPanel";
 
-export const metadata = { title: "Sign your card" };
+export const metadata = { title: "Scorecard" };
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 export default async function CardPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ golfer?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ golfer?: string; from?: string }>;
 }) {
   const { id } = await params;
-  const { golfer: golferParam } = await searchParams;
+  const { golfer: golferParam, from } = await searchParams;
   const day = await getGameDay(id);
   if (!day) notFound();
-  const golferId = golferParam && day.canManage ? golferParam : day.userId;
+  // Anyone who can see the leaderboard (signed, organizer, or the game is final) can view any golfer's card;
+  // the database only returns cards the viewer is allowed to see.
+  const golferId = golferParam && (day.canManage || day.canSeeAll || day.game.state === "finalized") ? golferParam : day.userId;
+  const fromResults = from === "results";
   const entry = day.field.find((f) => f.golfer.id === golferId);
   const card = day.cards[golferId];
   const snap = day.snapshots[golferId];
@@ -26,7 +30,7 @@ export default async function CardPage({ params, searchParams }: {
   if (!entry || !card || !snap) {
     return (
       <div className="space-y-3">
-        <Link href="/live" className="text-sm font-semibold text-forest-700">← Live</Link>
+        <Link href={fromResults ? `/games/${id}/results` : "/live"} className="text-sm font-semibold text-forest-700">← {fromResults ? "Results" : "Live"}</Link>
         <p className="card p-5 text-slate">There&apos;s no scorecard here for {other ? "this golfer" : "you"} yet.</p>
       </div>
     );
@@ -46,16 +50,25 @@ export default async function CardPage({ params, searchParams }: {
   const all = total(day.holes);
   const final = day.game.state === "finalized";
   const signed = isSigned(card);
+  const line = (final ? day.official : null)?.players.find((p) => p.id === golferId);
 
   return (
     <div className="space-y-4">
-      <Link href={other ? `/games/${id}/manage` : "/live"} className="text-sm font-semibold text-forest-700">← {other ? "Organizer tools" : "Live"}</Link>
+      <Link href={fromResults ? `/games/${id}/results` : other ? `/games/${id}/manage` : "/live"} className="text-sm font-semibold text-forest-700">
+        ← {fromResults ? (final ? "Final results" : "Leaderboard") : other ? "Organizer tools" : "Live"}
+      </Link>
       <header>
         <p className="eyebrow">{formatGameDate(day.game.game_date)}{day.game.is_demo ? " · Test game" : ""}</p>
         <h1 className="font-display text-2xl text-forest-900">{other ? `${nameOf(entry.golfer)}'s card` : "Your scorecard"}</h1>
         <p className="text-sm text-slate">{day.tees.find((t) => t.id === snap.tee_set_id)?.label ?? ""} tees · playing handicap {formatHandicap(snap.playing_handicap)} · ● = stroke received</p>
       </header>
 
+      {line && (
+        <p className="text-sm font-semibold text-forest-800">
+          {line.position != null ? `Finished ${line.tied ? "T" : ""}${line.position}` : ""}
+          {line.totalWinningsCents ? ` · won ${dollars(line.totalWinningsCents)}` : ""}
+        </p>
+      )}
       {signed ? (
         <p className="rounded-xl bg-forest-50 p-3 text-sm font-semibold text-forest-800">
           ✓ Signed{card.signedAt ? ` ${formatEastern(card.signedAt, true)}` : ""}{signedBy && card.signedBy !== golferId ? ` by ${nameOf(signedBy)} (organizer)` : ""}
@@ -70,7 +83,8 @@ export default async function CardPage({ params, searchParams }: {
         {nines.map((nine, i) => {
           const t = total(nine);
           return (
-            <table key={i} className="w-full text-center text-sm">
+            <table key={i} className="w-full table-fixed text-center text-sm">
+              <colgroup><col className="w-16" />{nine.map((h) => <col key={h.number} />)}<col className="w-12" /></colgroup>
               <thead className="bg-forest-50 text-xs text-slate">
                 <tr><th className="py-1.5 pl-3 text-left font-semibold">Hole</th>{nine.map((h) => <th key={h.number} className="font-semibold">{h.number}</th>)}<th className="pr-3 font-semibold">{i ? "In" : "Out"}</th></tr>
               </thead>
@@ -81,8 +95,9 @@ export default async function CardPage({ params, searchParams }: {
                   {nine.map((h) => {
                     const s = card.scores[h.number - 1]?.gross;
                     const st = snap.strokes[h.number - 1];
+                    const skin = line?.skinHoles.includes(h.number);
                     return (
-                      <td key={h.number} className={s == null ? "text-slate" : s < h.par ? "text-birdie" : s > h.par ? "text-bogey" : ""}>
+                      <td key={h.number} className={`${s == null ? "text-slate" : s < h.par ? "text-birdie" : s > h.par ? "text-bogey" : ""} ${skin ? "bg-gold-100" : ""}`}>
                         {s ?? "–"}{st > 0 && <sup className="text-[8px] text-forest-700">{"●".repeat(st)}</sup>}
                       </td>
                     );
@@ -98,12 +113,18 @@ export default async function CardPage({ params, searchParams }: {
           <span>Net <b>{all.n ? all.net : "–"}</b> ({all.n ? toPar(all.net - all.par) : "–"})</span>
           <span className="text-slate">{all.n}/18 holes</span>
         </div>
+        {line && (line.skinHoles.length > 0 || line.twoHoles.length > 0) && (
+          <p className="border-t border-line px-3 py-2 text-xs text-slate">
+            {line.skinHoles.length > 0 && <><span className="rounded bg-gold-100 px-1">Shaded</span> = skin won (hole {line.skinHoles.join(", ")}). </>}
+            {line.twoHoles.length > 0 && <>Twos on hole {line.twoHoles.join(", ")}.</>}
+          </p>
+        )}
       </div>
 
-      {!final && card.status === "submitted" && !signed && (other ? day.canManage : true) && (
+      {!final && !fromResults && card.status === "submitted" && !signed && (other ? day.canManage : true) && (
         <SignPanel gameId={id} golferId={golferId} golferName={entry.golfer.first_name} forSomeoneElse={other} />
       )}
-      {signed && !other && (
+      {signed && !other && !fromResults && (
         <Link href={`/games/${id}/results`} className="btn-primary w-full">{final ? "Final results" : "Live leaderboard"}</Link>
       )}
     </div>
