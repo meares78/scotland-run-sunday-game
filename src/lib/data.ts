@@ -154,3 +154,17 @@ export async function getTeeNames(): Promise<string[]> {
     ?.course_versions?.tee_sets ?? []).sort((a, b) => a.sort_order - b.sort_order);
   return tees.map((t) => (t.gender === "F" ? `${t.name} (W)` : t.name));
 }
+
+/** The most recent official results for one day (series), with the low-net winner(s). Null if none yet. */
+export async function getLatestResults(seriesId: string): Promise<{ id: string; game_date: string; winners: string[] } | null> {
+  const { supabase } = await getViewer();
+  const { data: game, error } = await supabase.from("games").select("id, game_date")
+    .eq("series_id", seriesId).eq("is_demo", false).eq("state", "finalized")
+    .order("game_date", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw error;
+  if (!game) return null;
+  const { data: run } = await supabase.from("result_runs").select("result").eq("game_id", game.id).eq("official", true).is("retired_at", null).maybeSingle();
+  const players = ((run?.result as { players?: { name: string; position: number | null; status: string }[] } | null)?.players ?? []);
+  const winners = players.filter((p) => p.status === "active" && p.position === 1).map((p) => p.name);
+  return { id: game.id, game_date: game.game_date, winners };
+}

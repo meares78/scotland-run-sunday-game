@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSeries, getUpcomingGames, getViewer, type GameSummary } from "@/lib/data";
+import { getLatestResults, getSeries, getUpcomingGames, getViewer, type GameSummary } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
@@ -18,6 +18,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase()) ?? home;
   const nextOf = (id: string) => games.find((g) => g.seriesId === id);
   const next = nextOf(current.id);
+  const latest = await getLatestResults(current.id);
   const liveReal = active.filter((g) => !g.is_demo);
   const needsProfile = profile.handicap_index == null || !profile.first_name;
 
@@ -84,6 +85,18 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           : <DayPlaceholder game={next} short={current.short_name} canManage={isAdmin || next.organizer?.id === userId} />
       ) : (
         <p className="card p-5">No upcoming {current.short_name} games yet.</p>
+      )}
+      {latest && latest.id !== next?.id && (
+        <Link href={`/games/${latest.id}/results`} className="card flex items-center justify-between gap-3 p-4">
+          <span className="min-w-0">
+            <span className="eyebrow block">Latest results</span>
+            <span className="block font-semibold text-forest-900">🏆 {formatGameDate(latest.game_date, "long")}</span>
+            {latest.winners.length > 0 && (
+              <span className="block truncate text-sm text-slate">Low net: {latest.winners.join(" & ")}</span>
+            )}
+          </span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
       )}
       <HomeGameButton seriesId={current.id} short={current.short_name} isHome={current.id === home.id} />
 
