@@ -60,7 +60,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
     <div className="space-y-4">
       <Link href="/bets" className="text-sm font-semibold text-forest-700">← Bets</Link>
       <header>
-        <p className="eyebrow">{formatGameDate(bet.gameDate, "long")}{bet.isDemo ? " · Test game" : ""}{team ? " · 2v2 better ball" : ""}</p>
+        <p className="eyebrow">{formatGameDate(bet.gameDate, "long")}{bet.isDemo ? " · Test game" : ""}{vegas ? " · Vegas (2v2)" : team ? " · 2v2 better ball" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{matchup(bet)}</h1>
         {team && (
           <p className="text-sm text-slate">{sidePlayers(bet, "a").map((p) => p.first_name + " " + p.last_name).join(" & ")} vs {sidePlayers(bet, "b").map((p) => p.first_name + " " + p.last_name).join(" & ")}</p>
@@ -76,14 +76,14 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
       <section className="card space-y-2 p-5">
         <p className="font-display text-2xl text-forest-900">{betTerms(bet)}</p>
         <p className="text-sm text-slate">
-          {team ? "Better ball: on each hole, each team's best score counts. " : ""}
+          {team && !vegas ? "Better ball: on each hole, each team's best score counts. " : ""}
           {vegas ? <>Vegas, gross. Each hole your two scores make a number, low score first (a 10 adds on: 4 and 10 = 50); the lower number wins the difference in points.
             A birdie flips the other team&apos;s number (high score first); two under on a hole flips and doubles it. Paid per point on the 18-hole total.</> : <>
           Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}</>}
           {team ? " Amounts are per person." : ""}
         </p>
         {bet.kind === "net" && <p className="text-sm font-semibold text-forest-800">{strokeLine}</p>}
-        {known && <p className="text-xs text-slate">{phs.map((x) => `${x.p.first_name} ${formatHandicap(x.ph!)}`).join(" · ")}</p>}
+        {known && !vegas && <p className="text-xs text-slate">{phs.map((x) => `${x.p.first_name} ${formatHandicap(x.ph!)}`).join(" · ")}</p>}
         {bet.note && <p className="rounded-xl bg-cream p-3 text-sm">“{bet.note}”</p>}
         {bet.status === "offered" && !team && (
           <p className="text-sm text-slate">
