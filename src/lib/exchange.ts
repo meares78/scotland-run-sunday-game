@@ -24,6 +24,18 @@ export const MARKETS: Record<Market, { label: string; short: string; definition:
   back: { label: "Back 9 winner", short: "Back 9", definition: "Who wins the bet's back-nine match (holes 10-18), match play." },
 };
 
+/** Vegas bets have one market: who has more Vegas points over 18 holes (stored as the bet's "overall" result). */
+export const VEGAS_MARKET = {
+  label: "Vegas winner", short: "Vegas",
+  definition: "Which team finishes the Vegas game ahead on points over all 18 holes, using the bet's own Vegas scoring (gross, flips and doubles). Level on points is a tie.",
+};
+type MarketInfo = { label: string; short: string; definition: string };
+/** Market wording for a bet: Nassau matches, or the Vegas winner. */
+export const marketInfo = (bet: Pick<BetView, "format">, market: Market): MarketInfo => (bet.format === "vegas" ? VEGAS_MARKET : MARKETS[market]);
+/** Markets that can be offered on a bet, given the admin switches. */
+export const marketsFor = (bet: Pick<BetView, "format">, enabled: Record<string, boolean>): Market[] =>
+  bet.format === "vegas" ? (enabled.vegas ? ["overall"] : []) : (Object.keys(MARKETS) as Market[]).filter((k) => enabled[k]);
+
 export const STATUS_LABEL: Record<OfferStatus, string> = {
   open: "Open", accepted: "Accepted", locked: "Locked (match under way)", pending_result: "Waiting for a result",
   settled: "Settled", cancelled: "Cancelled", expired: "Expired", voided: "Voided", under_review: "Under review",
@@ -42,7 +54,7 @@ export const RULES = [
 ];
 
 export type Settings = {
-  enabled: boolean; markets: Record<Market, boolean>; max_stake: number; max_exposure: number;
+  enabled: boolean; markets: Record<Market | "vegas", boolean>; max_stake: number; max_exposure: number;
   min_odds: number; max_odds: number; lock_time: string;
 };
 
@@ -132,7 +144,7 @@ export async function getExchangeMatches(): Promise<MatchInfo[]> {
 }
 export async function getMatch(betId: string): Promise<MatchInfo | null> {
   const [bet] = await getBetsByIds([betId]);
-  if (!bet || bet.format === "vegas") return null;   // exchange markets are Nassau matches
+  if (!bet) return null;
   return (await withStatus([bet]))[0];
 }
 async function withStatus(bets: BetView[]): Promise<MatchInfo[]> {
@@ -155,7 +167,7 @@ async function withStatus(bets: BetView[]): Promise<MatchInfo[]> {
 // ---------------------------------------------------------------- wording
 export const pickName = (o: Pick<OfferView, "bet" | "pick">) => sideName(o.bet, o.pick);
 export const otherName = (o: Pick<OfferView, "bet" | "pick">) => sideName(o.bet, o.pick === "a" ? "b" : "a");
-export const offerTitle = (o: OfferView) => `${pickName(o)} to win the ${MARKETS[o.market].short} at ${fmtOdds(o.odds)}`;
+export const offerTitle = (o: OfferView) => `${pickName(o)} to win the ${marketInfo(o.bet, o.market).short} at ${fmtOdds(o.odds)}`;
 
 // ---------------------------------------------------------------- status changes + alerts
 type Transition = { offer_id: string; status: OfferStatus };
@@ -195,6 +207,12 @@ export async function recordExchangeResults(gameId: string): Promise<{ recorded:
   if (!settings) return { recorded: 0, changed: 0 };
   const bets = await getAcceptedBetsForGame(gameId);
   const results = bets.map((b) => {
+    if (b.result?.format === "vegas") {
+      // Vegas winner: more points over 18 holes; level = tie; any missing score = no result yet
+      const r = b.result;
+      return { bet_id: b.id, overall: !r.complete ? "void" : r.points > 0 ? "a" : r.points < 0 ? "b" : "push" };
+    }
+    if (b.format === "vegas") return { bet_id: b.id, overall: "void" };
     const seg = (name: string) => b.result?.segments.find((s) => s.name === name)?.outcome ?? "void";
     return { bet_id: b.id, front: seg("Front"), back: seg("Back"), overall: seg("Overall") };
   });

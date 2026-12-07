@@ -47,7 +47,11 @@ select pg_temp.check((select status = 'accepted' from public.bets where id = (se
 -- the exchange doesn't take Vegas bets
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1'); select public.exchange_admin_settings('{"enabled": true}');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c5');
-select pg_temp.expect_fail($q$select public.create_exchange_offer((select id from t_v), 'overall', 'a', 100, 10)$q$, 'exchange offer on a Vegas bet');
+select pg_temp.expect_fail($q$select public.create_exchange_offer((select id from t_v), 'front', 'a', 100, 10)$q$, 'front-nine market on a Vegas bet');
+select public.create_exchange_offer((select id from t_v), 'overall', 'a', 100, 10);
+select pg_temp.check(true, 'Vegas winner offer on a Vegas bet');
+reset role; update public.exchange_settings set markets = markets || '{"vegas": false}'; set local role authenticated;
+select pg_temp.expect_fail($q$select public.create_exchange_offer((select id from t_v), 'overall', 'b', 100, 10)$q$, 'Vegas market switched off');
 -- a direct Vegas row that isn't gross is refused
 reset role;
 select pg_temp.expect_fail($q$update public.bets set kind = 'net' where id = (select id from t_v)$q$, 'net Vegas');

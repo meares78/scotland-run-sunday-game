@@ -46,7 +46,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
   }
 
   const vegas = bet.format === "vegas";
-  const exchange = !vegas && bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
+  const exchange = bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
   const r = bet.result;
   const label = (side: "a" | "b" | "push" | "void") =>
     side === "a" ? `${sideName(bet, "a", false)} win${team ? "" : "s"}` : side === "b" ? `${sideName(bet, "b", false)} win${team ? "" : "s"}` : side === "push" ? "All square" : "No result (not finished)";

@@ -36,9 +36,9 @@ export function ExchangeSettingsForm({ s }: { s: Settings }) {
       </label>
       <div>
         <span className="label">Markets (switch one off to suspend it)</span>
-        {(["overall", "front", "back"] as const).map((m) => (
+        {(["overall", "front", "back", "vegas"] as const).map((m) => (
           <label key={m} className="flex items-center justify-between py-1 text-sm">
-            <span>{m === "overall" ? "Overall 18 winner" : m === "front" ? "Front 9 winner" : "Back 9 winner"}</span>
+            <span>{m === "overall" ? "Overall 18 winner (Nassau)" : m === "front" ? "Front 9 winner (Nassau)" : m === "back" ? "Back 9 winner (Nassau)" : "Vegas winner (Vegas bets)"}</span>
             <input type="checkbox" role="switch" aria-label={`${m} market`} className="h-5 w-5 accent-forest-700" checked={Boolean(v.markets[m])} onChange={(e) => setV({ ...v, markets: { ...v.markets, [m]: e.target.checked } })} />
           </label>
         ))}

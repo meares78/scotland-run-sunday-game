@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/data";
 import { isTeamBet, matchup, sideOf } from "@/lib/bets";
 import { formatEastern, formatGameDate, fullName } from "@/lib/format";
-import { MARKETS, RULES, STATUS_LABEL, getEvents, getMatch, getOffer, getSettings, otherName, pickName, refreshExchange } from "@/lib/exchange";
+import { RULES, marketInfo, STATUS_LABEL, getEvents, getMatch, getOffer, getSettings, otherName, pickName, refreshExchange } from "@/lib/exchange";
 import { PlayCreditsNote, Rules } from "@/components/exchange/OfferCard";
 import { AcceptPanel, CancelOfferButton } from "@/components/exchange/AcceptPanel";
 import { fmtCredits, fmtOdds } from "@/engine/odds";
@@ -29,9 +29,9 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
       <Link href="/exchange?tab=open" className="text-sm font-semibold text-forest-700">← Exchange</Link>
       <header>
         <p className="eyebrow">Exchange offer · play credits</p>
-        <h1 className="font-display text-2xl text-forest-900">{mine} to win the {MARKETS[o.market].short} at {fmtOdds(o.odds)}</h1>
+        <h1 className="font-display text-2xl text-forest-900">{mine} to win the {marketInfo(o.bet, o.market).short} at {fmtOdds(o.odds)}</h1>
         <p className="text-sm text-slate">
-          <Link href={`/exchange/match/${o.bet.id}`} className="underline">{matchup(o.bet)}</Link> · {formatGameDate(o.bet.gameDate)} · {o.bet.kind === "net" ? "Net" : "Gross"} {isTeamBet(o.bet) ? "2v2" : "1v1"}{o.bet.isDemo ? " · test game" : ""}
+          <Link href={`/exchange/match/${o.bet.id}`} className="underline">{matchup(o.bet)}</Link> · {formatGameDate(o.bet.gameDate)} · {o.bet.format === "vegas" ? "Vegas" : `${o.bet.kind === "net" ? "Net" : "Gross"} ${isTeamBet(o.bet) ? "2v2" : "1v1"}`}{o.bet.isDemo ? " · test game" : ""}
         </p>
         <p className="mt-1"><span className="pill bg-forest-50 text-forest-800">{STATUS_LABEL[o.status]}</span>{outcomeText && <span className="ml-2 text-sm font-semibold">{outcomeText}</span>}</p>
       </header>
@@ -44,7 +44,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
             <tr className="border-t border-line"><td className="py-2.5 pl-4 font-semibold">{o.taker ? (isTaker ? "You" : fullName(o.taker)) : <span className="text-slate">Open: anyone</span>}</td><td>{theirs}</td><td>{fmtCredits(o.takerRisk)}</td><td className="pr-4">{fmtCredits(o.stake)}</td></tr>
           </tbody>
         </table>
-        <p className="border-t border-line px-4 py-2 text-xs text-slate">Tie: voided, nobody gains or loses. {MARKETS[o.market].definition}</p>
+        <p className="border-t border-line px-4 py-2 text-xs text-slate">Tie: voided, nobody gains or loses. {marketInfo(o.bet, o.market).definition}</p>
         {o.status === "settled" && (
           <p className="border-t border-line bg-cream px-4 py-3 text-sm font-semibold">
             {fullName(o.creator)} {o.creatorResult! > 0 ? "+" : ""}{fmtCredits(o.creatorResult!)} · {o.taker ? fullName(o.taker) : ""} {o.takerResult! > 0 ? "+" : ""}{fmtCredits(o.takerResult!)}
@@ -54,7 +54,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
       <PlayCreditsNote />
 
       {canTake && <AcceptPanel offerId={o.id} odds={o.odds} stake={o.stake} takerRisk={o.takerRisk} creatorName={o.creator.first_name}
-        creatorPick={mine} yourPick={theirs} marketLabel={MARKETS[o.market].short} rules={RULES} />}
+        creatorPick={mine} yourPick={theirs} marketLabel={marketInfo(o.bet, o.market).short} rules={RULES} />}
       {o.status === "open" && isCreator && <CancelOfferButton offerId={o.id} />}
       {o.status === "open" && playing && <p className="card p-4 text-sm text-slate">You&apos;re playing in this match, so you can&apos;t take this offer.</p>}
       {o.status === "open" && match?.locked && <p className="card p-4 text-sm text-slate">This match is closed to new activity.</p>}

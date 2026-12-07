@@ -222,10 +222,10 @@ export async function getBetsByIds(ids: string[]) {
 
 /** Accepted bets on games that aren't final or cancelled yet. */
 export async function getUpcomingAcceptedBets() {
-  return (await load((q) => q.eq("status", "accepted"))).filter((b) => !["finalized", "cancelled"].includes(b.gameState) && isNassau(b));
+  return (await load((q) => q.eq("status", "accepted"))).filter((b) => !["finalized", "cancelled"].includes(b.gameState));
 }
 
 /** Accepted bets in one game (for recording results). */
 export async function getAcceptedBetsForGame(gameId: string) {
-  return (await load((q) => q.eq("game_id", gameId).eq("status", "accepted"))).filter(isNassau);
+  return load((q) => q.eq("game_id", gameId).eq("status", "accepted"));
 }

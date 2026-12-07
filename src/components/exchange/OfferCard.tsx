@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isTeamBet, matchup } from "@/lib/bets";
 import { formatGameDate } from "@/lib/format";
-import { MARKETS, STATUS_LABEL, otherName, pickName, type OfferView } from "@/lib/exchange";
+import { STATUS_LABEL, marketInfo, otherName, pickName, type OfferView } from "@/lib/exchange";
 import { fmtCredits, fmtOdds } from "@/engine/odds";
 
 const tone = (s: OfferView["status"]) =>
@@ -15,11 +15,11 @@ export function OfferCard({ o, me }: { o: OfferView; me: string }) {
   return (
     <Link href={`/exchange/offer/${o.id}`} className="block space-y-1 px-4 py-3">
       <span className="flex items-start justify-between gap-2">
-        <span className="font-semibold text-forest-900">{pickName(o)} to win · {MARKETS[o.market].short} <span className="text-forest-700">{fmtOdds(o.odds)}</span></span>
+        <span className="font-semibold text-forest-900">{pickName(o)} to win · {marketInfo(o.bet, o.market).short} <span className="text-forest-700">{fmtOdds(o.odds)}</span></span>
         <span className={`pill shrink-0 text-xs ${tone(o.status)}`}>{STATUS_LABEL[o.status]}</span>
       </span>
       <span className="block truncate text-sm text-slate">
-        {matchup(o.bet)} · {formatGameDate(o.bet.gameDate)} · {o.bet.kind === "net" ? "Net" : "Gross"} {isTeamBet(o.bet) ? "2v2" : "1v1"}{o.bet.isDemo ? " · test game" : ""}
+        {matchup(o.bet)} · {formatGameDate(o.bet.gameDate)} · {o.bet.format === "vegas" ? "Vegas" : `${o.bet.kind === "net" ? "Net" : "Gross"} ${isTeamBet(o.bet) ? "2v2" : "1v1"}`}{o.bet.isDemo ? " · test game" : ""}
       </span>
       <span className="block text-sm">
         {mine === "taker"

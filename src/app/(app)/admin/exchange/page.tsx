@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/data";
 import { matchup } from "@/lib/bets";
 import { formatEastern, formatGameDate } from "@/lib/format";
-import { MARKETS, STATUS_LABEL, getAllOffers, getSettings, refreshExchange, type OfferStatus } from "@/lib/exchange";
+import { MARKETS, STATUS_LABEL, getAllOffers, getSettings, marketInfo, refreshExchange, type Market, type OfferStatus } from "@/lib/exchange";
 import { OfferCard } from "@/components/exchange/OfferCard";
 import { ExchangeSettingsForm, OfferAdminActions, RecordResultsButton } from "@/components/exchange/AdminControls";
 
@@ -85,7 +85,7 @@ export default async function ExchangeAdminPage({ searchParams }: { searchParams
         <ul className="card divide-y divide-line text-sm">
           {(results ?? []).length === 0 ? <li className="p-4 text-slate">None yet.</li> : (results ?? []).map((r) => {
             const o = offers.find((x) => x.bet.id === r.bet_id);
-            return <li key={`${r.bet_id}${r.market}`} className="px-4 py-2">{o ? matchup(o.bet) : r.bet_id.slice(0, 8)} · {MARKETS[r.market as keyof typeof MARKETS].short}: <b>{r.outcome === "a" ? (o ? o.bet.proposer.first_name + "'s side" : "side A") : r.outcome === "b" ? (o ? o.bet.opponent.first_name + "'s side" : "side B") : r.outcome === "push" ? "tie" : "no result"}</b> <span className="text-xs text-slate">{formatEastern(r.recorded_at, true)}</span></li>;
+            return <li key={`${r.bet_id}${r.market}`} className="px-4 py-2">{o ? matchup(o.bet) : r.bet_id.slice(0, 8)} · {o ? marketInfo(o.bet, r.market as Market).short : MARKETS[r.market as Market].short}: <b>{r.outcome === "a" ? (o ? o.bet.proposer.first_name + "'s side" : "side A") : r.outcome === "b" ? (o ? o.bet.opponent.first_name + "'s side" : "side B") : r.outcome === "push" ? "tie" : "no result"}</b> <span className="text-xs text-slate">{formatEastern(r.recorded_at, true)}</span></li>;
           })}
         </ul>
       </section>

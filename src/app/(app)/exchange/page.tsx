@@ -76,7 +76,7 @@ async function Matches({ me }: { me: string }) {
             <Link href={`/exchange/match/${bet.id}`} className="block">
               <span className="block font-semibold text-forest-900">{matchup(bet)}</span>
               <span className="block text-sm text-slate">
-                {formatGameDate(bet.gameDate)} · {bet.kind === "net" ? "Net" : "Gross"} · {isTeamBet(bet) ? "2v2 better ball" : "1v1"}{bet.isDemo ? " · test game" : ""}
+                {formatGameDate(bet.gameDate)} · {bet.format === "vegas" ? "Vegas" : `${bet.kind === "net" ? "Net" : "Gross"} · ${isTeamBet(bet) ? "2v2 better ball" : "1v1"}`}{bet.isDemo ? " · test game" : ""}
               </span>
               <span className="block text-sm">
                 {locked ? <span className="font-semibold text-slate">Closed: match under way</span> : <>Open until <b>{lockAt ? formatEastern(lockAt, true) : "—"}</b></>}
@@ -92,7 +92,7 @@ async function Matches({ me }: { me: string }) {
   );
 }
 
-async function OpenOffers({ me, sp, markets }: { me: string; sp: Record<string, string | undefined>; markets: Record<Market, boolean> }) {
+async function OpenOffers({ me, sp, markets }: { me: string; sp: Record<string, string | undefined>; markets: Record<Market | "vegas", boolean> }) {
   const statusFilter = (sp.status ?? "open") as OfferStatus | "all";
   let offers = statusFilter === "open" ? (await getAllOffers()).filter((o) => o.status === "open") : await getAllOffers();
   if (statusFilter !== "open" && statusFilter !== "all") offers = offers.filter((o) => o.status === statusFilter);
@@ -100,7 +100,8 @@ async function OpenOffers({ me, sp, markets }: { me: string; sp: Record<string, 
   if (sp.date) offers = offers.filter((o) => o.bet.gameDate === sp.date);
   if (sp.format) offers = offers.filter((o) => (sp.format === "team") === isTeamBet(o.bet));
   if (sp.kind) offers = offers.filter((o) => o.bet.kind === sp.kind);
-  if (sp.market) offers = offers.filter((o) => o.market === sp.market);
+  if (sp.market === "vegas") offers = offers.filter((o) => o.bet.format === "vegas");
+  else if (sp.market) offers = offers.filter((o) => o.market === sp.market && o.bet.format !== "vegas");
   if (sp.golfer) {
     const g = sp.golfer.toLowerCase();
     offers = offers.filter((o) => matchup(o.bet).toLowerCase().includes(g) || [o.bet.proposer, o.bet.opponent, o.bet.proposerPartner, o.bet.opponentPartner]
@@ -119,9 +120,9 @@ async function OpenOffers({ me, sp, markets }: { me: string; sp: Record<string, 
       <form className="card grid grid-cols-2 gap-2 p-3" action="/exchange">
         <input type="hidden" name="tab" value="open" />
         {sel("date", sp.date, [["", "Any date"], ...dates.map((d) => [d, formatGameDate(d)] as [string, string])], "Match date")}
-        {sel("format", sp.format, [["", "1v1 and 2v2"], ["single", "1v1 only"], ["team", "2v2 only"]], "Individual or team")}
-        {sel("kind", sp.kind, [["", "Gross and net"], ["gross", "Gross only"], ["net", "Net only"]], "Gross or net")}
-        {sel("market", sp.market, [["", "Any market"], ...(Object.keys(MARKETS) as Market[]).filter((m) => markets[m]).map((m) => [m, MARKETS[m].short] as [string, string])], "Market")}
+        {sel("format", sp.format, [["", "1v1 and 2v2"], ["single", "1v1 only"], ["team", "2v2 / Vegas only"]], "Individual or team")}
+        {sel("kind", sp.kind, [["", "Gross and net"], ["gross", "Gross only (incl. Vegas)"], ["net", "Net only"]], "Gross or net")}
+        {sel("market", sp.market, [["", "Any market"], ...(Object.keys(MARKETS) as Market[]).filter((m) => markets[m]).map((m) => [m, MARKETS[m].short] as [string, string]), ...(markets.vegas ? [["vegas", "Vegas winner"] as [string, string]] : [])], "Market")}
         {sel("status", sp.status, [["open", "Open"], ["all", "Any status"], ...(Object.keys(STATUS_LABEL) as OfferStatus[]).filter((s) => s !== "open").map((s) => [s, STATUS_LABEL[s]] as [string, string])], "Status")}
         <input name="golfer" defaultValue={sp.golfer ?? ""} placeholder="Golfer or team" className="field min-h-10 py-1 text-sm" aria-label="Golfer or team" />
         <button className="btn-outline col-span-2 min-h-10 text-sm">Filter</button>
