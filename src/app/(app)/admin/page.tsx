@@ -7,14 +7,15 @@ import { GolferSearch } from "./GolferSearch";
 export const metadata = { title: "Administration" };
 
 export default async function AdminPage() {
-  const { supabase, isAdmin } = await getViewer();
+  const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
   const [{ data: golfers }, { data: admins }] = await Promise.all([
-    supabase.from("profiles").select("id, first_name, last_name, email, handicap_index, preferred_tee_name, venmo_handle, is_demo").order("last_name"),
-    supabase.from("app_admins").select("user_id"),
+    supabase.from("profiles").select("id, first_name, last_name, email, handicap_index, preferred_tee_name, venmo_handle, is_demo, club_members!inner ( club_id )")
+      .eq("club_members.club_id", club.id).order("last_name"),
+    supabase.from("club_members").select("user_id").eq("club_id", club.id).eq("role", "admin"),
   ]);
   const adminIds = new Set((admins ?? []).map((a) => a.user_id));
-  const rows = ((golfers ?? []) as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
+  const rows = ((golfers ?? []) as unknown as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
     .filter((g) => !g.is_demo)
     .map((g) => ({
       id: g.id,

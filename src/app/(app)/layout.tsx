@@ -3,22 +3,34 @@ import { BottomNav } from "@/components/BottomNav";
 import { Avatar } from "@/components/Avatar";
 import { getViewer } from "@/lib/data";
 import { AlertNavigator } from "@/components/AlertNavigator";
+import { branding } from "@/lib/club";
+import { signOut } from "@/app/(auth)/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { profile } = await getViewer();
+  const { profile, club, isMember } = await getViewer();
+  const b = branding(club);
   return (
     // App shell: header and tab bar are laid out (not position:fixed) and only the middle scrolls.
     // iPhone home-screen apps can shift fixed bars mid-screen and hide the bottom of a page.
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="z-30 mx-auto flex w-full max-w-xl shrink-0 items-center justify-between bg-forest-900 px-5 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white">
         <Link href="/" className="leading-tight">
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-500">Scotland Run</span>
-          <span className="font-display text-xl">Sunday Game</span>
+          {b.clubName !== b.appName && <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-500">{b.clubName}</span>}
+          <span className="font-display text-xl">{b.appName}</span>
         </Link>
         <Link href="/profile" aria-label="Your profile"><Avatar p={profile} size={38} /></Link>
       </header>
       <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <main className="mx-auto max-w-xl px-4 pb-10 pt-4">{children}</main>
+        <main className="mx-auto max-w-xl px-4 pb-10 pt-4">
+          {isMember ? children : (
+            // signed in, but not a member of this club
+            <div className="card space-y-3 p-5">
+              <h1 className="font-display text-2xl text-forest-900">You&apos;re not a member of {b.clubName}</h1>
+              <p className="text-sm text-slate">Your account ({profile.email}) isn&apos;t on this club&apos;s list. Ask the club&apos;s organizer to add you, or sign in with a different account.</p>
+              <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
+            </div>
+          )}
+        </main>
       </div>
       <BottomNav />
       <AlertNavigator />

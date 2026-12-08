@@ -45,6 +45,7 @@ export interface FieldEntry {
 }
 
 /** Fewest golfers from the game allowed in a group (someone has to check each card). */
+/** Default when the rule set doesn't say (RuleSet.minGolfersPerGroup). */
 export const MIN_GAME_GOLFERS_PER_GROUP = 2;
 
 export interface GroupInfo {

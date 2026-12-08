@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { notify } from "@/lib/push";
+import { getClub } from "@/lib/club";
 
 export type AuthState = { error?: string; message?: string } | null;
 
@@ -38,7 +39,8 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     password,
     options: {
       emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile`,
-      data: { first_name: String(form.get("first_name")).trim(), last_name: String(form.get("last_name")).trim() },
+      // the new golfer joins the club whose app this is
+      data: { first_name: String(form.get("first_name")).trim(), last_name: String(form.get("last_name")).trim(), club_id: (await getClub()).id },
     },
   });
   if (error) return { error: clean(error.message) };

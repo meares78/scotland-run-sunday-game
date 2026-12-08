@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
 import { getViewer } from "@/lib/data";
+import { hasFeature } from "@/lib/club";
 import { nameOf, playingHandicapFor } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
@@ -12,6 +13,7 @@ export const metadata = { title: "Make a bet" };
 export default async function NewBetPage({ searchParams }: { searchParams: Promise<{ game?: string; opponent?: string }> }) {
   const { game, opponent } = await searchParams;
   if (!game) notFound();
+  if (!hasFeature((await getViewer()).club, "bets")) notFound();
   const day = await getGameDay(game);
   if (!day) notFound();
   const meIn = day.registered.some((r) => r.id === day.userId);

@@ -5,6 +5,7 @@
  *      w_i = r^(i-1),  r = 0.25^(1/(n-1))
  */
 
+/** Default fixed tables; a club's rule set can replace them (RuleSet.payoutTables). */
 export const FIXED_TABLES: Record<number, number[]> = {
   1: [100],
   2: [60, 40],
@@ -19,9 +20,10 @@ export function paidPositions(fieldSize: number, fraction = 0.25): number {
   return Math.ceil((fieldSize * bp) / 10000);
 }
 
-export function payoutWeights(paid: number, lastToFirstRatio = 0.25): number[] {
+export function payoutWeights(paid: number, lastToFirstRatio = 0.25, tables?: Record<string, number[]>): number[] {
   if (paid <= 0) return [];
-  if (FIXED_TABLES[paid]) return FIXED_TABLES[paid];
+  const fixed = tables ? tables[String(paid)] : FIXED_TABLES[paid];
+  if (fixed?.length === paid) return fixed;
   const r = Math.pow(lastToFirstRatio, 1 / (paid - 1));
   return Array.from({ length: paid }, (_, i) => Math.pow(r, i));
 }

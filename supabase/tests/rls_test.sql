@@ -6,8 +6,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000000b','org@x.test','{"first_name":"Olly","last_name":"Organizer"}'),
  ('00000000-0000-0000-0000-00000000000c','keeper@x.test','{"first_name":"Kim","last_name":"Keeper"}'),
  ('00000000-0000-0000-0000-00000000000d','golfer@x.test','{"first_name":"Gus","last_name":"Golfer"}');
-insert into public.app_admins values ('00000000-0000-0000-0000-00000000000a');
-create temp table t_game as select id from public.games order by game_date limit 1;
+update public.club_members set role = 'admin' where user_id = '00000000-0000-0000-0000-00000000000a';  -- club admin
+select public.ensure_upcoming_games();
+create temp table t_game as select id from public.games where state = 'registration_open' and registration_closes_at > now() + interval '1 day' and format = 'sunday_game' order by game_date limit 1;
 grant select on t_game to authenticated;
 create function pg_temp.as_user(u text) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', u)::text, true); $$;
@@ -46,7 +47,8 @@ insert into public.group_members (group_id, game_id, user_id) select grp, (selec
   unnest(array['00000000-0000-0000-0000-00000000000c','00000000-0000-0000-0000-00000000000d']) u;
 select pg_temp.expect_fail($q$insert into public.group_members (group_id, game_id, user_id) select grp, (select id from t_game), '00000000-0000-0000-0000-00000000000d' from t_ids$q$, 'golfer in two groups');
 insert into public.scorekeeper_assignments (group_id, user_id) select grp, '00000000-0000-0000-0000-00000000000c' from t_ids;
-insert into public.scorecards (id, game_id, user_id, group_id) select card_d, (select id from t_game), '00000000-0000-0000-0000-00000000000d', grp from t_ids;
+insert into public.scorecards (game_id, user_id, group_id) select (select id from t_game), '00000000-0000-0000-0000-00000000000d', grp from t_ids;
+update t_ids set card_d = (select c.id from public.scorecards c where c.group_id = t_ids.grp and c.user_id = '00000000-0000-0000-0000-00000000000d');
 select 'PASS: organizer set up group, scorekeeper, scorecard';
 
 -- 6. scorekeeper enters a score; duplicate is ignored; stale edit is a conflict

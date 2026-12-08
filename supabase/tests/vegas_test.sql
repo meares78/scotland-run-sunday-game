@@ -8,7 +8,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000b3','g3@x.test','{"first_name":"Gim","last_name":"Three"}'),
  ('00000000-0000-0000-0000-0000000000b4','g4@x.test','{"first_name":"Gob","last_name":"Four"}'),
  ('00000000-0000-0000-0000-0000000000c5','c5@x.test','{"first_name":"Cy","last_name":"Out"}');
-insert into public.app_admins values ('00000000-0000-0000-0000-0000000000a1');
+update public.club_members set role = 'admin' where user_id = '00000000-0000-0000-0000-0000000000a1';  -- club admin
 create temp table t_g as select id from public.games where not is_demo
   and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date limit 1;
 insert into public.registrations (game_id, user_id) select id, u from t_g,

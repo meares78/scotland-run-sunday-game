@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGame, getViewer } from "@/lib/data";
+import { hasFeature } from "@/lib/club";
 import { formatEastern, formatGameDate, fullName } from "@/lib/format";
 import { GroupChoice, ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
@@ -21,25 +22,30 @@ const STATE_LABEL: Record<string, string> = {
 
 export default async function WhosPlayingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [{ userId, isAdmin, supabase }, game] = await Promise.all([getViewer(), getGame(id)]);
+  const [{ userId, isAdmin, supabase, club }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
   const { data: marks } = await supabase.from("payment_marks").select("user_id").eq("game_id", id).not("entry_paid_at", "is", null);
   const entryPaid = new Set((marks ?? []).map((m) => m.user_id));
   const { data: myBets } = await supabase.from("bets").select("id, proposer_id, opponent_id, status")
     .eq("game_id", id).eq("format", "single").in("status", ["offered", "accepted"]).or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`);
   const imIn = game.myStatus === "registered";
+  // club feature switches (clubs.settings.features)
+  const betsOn = hasFeature(club, "bets");
+  const teamOn = betsOn && hasFeature(club, "team_bets");
+  const vegasOn = betsOn && hasFeature(club, "vegas");
   const started = !["registration_open", "registration_closed", "groups_published"].includes(game.state);
   const betFor = (golferId: string): BetOption => {
     const existing = (myBets ?? []).find((b) => b.proposer_id === golferId || b.opponent_id === golferId);
     if (existing) return { kind: "existing", href: `/bets/${existing.id}`, label: existing.status === "accepted" ? "See your bet" : "See your bet offer" };
+    if (!betsOn) return { kind: "unavailable", reason: "Bets aren't turned on for this club." };
     if (game.format !== "sunday_game") return { kind: "unavailable", reason: "Bets are for Sunday Game rounds for now." };
     if (!imIn) return { kind: "unavailable", reason: "Sign up for this game to bet other golfers." };
     if (started) return { kind: "unavailable", reason: "Bets close once the round starts." };
     return { kind: "bet", href: `/bets/new?game=${id}&opponent=${golferId}` };
   };
-  const betsOpen = game.format === "sunday_game" && imIn && !started && game.registered.length >= 2;
-  const teamOpen = betsOpen && game.registered.length >= 4;
-  const teamHrefs = (golferId: string) => (teamOpen
+  const betsOpen = betsOn && game.format === "sunday_game" && imIn && !started && game.registered.length >= 2;
+  const teamOpen = betsOpen && game.registered.length >= 4 && (teamOn || vegasOn);
+  const teamHrefs = (golferId: string) => (teamOpen && teamOn
     ? { partner: `/bets/new-team?game=${id}&partner=${golferId}`, against: `/bets/new-team?game=${id}&opponent=${golferId}` } : undefined);
   const canManage = isAdmin || game.organizer?.id === userId;
   const showBoard = game.groupsPublished || game.state === "finalized";
@@ -109,19 +115,19 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
           ) : null}
         </div>
         {canManage && game.registered.length > 0 && <p className="mb-2 text-xs text-slate">Organizer: tick the box when a golfer pays their entry fee. Everyone sees the shading; only you see the boxes.</p>}
-        {game.format === "sunday_game" && game.registered.length > 1 && (
-          <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer, or partner up for a 2v2.</p>
+        {betsOn && game.format === "sunday_game" && game.registered.length > 1 && (
+          <p className="mb-2 text-xs text-slate">Press and hold a name (or right-click) to bet that golfer{teamOn ? ", or partner up for a 2v2" : ""}.</p>
         )}
         {betsOpen && (
           <>
-          <div className="mb-3 grid grid-cols-3 gap-2">
+          <div className={`mb-3 grid gap-2 ${["", "grid-cols-1", "grid-cols-2", "grid-cols-3"][1 + Number(teamOn) + Number(vegasOn)]}`}>
             <Link href={`/bets/new?game=${id}`} className="btn-outline px-2 text-sm">🤝 1v1</Link>
-            {teamOpen ? <Link href={`/bets/new-team?game=${id}`} className="btn-outline px-2 text-sm">👥 2v2</Link>
-              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">👥 2v2</span>}
-            {teamOpen ? <Link href={`/bets/new-team?game=${id}&type=vegas`} className="btn-outline px-2 text-sm">🎲 Vegas</Link>
-              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">🎲 Vegas</span>}
+            {teamOn && (teamOpen ? <Link href={`/bets/new-team?game=${id}`} className="btn-outline px-2 text-sm">👥 2v2</Link>
+              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">👥 2v2</span>)}
+            {vegasOn && (teamOpen ? <Link href={`/bets/new-team?game=${id}&type=vegas`} className="btn-outline px-2 text-sm">🎲 Vegas</Link>
+              : <span className="btn-outline pointer-events-none px-2 text-sm opacity-50" aria-disabled="true">🎲 Vegas</span>)}
           </div>
-          {!teamOpen && <p className="-mt-2 mb-3 text-xs text-slate">2v2 and Vegas need four golfers signed up.</p>}
+          {!teamOpen && (teamOn || vegasOn) && <p className="-mt-2 mb-3 text-xs text-slate">{teamOn && vegasOn ? "2v2 and Vegas need" : teamOn ? "2v2 needs" : "Vegas needs"} four golfers signed up.</p>}
           </>
         )}
         {game.registered.length === 0 ? (

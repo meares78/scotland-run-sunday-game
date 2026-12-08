@@ -11,7 +11,7 @@ export const metadata = { title: "Exchange controls" };
 
 export default async function ExchangeAdminPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status } = await searchParams;
-  const { supabase, isAdmin, userId } = await getViewer();
+  const { supabase, isAdmin, userId, club } = await getViewer();
   if (!isAdmin) notFound();
   const settings = await getSettings();
   if (!settings) {
@@ -21,9 +21,9 @@ export default async function ExchangeAdminPage({ searchParams }: { searchParams
   if (settings.enabled) await refreshExchange();
   const [offers, { data: events }, { data: games }, { data: results }] = await Promise.all([
     getAllOffers(),
-    supabase.from("exchange_events").select("id, offer_id, from_status, to_status, reason, at, actor:profiles!exchange_events_actor_fkey ( first_name, last_name )").order("at", { ascending: false }).limit(40),
-    supabase.from("games").select("id, game_date, is_demo").eq("state", "finalized").order("game_date", { ascending: false }).limit(8),
-    supabase.from("bet_results").select("bet_id, market, outcome, recorded_at").order("recorded_at", { ascending: false }).limit(30),
+    supabase.from("exchange_events").select("id, offer_id, from_status, to_status, reason, at, actor:profiles!exchange_events_actor_fkey ( first_name, last_name )").eq("club_id", club.id).order("at", { ascending: false }).limit(40),
+    supabase.from("games").select("id, game_date, is_demo").eq("club_id", club.id).eq("state", "finalized").order("game_date", { ascending: false }).limit(8),
+    supabase.from("bet_results").select("bet_id, market, outcome, recorded_at").eq("club_id", club.id).order("recorded_at", { ascending: false }).limit(30),
   ]);
   const needsAttention = offers.filter((o) => o.status === "under_review" || o.status === "pending_result");
   const shown = status ? offers.filter((o) => o.status === status) : offers.slice(0, 30);

@@ -1,10 +1,12 @@
 import type { MetadataRoute } from "next";
+import { safeBranding } from "@/lib/club";
 
-/** Lets golfers add the app to their home screen (needed for alerts on iPhone). Branding is a club setting candidate. */
-export default function manifest(): MetadataRoute.Manifest {
+/** Lets golfers add the app to their home screen (needed for alerts on iPhone). Names come from the club's settings. */
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const b = await safeBranding();
   return {
-    name: "Scotland Run Sunday Game",
-    short_name: "Sunday Game",
+    name: b.fullName,
+    short_name: b.appName,
     description: "Sign-ups, groups, live scoring, results and bets.",
     start_url: "/",
     scope: "/",

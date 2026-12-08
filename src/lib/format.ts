@@ -1,3 +1,4 @@
+/** Fallback only: callers that know the club pass club.timeZone. */
 const TZ = "America/New_York";
 
 /** "2026-11-29" -> "Sun, Nov 29" (a date-only value; no timezone shifting). */
@@ -13,9 +14,9 @@ export function formatGameDate(isoDate: string, style: "short" | "long" = "short
 }
 
 /** Timestamp in Eastern time: "Sat 6:00 PM". */
-export function formatEastern(ts: string, withDate = false): string {
+export function formatEastern(ts: string, withDate = false, timeZone = TZ): string {
   return new Date(ts).toLocaleString("en-US", {
-    timeZone: TZ,
+    timeZone,
     weekday: "short",
     ...(withDate ? { month: "short", day: "numeric" } : {}),
     hour: "numeric",
@@ -24,8 +25,8 @@ export function formatEastern(ts: string, withDate = false): string {
 }
 
 /** Today's date in Eastern time, as YYYY-MM-DD. */
-export function todayEastern(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+export function todayEastern(timeZone = TZ): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone });
 }
 
 export function initials(first?: string | null, last?: string | null, email?: string | null): string {

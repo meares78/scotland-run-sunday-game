@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { signOut } from "@/app/(auth)/actions";
+import { hasFeature } from "@/lib/club";
 
 export const metadata = { title: "More" };
 
 export default async function MorePage() {
-  const { isAdmin } = await getViewer();
+  const { isAdmin, club } = await getViewer();
   const links = [
     { href: "/profile", label: "Profile", ready: true },
     { href: "/games", label: "Who's Playing", ready: true },
-    { href: "/bets", label: "Bets", ready: true },
+    ...(hasFeature(club, "bets") ? [{ href: "/bets", label: "Bets", ready: true }] : []),
     { href: "/my-game", label: "Game History", ready: true },
-    { href: "/season", label: "Season Leaderboard", ready: true },
+    ...(hasFeature(club, "season") ? [{ href: "/season", label: "Season Leaderboard", ready: true }] : []),
     { href: "/notifications", label: "Notifications", ready: true },
     { href: "/organize", label: "Organizer Dashboard", ready: true },
     ...(isAdmin ? [{ href: "/admin", label: "Administration: edit golfers", ready: true }] : []),

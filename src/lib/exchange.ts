@@ -60,8 +60,8 @@ export type Settings = {
 
 /** Null when the exchange isn't installed (e.g. the live site), which counts as switched off. */
 export async function getSettings(): Promise<Settings | null> {
-  const { supabase } = await getViewer();
-  const { data, error } = await supabase.from("exchange_settings").select("enabled, markets, max_stake, max_exposure, min_odds, max_odds, lock_time").eq("id", 1).maybeSingle();
+  const { supabase, club } = await getViewer();
+  const { data, error } = await supabase.from("exchange_settings").select("enabled, markets, max_stake, max_exposure, min_odds, max_odds, lock_time").eq("club_id", club.id).maybeSingle();
   if (error || !data) return null;
   return data as Settings;
 }
@@ -97,12 +97,12 @@ type Raw = {
   created_at: string; accepted_at: string | null; closed_at: string | null; creator: PersonLite; taker: PersonLite | null;
 };
 
-function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"]) {
-  return supabase.from("exchange_offers").select(OFFER_SELECT);
+function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"], clubId: string) {
+  return supabase.from("exchange_offers").select(OFFER_SELECT).eq("club_id", clubId);
 }
 async function loadOffers(filter: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<OfferView[]> {
-  const { supabase } = await getViewer();
-  const { data, error } = await filter(base(supabase)).order("created_at", { ascending: false }).limit(300);
+  const { supabase, club } = await getViewer();
+  const { data, error } = await filter(base(supabase, club.id)).order("created_at", { ascending: false }).limit(300);
   if (error) dbFail(error);
   const rows = (data ?? []) as unknown as Raw[];
   const bets = new Map((await getBetsByIds(rows.map((r) => r.bet_id))).map((b) => [b.id, b]));
@@ -130,8 +130,8 @@ export async function getEvents(offerId: string) {
 
 /** Your play-credit total (sum of settled results). No balance, no top-ups: peer to peer. */
 export async function getCreditTotal(userId: string) {
-  const { supabase } = await getViewer();
-  const { data } = await supabase.from("exchange_ledger").select("credits").eq("user_id", userId);
+  const { supabase, club } = await getViewer();
+  const { data } = await supabase.from("exchange_ledger").select("credits").eq("club_id", club.id).eq("user_id", userId);
   return (data ?? []).reduce((s, r) => s + r.credits, 0);
 }
 

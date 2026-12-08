@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { getClub } from "@/lib/club";
 import { notify } from "@/lib/push";
 import { getOffer, offerTitle, recordExchangeResults } from "@/lib/exchange";
 import { fmtCredits } from "@/engine/odds";
@@ -48,7 +49,8 @@ export async function cancelOffer(offerId: string): Promise<Result> {
 // ---------------------------------------------------------------- admin
 export async function saveExchangeSettings(patch: Record<string, unknown>, reason: string): Promise<Result> {
   const supabase = await client();
-  const { error } = await supabase.rpc("exchange_admin_settings", { p: patch, p_reason: reason });
+  const club = await getClub();
+  const { error } = await supabase.rpc("exchange_admin_settings", { p: patch, p_reason: reason, p_club: club.id });
   if (error) return { ok: false, error: msg(error) };
   return done({ ok: true, message: "Saved." });
 }

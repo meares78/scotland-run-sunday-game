@@ -10,7 +10,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000c1','x1@x.test','{"first_name":"Xan","last_name":"One"}'),
  ('00000000-0000-0000-0000-0000000000c2','x2@x.test','{"first_name":"Xia","last_name":"Two"}'),
  ('00000000-0000-0000-0000-0000000000c3','x3@x.test','{"first_name":"Xu","last_name":"Three"}');
-insert into public.app_admins values ('00000000-0000-0000-0000-0000000000a1');
+update public.club_members set role = 'admin' where user_id = '00000000-0000-0000-0000-0000000000a1';  -- club admin
 select public.ensure_upcoming_games();
 create temp table t_g as select id from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date limit 1;
 grant select on t_g to authenticated;

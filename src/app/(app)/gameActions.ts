@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getClub } from "@/lib/club";
 import { getGameDay } from "@/lib/gameDay";
 import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase } from "@/lib/gameModel";
 import { parseHandicapIndex } from "@/engine/handicap";
@@ -19,7 +20,7 @@ async function viewer() {
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub as string | undefined;
   if (!userId) throw new Error("Please sign in again.");
-  return { supabase, userId };
+  return { supabase, userId, club: await getClub() };
 }
 
 const fail = (e: { message: string } | string): Result => ({
@@ -290,8 +291,9 @@ export async function publishGroups(gameId: string): Promise<Result> {
     if (ungrouped.length) return fail(`Put everyone in a group first (missing: ${ungrouped.map((f) => f.golfer.first_name).join(", ")}).`);
     const used = day.groups.filter((g) => g.members.length > 0);
     const isActive = (u: string) => day.field.some((f) => f.golfer.id === u && f.status === "active");
-    const tooSmall = used.filter((g) => g.members.filter(isActive).length < MIN_GAME_GOLFERS_PER_GROUP);
-    if (tooSmall.length) return fail(`Every group needs at least ${MIN_GAME_GOLFERS_PER_GROUP} golfers from the game (${tooSmall.map((g) => g.name).join(", ")} ${tooSmall.length === 1 ? "has" : "have"} fewer).`);
+    const minPerGroup = day.rules.minGolfersPerGroup ?? MIN_GAME_GOLFERS_PER_GROUP;
+    const tooSmall = used.filter((g) => g.members.filter(isActive).length < minPerGroup);
+    if (tooSmall.length) return fail(`Every group needs at least ${minPerGroup} golfers from the game (${tooSmall.map((g) => g.name).join(", ")} ${tooSmall.length === 1 ? "has" : "have"} fewer).`);
     const noKeeper = used.filter((g) => !g.scorekeeperId || !g.members.includes(g.scorekeeperId));
     if (noKeeper.length) return fail(`Pick a scorekeeper for ${noKeeper.map((g) => g.name).join(", ")}.`);
 
@@ -435,8 +437,8 @@ export async function finalizeGame(gameId: string): Promise<Result> {
 }
 
 export async function resetTestGame(): Promise<Result> {
-  const { supabase } = await viewer();
-  const { data, error } = await supabase.rpc("reset_demo_game");
+  const { supabase, club } = await viewer();
+  const { data, error } = await supabase.rpc("reset_demo_game", { p_club: club.id });
   if (error) return fail(error);
   redirect(`/games/${data}/manage`);
 }

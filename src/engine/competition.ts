@@ -46,6 +46,10 @@ export interface RuleSet {
   skinsMaxToPar: number | null;
   twosParThreesOnly: boolean;
   unitCents: number;
+  /** Low-net payout percentages by number of paid spots, e.g. {"3": [50, 30, 20]}. Spots not listed use the curve. */
+  payoutTables?: Record<string, number[]>;
+  /** Fewest golfers from the game in a group (others in the group may be playing their own game). */
+  minGolfersPerGroup?: number;
 }
 
 export const SUNDAY_GAME_RULES: RuleSet = {
@@ -225,7 +229,7 @@ export function computeCompetition(
     pendingReasons.push(`Field of ${N} is below the minimum of ${rules.minPlayers}: no official payouts.`);
   } else {
     // ---- low net ----
-    positionPayouts = allocate(lowPool, payoutWeights(P, rules.payoutLastToFirst), rules.unitCents);
+    positionPayouts = allocate(lowPool, payoutWeights(P, rules.payoutLastToFirst, rules.payoutTables), rules.unitCents);
     const ranked = active.filter((l) => l.holesPlayed > 0);
     const key = (l: PlayerLine) => (isFinal ? l.netTotal : l.netToPar);
     ranked.sort((a, b) => key(a) - key(b) || byNameThenId(a, b));

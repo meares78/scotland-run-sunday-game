@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
 import { nameOf, playingHandicapFor } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
+import { getViewer } from "@/lib/data";
+import { hasFeature } from "@/lib/club";
 import { TeamBetBuilder, type Pick } from "./TeamBetBuilder";
 
 export const metadata = { title: "2v2 bet" };
@@ -10,6 +12,10 @@ export const metadata = { title: "2v2 bet" };
 export default async function NewTeamBetPage({ searchParams }: { searchParams: Promise<{ game?: string; partner?: string; opponent?: string; type?: string }> }) {
   const { game, partner, opponent, type } = await searchParams;
   if (!game) notFound();
+  const { club } = await getViewer();
+  const nassauAllowed = hasFeature(club, "bets") && hasFeature(club, "team_bets");
+  const vegasAllowed = hasFeature(club, "bets") && hasFeature(club, "vegas");
+  if (type === "vegas" ? !vegasAllowed : !nassauAllowed && !vegasAllowed) notFound();
   const day = await getGameDay(game);
   if (!day) notFound();
   const back = <Link href={`/games/${game}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>;
@@ -38,7 +44,8 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
           as match play, plus birdies) or Vegas (both scores make a number; points per hole).
         </p>
       </header>
-      <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"} />
+      <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"}
+        vegasAllowed={vegasAllowed} nassauAllowed={nassauAllowed} />
       <p className="text-xs text-slate">Your partner and both opponents each get a notice. The bet is on once all three accept; anyone can suggest different amounts, and then everyone accepts again. Bets close once any of the four has a score entered.</p>
     </div>
   );

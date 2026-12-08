@@ -70,7 +70,7 @@ export async function sendTest(userId: string): Promise<number> {
   for (const t of data ?? []) {
     try {
       await webpush.sendNotification({ endpoint: t.endpoint, keys: { p256dh: t.p256dh, auth: t.auth } },
-        JSON.stringify({ title: "Alerts are on ⛳", body: "This is how Sunday Game alerts will look.", url: "/notifications" }));
+        JSON.stringify({ title: "Alerts are on ⛳", body: "This is how alerts from the app will look.", url: "/notifications" }));
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;

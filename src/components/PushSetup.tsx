@@ -26,7 +26,7 @@ export async function devicePushState(): Promise<{ state: State; sub: PushSubscr
 }
 
 /** Turn alerts on or off for this device, with iPhone install steps where needed. */
-export function PushSetup({ publicKey }: { publicKey: string | null }) {
+export function PushSetup({ publicKey, appName = "the app" }: { publicKey: string | null; appName?: string }) {
   const [state, setState] = useState<State>("checking");
   const [sub, setSub] = useState<PushSubscription | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export function PushSetup({ publicKey }: { publicKey: string | null }) {
           <ol className="list-decimal space-y-1 pl-5">
             <li>In Safari, tap the <b>Share</b> button (square with an arrow).</li>
             <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-            <li>Open <b>Sunday Game</b> from your Home Screen and come back to this page.</li>
+            <li>Open <b>{appName}</b> from your Home Screen and come back to this page.</li>
           </ol>
         </div>
       )}

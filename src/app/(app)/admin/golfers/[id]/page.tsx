@@ -9,9 +9,12 @@ export const metadata = { title: "Edit golfer" };
 
 export default async function AdminGolferPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, isAdmin } = await getViewer();
+  const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
-  const [{ data }, tees] = await Promise.all([supabase.from("profiles").select("*").eq("id", id).maybeSingle(), getTeeNames()]);
+  const [{ data }, tees] = await Promise.all([
+    supabase.from("profiles").select("*, club_members!inner ( club_id )").eq("id", id).eq("club_members.club_id", club.id).maybeSingle(),
+    getTeeNames(),
+  ]);
   if (!data) notFound();
   const golfer = data as Profile;
   return (

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { getSeason, getSeasonYears } from "@/lib/season";
-import { SEASON_CONFIG } from "@/lib/seasonConfig";
+import { hasFeature, seasonRankBy } from "@/lib/club";
+import { notFound } from "next/navigation";
 import { formatGameDate, money } from "@/lib/format";
 import { dollars } from "@/engine/money";
 
@@ -11,10 +12,12 @@ const toPar = (n: number | null) => (n == null ? "–" : n === 0 ? "E" : n > 0 ?
 
 export default async function SeasonPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const { year: y } = await searchParams;
+  const { club } = await getViewer();
+  if (!hasFeature(club, "season")) notFound();
   const [{ userId }, years] = await Promise.all([getViewer(), getSeasonYears()]);
   const year = years.includes(Number(y)) ? Number(y) : years[0];
   const { rows, games, paidOut } = await getSeason(year);
-  const rankLabel = SEASON_CONFIG.rankBy === "net" ? "net after entry fees" : "total winnings";
+  const rankLabel = seasonRankBy(club) === "net" ? "net after entry fees" : "total winnings";
 
   return (
     <div className="space-y-4">

@@ -46,26 +46,50 @@ practical. Don't rewrite the app; take the least disruptive path below.
   table exists.
 - **No money movement.** Venmo is links only; nothing collects or pays out (#11).
 
-### Scotland Run assumptions baked in
-| Where | What's hardcoded |
+### Multi-club foundation (done Dec 8 2026, migration 19)
+- **Clubs.** `clubs` (slug, name, `time_zone`, `domains`, `settings` JSON) and
+  `club_members (club_id, user_id, role member|admin)`. Scotland Run is club
+  `5c07a1d0-5c07-4a1d-8000-000000000001` (same id on dev and live).
+- **club_id on every club table.** Root tables (`courses`, `rule_sets`,
+  `game_series`) set it; every other table copies it from its parent in the
+  `aa_club` BEFORE trigger (`private.inherit_club`), so code never passes it and
+  a row can't drift from its game's club. Triggers also stop a game mixing
+  clubs' courses/rules and stop non-members joining a club's games.
+- **RLS by membership.** Reads: `private.is_member(club_id)`. Admin writes:
+  `private.is_club_admin(club_id)`. `can_manage_game` = admin of that game's club
+  or its organizer. Profiles are visible to people who share a club.
+  `app_admins` is deprecated (kept only for older builds; drop later).
+- **Per-club exchange.** `exchange_settings` has one row per club; limits,
+  exposure and lock times are per club, in the club's time zone.
+- **Club settings** (`clubs.settings`, read through `src/lib/club.ts`):
+  `branding` (club/app names, description), `primary_series_id` (main day),
+  `features` (`bets`, `team_bets`, `vegas`, `season`; missing = on, enforced
+  in the database for bets), `season.rank_by`. Schedules, close times and the
+  test game use the club's time zone and main day.
+- **Which club a request is for:** `clubs.domains` match, else `CLUB_SLUG`,
+  else the first club (`getClub()`). Sign-up passes the club so the new golfer
+  joins it; signed-in non-members see a "not a member" screen.
+- **Rules:** payout tables and the golfers-per-group minimum can come from the
+  rule set (`payoutTables`, `minGolfersPerGroup`); defaults are Scotland Run's.
+- **Tests:** `supabase/tests/clubs_test.sql` runs a second fake club and checks
+  isolation both ways.
+
+### Still Scotland Run-shaped (next)
+| Where | What |
 |---|---|
-| Whole schema | **No `club_id` anywhere.** Single tenant. `app_admins` is global. (#7) |
-| `games.game_date` check | `extract(dow) = 0` (Sundays only), since relaxed by the `check_game_day` trigger but still tied to series |
-| `game_series.registration_close_offset` comment | "Sat 6pm" |
-| `gameModel.ts` | `SUNDAY_GAME_RULES` fallback, `ENGINE_VERSION = "sunday-game-1"`, `MIN_GAME_GOLFERS_PER_GROUP = 2` |
-| `payouts.ts` | Fixed payout tables and "Curve A" constants (should come from rule config) |
-| Format | `games.format` enum is `'sunday_game' \| 'day_format'`; UI copy says "Sunday Game rules" |
-| `page.tsx`, `data.ts` | Look up the series by name `"Sunday Game"`; default label `"Sunday"` |
-| `engine/scotlandRun.ts` | Course data in code (only used by tests; the DB is the source) |
-| Branding | "Scotland Run" in layouts and metadata; colors in `globals.css` |
-| Navigation | Fixed tab bar and `/more` list |
-| Bets (Nassau) | Always on for everyone; no per-club switch |
+| `src/lib/format.ts` | Display times default to Eastern (`formatEastern`/`todayEastern` take a time zone; most screens don't pass one yet) |
+| Format | `games.format` enum `'sunday_game' \| 'day_format'`; UI copy says "Sunday Game rules" |
+| `gameModel.ts` | `SUNDAY_GAME_RULES` defaults, `ENGINE_VERSION = "sunday-game-1"` |
+| Branding | Colors and icons in `globals.css` / `public/icons` |
+| Navigation | Fixed tab bar (More hides Bets/Season when switched off) |
+| Profiles | `home_series_id` is one value per person, not per club |
+| Config | `clubs.settings` is edited directly; no draft/publish/rollback yet (step 2) |
 
 ## Least-disruptive path
 
 Each step ships on its own and leaves the app working for Scotland Run.
 
-1. **Club as a row (no behavior change).** Add `clubs` and a `club_id` on
+1. ✅ **Club as a row (no behavior change).** Done Dec 8 2026 (above). Add `clubs` and a `club_id` on
    `courses`, `game_series`, `rule_sets`, `games`, `bets` and memberships.
    Backfill with one Scotland Run club. Add `club_members(club_id, user_id, role)`
    to replace the global `app_admins` (keep a separate platform-admin role).

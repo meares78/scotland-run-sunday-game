@@ -11,11 +11,12 @@ import { money } from "@/lib/format";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const { day } = await searchParams;
-  const [{ profile, isAdmin, userId }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
+  const [{ profile, isAdmin, userId, club }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
   ]);
-  const sunday = series.find((s) => s.name === "Sunday Game") ?? series[series.length - 1];
-  const home = series.find((s) => s.id === profile.home_series_id) ?? sunday;
+  // the club's main day (clubs.settings.primary_series_id) unless the golfer picked another
+  const main = series.find((s) => s.id === club.settings.primary_series_id) ?? series[series.length - 1];
+  const home = series.find((s) => s.id === profile.home_series_id) ?? main;
   const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase()) ?? home;
   const nextOf = (id: string) => games.find((g) => g.seriesId === id);
   const next = nextOf(current.id);

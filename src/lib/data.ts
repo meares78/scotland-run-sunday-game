@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { todayEastern } from "@/lib/format";
 import { dbFail, isExpiredSession } from "@/lib/dbError";
+import { getClub } from "@/lib/club";
 
 export type GameState =
   | "registration_open" | "registration_closed" | "groups_published" | "ready_to_play"
@@ -56,12 +57,17 @@ export const getViewer = cache(async () => {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub as string | undefined;
   if (!userId) redirect("/login");
-  const [{ data: profile, error: pe }, { data: admin }] = await Promise.all([
+  const club = await getClub();
+  const [{ data: profile, error: pe }, { data: membership }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single(),
-    supabase.from("app_admins").select("user_id").eq("user_id", userId).maybeSingle(),
+    supabase.from("club_members").select("role").eq("club_id", club.id).eq("user_id", userId).maybeSingle(),
   ]);
   if (!profile) redirect(isExpiredSession(pe) ? "/auth/expired" : "/login");
-  return { supabase, userId, profile: profile as Profile, isAdmin: Boolean(admin) };
+  return {
+    supabase, userId, profile: profile as Profile, club,
+    isMember: Boolean(membership),
+    isAdmin: membership?.role === "admin",
+  };
 });
 
 const GAME_SELECT = `
@@ -108,17 +114,18 @@ function summarize(g: RawGame, userId: string): GameSummary {
 }
 
 export const getSeries = cache(async (): Promise<Series[]> => {
-  const { supabase } = await getViewer();
-  const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order").order("sort_order");
+  const { supabase, club } = await getViewer();
+  const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order")
+    .eq("club_id", club.id).order("sort_order");
   if (error) dbFail(error);
   return (data ?? []) as Series[];
 });
 
 /** Upcoming games for every day (or one series), soonest first. Keeps 8 weeks of games ahead. */
 export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]> {
-  const { supabase, userId } = await getViewer();
+  const { supabase, userId, club } = await getViewer();
   const load = () => {
-    let q = supabase.from("games").select(GAME_SELECT).eq("is_demo", false).gte("game_date", todayEastern()).neq("state", "cancelled");
+    let q = supabase.from("games").select(GAME_SELECT).eq("club_id", club.id).eq("is_demo", false).gte("game_date", todayEastern(club.timeZone)).neq("state", "cancelled");
     if (seriesId) q = q.eq("series_id", seriesId);
     return q.order("game_date").limit(seriesId ? 8 : 40);
   };
@@ -138,19 +145,21 @@ export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]
 }
 
 export async function getGame(id: string): Promise<GameSummary | null> {
-  const { supabase, userId } = await getViewer();
-  const { data, error } = await supabase.from("games").select(GAME_SELECT).eq("id", id).maybeSingle();
+  const { supabase, userId, club } = await getViewer();
+  const { data, error } = await supabase.from("games").select(GAME_SELECT).eq("id", id).eq("club_id", club.id).maybeSingle();
   if (error) dbFail(error);
   return data ? summarize(data as unknown as RawGame, userId) : null;
 }
 
 export async function getTeeNames(): Promise<string[]> {
-  const { supabase } = await getViewer();
-  const { data } = await supabase
+  const { supabase, club } = await getViewer();
+  // the club's main day's course (clubs.settings.primary_series_id), else its first day
+  let q = supabase
     .from("game_series")
     .select("course_versions:default_course_version_id ( tee_sets ( name, gender, sort_order ) )")
-    .eq("name", "Sunday Game")
-    .single();
+    .eq("club_id", club.id);
+  q = club.settings.primary_series_id ? q.eq("id", club.settings.primary_series_id) : q.order("sort_order");
+  const { data } = await q.limit(1).maybeSingle();
   const tees = ((data as unknown as { course_versions: { tee_sets: { name: string; gender: string; sort_order: number }[] } } | null)
     ?.course_versions?.tee_sets ?? []).sort((a, b) => a.sort_order - b.sort_order);
   return tees.map((t) => (t.gender === "F" ? `${t.name} (W)` : t.name));

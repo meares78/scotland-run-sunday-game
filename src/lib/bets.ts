@@ -73,8 +73,8 @@ export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | 
 
 /** Load bets matching a filter and settle the ones whose games are final. */
 async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<BetView[]> {
-  const { supabase } = await getViewer();
-  const { data, error } = await filter(base(supabase)).order("created_at", { ascending: false }).limit(300);
+  const { supabase, club } = await getViewer();
+  const { data, error } = await filter(base(supabase, club.id)).order("created_at", { ascending: false }).limit(300);
   if (error) dbFail(error);
   const rows = (data ?? []) as unknown as Raw[];
 
@@ -133,8 +133,8 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   });
 }
 
-function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"]) {
-  return supabase.from("bets").select(SELECT);
+function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"], clubId: string) {
+  return supabase.from("bets").select(SELECT).eq("club_id", clubId);
 }
 
 export const isTeamBet = (b: BetView) => b.format !== "single";

@@ -12,11 +12,12 @@ const golfer = (p: Row): Golfer => ({ ...(p as unknown as Golfer), handicap_inde
 
 /** Everything about one game needed for setup, scoring and results. */
 export async function getGameDay(gameId: string): Promise<GameDay | null> {
-  const { supabase, userId, isAdmin } = await getViewer();
+  const { supabase, userId, isAdmin, club } = await getViewer();
   const { data: game, error } = await supabase
     .from("games")
     .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, game_series ( short_name ), rule_sets ( config )")
     .eq("id", gameId)
+    .eq("club_id", club.id)
     .maybeSingle();
   if (error) dbFail(error);
   if (!game) return null;
@@ -98,18 +99,20 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
 
 /** All golfers, for adding someone to the field. */
 export async function getAllGolfers(): Promise<Golfer[]> {
-  const { supabase } = await getViewer();
-  const { data, error } = await supabase.from("profiles").select(GOLFER).eq("is_demo", false).order("last_name");
+  const { supabase, club } = await getViewer();
+  const { data, error } = await supabase.from("profiles").select(`${GOLFER}, club_members!inner ( club_id )`)
+    .eq("club_members.club_id", club.id).eq("is_demo", false).order("last_name");
   if (error) dbFail(error);
-  return (data ?? []).map((p) => golfer(p as Row));
+  return (data ?? []).map((p) => golfer(p as unknown as Row));
 }
 
 /** Games the viewer is playing in or running that are underway (field locked, not yet final). Test game included. */
 export async function getActiveGameIds(): Promise<{ id: string; game_date: string; is_demo: boolean; state: GameState }[]> {
-  const { supabase, userId, isAdmin } = await getViewer();
+  const { supabase, userId, isAdmin, club } = await getViewer();
   const { data, error } = await supabase
     .from("games")
     .select("id, game_date, is_demo, state, participants ( user_id ), organizer_assignments ( user_id, active )")
+    .eq("club_id", club.id)
     .in("state", ["registration_closed", "groups_published", "ready_to_play", "in_progress", "scoring_complete", "pending_finalization"])
     .order("is_demo")
     .order("game_date");
@@ -121,10 +124,11 @@ export async function getActiveGameIds(): Promise<{ id: string; game_date: strin
 
 /** The current test game, if any. */
 export async function getDemoGame(): Promise<{ id: string; game_date: string; state: GameState; mine: boolean } | null> {
-  const { supabase, userId } = await getViewer();
+  const { supabase, userId, club } = await getViewer();
   const { data } = await supabase
     .from("games")
     .select("id, game_date, state, registrations ( user_id, status )")
+    .eq("club_id", club.id)
     .eq("is_demo", true)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -138,10 +142,11 @@ export async function getDemoGame(): Promise<{ id: string; game_date: string; st
 
 /** Official results for every finalized game the viewer played, newest first. Test games excluded. */
 export async function getMyHistory() {
-  const { supabase, userId } = await getViewer();
+  const { supabase, userId, club } = await getViewer();
   const { data, error } = await supabase
     .from("result_runs")
     .select("result, games!inner ( id, game_date, is_demo, participants!inner ( user_id ) )")
+    .eq("club_id", club.id)
     .eq("official", true)
     .is("retired_at", null)
     .eq("games.is_demo", false)

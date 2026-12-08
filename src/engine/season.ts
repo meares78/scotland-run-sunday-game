@@ -2,7 +2,7 @@ import type { CompetitionResult } from "./competition";
 
 /**
  * Season leaderboard from official game results. Universal: any club's official results can be rolled up this way.
- * What it ranks by and what a season is are club settings (see src/lib/seasonConfig.ts).
+ * What it ranks by and what a season is are club settings (clubs.settings.season, read in src/lib/club.ts).
  */
 export type RankBy = "winnings" | "net";
 
