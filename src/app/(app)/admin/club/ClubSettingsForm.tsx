@@ -19,13 +19,13 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
   const unsaved = JSON.stringify(c) !== JSON.stringify(initial);
 
   const text = (k: "club_name" | "app_name" | "full_name" | "description", label: string, help: string, max: number) => (
-    <label className="block">
-      <span className="label">{label}</span>
+    <div>
+      <label className="label" htmlFor={`cs-${k}`}>{label}</label>
       {k === "description"
-        ? <textarea className="field min-h-20" maxLength={max} value={b[k] ?? ""} onChange={(e) => setBranding(k, e.target.value)} />
-        : <input className="field" maxLength={max} value={b[k] ?? ""} onChange={(e) => setBranding(k, e.target.value)} />}
-      <span className="mt-1 block text-xs text-slate">{help}</span>
-    </label>
+        ? <textarea id={`cs-${k}`} aria-describedby={`cs-${k}-help`} className="field min-h-20" maxLength={max} value={b[k] ?? ""} onChange={(e) => setBranding(k, e.target.value)} />
+        : <input id={`cs-${k}`} aria-describedby={`cs-${k}-help`} className="field" maxLength={max} value={b[k] ?? ""} onChange={(e) => setBranding(k, e.target.value)} />}
+      <p id={`cs-${k}-help`} className="mt-1 text-xs text-slate">{help}</p>
+    </div>
   );
 
   return (
@@ -40,21 +40,21 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
 
       <div className="space-y-3">
         <h2 className="font-display text-xl text-forest-900">Schedule</h2>
-        <label className="block">
-          <span className="label">Time zone</span>
-          <select className="field" value={c.timeZone} onChange={(e) => setC({ ...c, timeZone: e.target.value })}>
+        <div>
+          <label className="label" htmlFor="cs-tz">Time zone</label>
+          <select id="cs-tz" aria-describedby="cs-tz-help" className="field" value={c.timeZone} onChange={(e) => setC({ ...c, timeZone: e.target.value })}>
             {!TIME_ZONES.some((z) => z.id === c.timeZone) && <option value={c.timeZone}>{c.timeZone}</option>}
             {TIME_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label} ({z.id})</option>)}
           </select>
-          <span className="mt-1 block text-xs text-slate">Sign-up close times, new games and the exchange cutoff follow this.</span>
-        </label>
-        <label className="block">
-          <span className="label">Main game day</span>
-          <select className="field" value={c.settings.primary_series_id ?? ""} onChange={(e) => setC({ ...c, settings: { ...c.settings, primary_series_id: e.target.value || undefined } })}>
+          <p id="cs-tz-help" className="mt-1 text-xs text-slate">Sign-up close times, new games and the exchange cutoff follow this.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="cs-day">Main game day</label>
+          <select id="cs-day" aria-describedby="cs-day-help" className="field" value={c.settings.primary_series_id ?? ""} onChange={(e) => setC({ ...c, settings: { ...c.settings, primary_series_id: e.target.value || undefined } })}>
             {series.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
-          <span className="mt-1 block text-xs text-slate">Home opens on this day, the test game copies it, and the tee list comes from its course.</span>
-        </label>
+          <p id="cs-day-help" className="mt-1 text-xs text-slate">Home opens on this day, the test game copies it, and the tee list comes from its course.</p>
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -103,7 +103,8 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
           setMsg(null);
           const r = await saveClubDraft(c, note);
           setMsg({ ok: r.ok, text: r.ok ? r.message ?? "Saved." : r.error });
-          if (r.ok) { setNote(""); router.refresh(); }
+          // the form reloads with the saved draft; the draft card at the top confirms it
+          if (r.ok) { setNote(""); router.refresh(); document.getElementById("app-scroll")?.scrollTo({ top: 0, behavior: "smooth" }); }
         })}>
         {pending ? "Saving…" : "Save as draft"}
       </button>
