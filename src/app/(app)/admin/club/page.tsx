@@ -6,6 +6,7 @@ import { diffClubConfig, gameDaysFromSeries, type ClubConfig } from "@/lib/clubC
 import type { ClubSettings } from "@/lib/club";
 import { ActionButton } from "@/components/ActionButton";
 import { ClubSettingsForm } from "./ClubSettingsForm";
+import { getSettings } from "@/lib/exchange";
 import { discardClubDraft, publishClubDraft, restoreClubVersion, setClubPreview } from "./actions";
 
 export const metadata = { title: "Club settings" };
@@ -22,11 +23,12 @@ const who = (p: { first_name: string; last_name: string } | null) => (p ? `${p.f
 export default async function ClubSettingsPage() {
   const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
-  const [{ data, error }, { data: days }] = await Promise.all([
+  const [{ data, error }, { data: days }, exchange] = await Promise.all([
     supabase.from("club_config_versions")
       .select("version, status, time_zone, settings, note, based_on, created_at, updated_at, published_at, author:profiles!club_config_versions_created_by_fkey ( first_name, last_name ), publisher:profiles!club_config_versions_published_by_fkey ( first_name, last_name )")
       .eq("club_id", club.id).order("version", { ascending: false }),
     supabase.from("game_series").select("id, name, short_name, day_of_week, active, sort_order").eq("club_id", club.id).order("sort_order"),
+    getSettings(),
   ]);
   if (error) dbFail(error);
   const versions = (data ?? []) as unknown as Version[];
@@ -80,7 +82,7 @@ export default async function ClubSettingsPage() {
       )}
 
       <ClubSettingsForm key={`${draft?.version ?? live.version}-${draft?.updated_at ?? live.published_at}`}
-        initial={asConfig(draft ?? live)} base={asConfig(live)} series={series} />
+        initial={asConfig(draft ?? live)} base={asConfig(live)} series={series} exchangeOn={exchange ? exchange.enabled : null} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate">History</h2>

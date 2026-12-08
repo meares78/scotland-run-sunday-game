@@ -2,11 +2,12 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
 import { saveClubDraft } from "./actions";
 
 /** Edit the club's settings. Saving makes (or updates) a draft; publishing happens separately. */
-export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfig; base: ClubConfig; series: SeriesOption[] }) {
+export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initial: ClubConfig; base: ClubConfig; series: SeriesOption[]; exchangeOn: boolean | null }) {
   const router = useRouter();
   const [c, setC] = useState<ClubConfig>(structuredClone(initial));
   const [note, setNote] = useState("");
@@ -99,6 +100,14 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
             </label>
           );
         })}
+        {exchangeOn !== null && (
+          // the exchange has its own controls: switches take effect at once and each one is logged with a reason
+          <Link href="/admin/exchange" className="flex items-start justify-between gap-3 py-1">
+            <span><span className="block font-semibold">Betting Exchange</span>
+              <span className="block text-xs text-slate">Play credits only. Switched on and off on its own screen, right away (no draft), with markets and limits.</span></span>
+            <span className={`pill mt-1 shrink-0 ${exchangeOn ? "bg-forest-100 text-forest-800" : "bg-line text-slate"}`}>{exchangeOn ? "On" : "Off"} ›</span>
+          </Link>
+        )}
       </div>
 
       <fieldset className="space-y-1">
