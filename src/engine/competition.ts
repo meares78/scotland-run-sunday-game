@@ -50,6 +50,8 @@ export interface RuleSet {
   payoutTables?: Record<string, number[]>;
   /** Fewest golfers from the game in a group (others in the group may be playing their own game). */
   minGolfersPerGroup?: number;
+  /** Handicap allowance, percent of course handicap (100 = full). Applied when handicaps are locked in. */
+  allowancePct?: number;
 }
 
 export const SUNDAY_GAME_RULES: RuleSet = {

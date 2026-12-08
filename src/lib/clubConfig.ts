@@ -3,7 +3,10 @@
  * Pure functions, shared by the admin screen and (later) the Claude setup assistant, so both
  * propose changes the same way. The database repeats these checks (private.check_club_settings).
  */
-import type { ClubFeature, ClubSettings, GameDaySetting } from "@/lib/club";
+import type { ClubFeature, ClubRules, ClubSettings, GameDaySetting } from "@/lib/club";
+import { SUNDAY_GAME_RULES } from "@/engine/competition";
+import { paidPositions, payoutWeights } from "@/engine/payouts";
+import { allocate } from "@/engine/money";
 
 export interface ClubConfig {
   timeZone: string;
@@ -53,7 +56,59 @@ export const TIME_ZONES: { id: string; label: string }[] = [
 
 const LIMITS = { club_name: 60, app_name: 30, full_name: 80, description: 200 } as const;
 const BRANDING_KEYS = Object.keys(LIMITS) as (keyof typeof LIMITS)[];
-const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season"];
+const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season", "rules"];
+
+// ------------------------------------------------------------------ game rules
+/** Every editable rule with its value filled in (the engine's defaults where a club hasn't said). */
+export type FullRules = Required<Omit<ClubRules, "skinsMaxToPar">> & { skinsMaxToPar: number | null };
+export function fullRules(r: ClubRules | undefined): FullRules {
+  const d = SUNDAY_GAME_RULES;
+  return {
+    feeLowNetCents: d.feeLowNetCents, feeSkinsCents: d.feeSkinsCents, feeTwosCents: d.feeTwosCents, minPlayers: d.minPlayers,
+    paidFraction: d.paidFraction, payoutLastToFirst: d.payoutLastToFirst, skinsBasis: d.skinsBasis, skinsMaxToPar: d.skinsMaxToPar,
+    twosParThreesOnly: d.twosParThreesOnly, allowancePct: 100, minGolfersPerGroup: 2, ...(r ?? {}),
+  };
+}
+const RULE_KEYS = Object.keys(fullRules(undefined)) as (keyof FullRules)[];
+const intIn = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
+const numIn = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+
+function checkRules(r: unknown, errors: string[]): ClubRules | undefined {
+  if (!isObj(r)) { errors.push("rules must be an object."); return undefined; }
+  const out: ClubRules = {};
+  for (const [k, v] of Object.entries(r)) {
+    if (!RULE_KEYS.includes(k as keyof FullRules)) { errors.push(`Unknown rule: ${k}.`); continue; }
+    switch (k) {
+      case "feeLowNetCents": case "feeSkinsCents": case "feeTwosCents":
+        if (!intIn(v, 0, 100000) || (v as number) % 100 !== 0) errors.push("Entry fees are whole dollars from $0 to $1,000.");
+        else out[k] = v as number;
+        break;
+      case "minPlayers": if (!intIn(v, 2, 60)) errors.push("The minimum field must be 2 to 60 golfers."); else out.minPlayers = v as number; break;
+      case "paidFraction": if (!numIn(v, 0.05, 0.5)) errors.push("Places paid must be 5% to 50% of the field."); else out.paidFraction = v as number; break;
+      case "payoutLastToFirst": if (!numIn(v, 0.05, 1)) errors.push("Last paid place must get 5% to 100% of first place."); else out.payoutLastToFirst = v as number; break;
+      case "skinsBasis": if (v !== "gross" && v !== "net") errors.push("Skins are gross or net."); else out.skinsBasis = v; break;
+      case "skinsMaxToPar": if (v !== null && v !== -1) errors.push("Skins either need a birdie or better, or any score can win."); else out.skinsMaxToPar = v; break;
+      case "twosParThreesOnly": if (typeof v !== "boolean") errors.push("Twos on par 3s only must be on or off."); else out.twosParThreesOnly = v; break;
+      case "allowancePct": if (!intIn(v, 50, 100)) errors.push("Handicap allowance must be 50% to 100%."); else out.allowancePct = v as number; break;
+      case "minGolfersPerGroup": if (!intIn(v, 1, 4)) errors.push("Golfers from the game per group must be 1 to 4."); else out.minGolfersPerGroup = v as number; break;
+    }
+  }
+  const f = fullRules(out);
+  if (f.feeLowNetCents + f.feeSkinsCents + f.feeTwosCents <= 0) errors.push("At least one entry fee must be more than $0.");
+  return out;
+}
+
+/** What a field of `golfers` pays out under these rules: pots and the low-net places. */
+export function examplePayout(r: ClubRules | undefined, golfers: number) {
+  const f = fullRules(r);
+  const lowNet = golfers * f.feeLowNetCents;
+  const places = paidPositions(golfers, f.paidFraction);
+  return {
+    official: golfers >= f.minPlayers,
+    lowNet, skins: golfers * f.feeSkinsCents, twos: golfers * f.feeTwosCents,
+    places: allocate(lowNet, payoutWeights(places, f.payoutLastToFirst), SUNDAY_GAME_RULES.unitCents),
+  };
+}
 
 export function isTimeZone(tz: string): boolean {
   try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return Boolean(tz); } catch { return false; }
@@ -136,6 +191,7 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
     if (se.rank_by !== undefined && se.rank_by !== "winnings" && se.rank_by !== "net") errors.push("Season ranking must be winnings or net.");
     out.season = se.rank_by ? { rank_by: se.rank_by as "winnings" | "net" } : {};
   }
+  if (s.rules !== undefined) { const r = checkRules(s.rules, errors); if (r) out.rules = r; }
   return errors.length ? { ok: false, errors } : { ok: true, config: { timeZone: tz, settings: out } };
 }
 
@@ -168,5 +224,21 @@ export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOptio
   push("Main game day", mainOf(a), mainOf(b));
   for (const f of FEATURES) push(f.label, on(a.settings, f.key), on(b.settings, f.key));
   push("Season ranking", rank(a.settings), rank(b.settings));
+  if (b.settings.rules) {
+    const ra = fullRules(a.settings.rules), rb = fullRules(b.settings.rules);
+    const $ = (c: number) => `$${(c / 100).toLocaleString("en-US")}`;
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    push("Low net entry", $(ra.feeLowNetCents), $(rb.feeLowNetCents));
+    push("Skins entry", $(ra.feeSkinsCents), $(rb.feeSkinsCents));
+    push("Twos entry", $(ra.feeTwosCents), $(rb.feeTwosCents));
+    push("Golfers for an official game", String(ra.minPlayers), String(rb.minPlayers));
+    push("Places paid", `${pct(ra.paidFraction)} of the field`, `${pct(rb.paidFraction)} of the field`);
+    push("Last paid place gets", `${pct(ra.payoutLastToFirst)} of first`, `${pct(rb.payoutLastToFirst)} of first`);
+    push("Skins", ra.skinsBasis === "gross" ? "Gross" : "Net", rb.skinsBasis === "gross" ? "Gross" : "Net");
+    push("Skins need a birdie", ra.skinsMaxToPar === -1 ? "Yes" : "No", rb.skinsMaxToPar === -1 ? "Yes" : "No");
+    push("Twos", ra.twosParThreesOnly ? "Par 3s only" : "Any hole", rb.twosParThreesOnly ? "Par 3s only" : "Any hole");
+    push("Handicap allowance", `${ra.allowancePct}%`, `${rb.allowancePct}%`);
+    push("Golfers from the game per group", String(ra.minGolfersPerGroup), String(rb.minGolfersPerGroup));
+  }
   return out;
 }

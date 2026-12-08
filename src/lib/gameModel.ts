@@ -205,6 +205,6 @@ export function playingHandicapFor(day: GameDay, golferId: string): { ph: number
   if (!g || g.handicap_index == null) return { ph: null, estimate: true };
   const fallback = day.tees.find((t) => t.label === "White")?.id ?? day.tees[0]?.id;
   const tee = day.tees.find((t) => t.id === defaultTeeFor(g, day.tees, fallback));
-  return tee ? { ph: buildSnapshot(g.handicap_index, tee, day.holes).playing_handicap, estimate: true } : { ph: null, estimate: true };
+  return tee ? { ph: buildSnapshot(g.handicap_index, tee, day.holes, day.rules.allowancePct ?? 100).playing_handicap, estimate: true } : { ph: null, estimate: true };
 }
 

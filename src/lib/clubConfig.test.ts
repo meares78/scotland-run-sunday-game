@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffClubConfig, gameDaysFromSeries, validateClubConfig, type ClubConfig } from "./clubConfig";
+import { diffClubConfig, examplePayout, fullRules, gameDaysFromSeries, validateClubConfig, type ClubConfig } from "./clubConfig";
 
 const SUN = "11111111-1111-4111-8111-111111111111", FRI = "22222222-2222-4222-8222-222222222222";
 const series = [{ id: SUN, label: "Sunday" }, { id: FRI, label: "Friday" }];
@@ -11,6 +11,8 @@ const sr: ClubConfig = {
     main_day: 0,
     features: { bets: true, team_bets: true, vegas: true, season: true },
     season: { rank_by: "winnings" },
+    rules: { feeLowNetCents: 2000, feeSkinsCents: 1000, feeTwosCents: 1000, minPlayers: 8, paidFraction: 0.25, payoutLastToFirst: 0.25,
+      skinsBasis: "gross", skinsMaxToPar: null, twosParThreesOnly: false, allowancePct: 100, minGolfersPerGroup: 2 },
   },
 };
 
@@ -74,5 +76,37 @@ describe("diffClubConfig", () => {
   });
   it("is empty when nothing changed", () => {
     expect(diffClubConfig(sr, structuredClone(sr), series)).toEqual([]);
+  });
+});
+
+describe("game rules", () => {
+  it("refuses rules it can't apply", () => {
+    const r = validateClubConfig({ ...sr, settings: { ...sr.settings, rules: { feeLowNetCents: 2050, unitCents: 500, allowancePct: 40, paidFraction: 0.9, skinsMaxToPar: 0 } } }, [SUN]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toEqual(expect.arrayContaining([
+      "Entry fees are whole dollars from $0 to $1,000.", "Unknown rule: unitCents.", "Handicap allowance must be 50% to 100%.",
+      "Places paid must be 5% to 50% of the field.", "Skins either need a birdie or better, or any score can win.",
+    ]));
+    const zero = validateClubConfig({ ...sr, settings: { ...sr.settings, rules: { feeLowNetCents: 0, feeSkinsCents: 0, feeTwosCents: 0 } } }, [SUN]);
+    expect(!zero.ok && zero.errors).toContain("At least one entry fee must be more than $0.");
+  });
+  it("fills in defaults for rules a club hasn't set", () => {
+    expect(fullRules({ feeLowNetCents: 3000 })).toMatchObject({ feeLowNetCents: 3000, feeSkinsCents: 1000, allowancePct: 100, minGolfersPerGroup: 2, skinsMaxToPar: null });
+  });
+  it("describes rule changes in words", () => {
+    const draft: ClubConfig = { ...sr, settings: { ...sr.settings, rules: { ...sr.settings.rules, feeLowNetCents: 2500, allowancePct: 90, skinsMaxToPar: -1, paidFraction: 0.3 } } };
+    expect(diffClubConfig(sr, draft, series)).toEqual([
+      { what: "Low net entry", from: "$20", to: "$25" },
+      { what: "Places paid", from: "25% of the field", to: "30% of the field" },
+      { what: "Skins need a birdie", from: "No", to: "Yes" },
+      { what: "Handicap allowance", from: "100%", to: "90%" },
+    ]);
+  });
+  it("works out an example payout like the real results do", () => {
+    const e = examplePayout(sr.settings.rules, 12);
+    expect(e).toMatchObject({ official: true, lowNet: 24000, skins: 12000, twos: 12000 });
+    expect(e.places).toHaveLength(3);
+    expect(e.places.reduce((a, b) => a + b, 0)).toBe(24000);
+    expect(examplePayout(sr.settings.rules, 6).official).toBe(false);
   });
 });

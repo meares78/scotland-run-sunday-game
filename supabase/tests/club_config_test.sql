@@ -114,5 +114,40 @@ select public.publish_club_draft((select club from t));
 select pg_temp.check((select active from public.game_series where id = (select id from tue)), 'Tuesday back on (same day record, history intact)');
 select pg_temp.check((select count(*) from public.game_series where short_name = 'Tuesday') = 1, 'no duplicate Tuesday');
 
+-- ---------------- game rules
+reset role;
+select pg_temp.check((select settings -> 'rules' ->> 'feeLowNetCents' from public.clubs where slug = 'scotland-run') = '2000'
+  and (select settings -> 'rules' ->> 'allowancePct' from public.clubs where slug = 'scotland-run') = '100', 'today''s rules are in the settings');
+create temp table r0 as select count(*) as n, (select id from public.rule_sets order by version limit 1) as v1 from public.rule_sets;
+-- one upcoming game is past sign-up already: it must keep its rules
+create temp table g_closed as select id from public.games where series_id = (select id from public.game_series where short_name = 'Sunday' and active)
+  and game_date >= current_date and not is_demo order by game_date limit 1;
+update public.games set state = 'registration_closed' where id = (select id from g_closed);
+grant select on r0, g_closed to authenticated;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules,feeLowNetCents}', '2050'))$q$, 'fee that isn''t whole dollars');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules,unitCents}', '500'))$q$, 'rule that can''t be set here');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules}', '{"feeLowNetCents": 0, "feeSkinsCents": 0, "feeTwosCents": 0}'))$q$, 'all fees $0');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules,allowancePct}', '40'))$q$, 'allowance below 50%');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules,paidFraction}', '0.9'))$q$, 'paying 90% of the field');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{rules,skinsMaxToPar}', '0'))$q$, 'skins need par or better (not offered)');
+-- publishing something else leaves the rules version alone
+select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from public.clubs), '{branding,app_name}', '"Sunday Game!"'));
+select public.publish_club_draft((select club from t));
+select pg_temp.check((select count(*) from public.rule_sets) = (select n from r0), 'no new rules version when rules didn''t change');
+-- change the low net fee, allowance and skins
+select public.save_club_draft((select club from t), 'America/New_York',
+  jsonb_set(jsonb_set(jsonb_set((select settings from public.clubs), '{rules,feeLowNetCents}', '2500'), '{rules,allowancePct}', '90'), '{rules,skinsMaxToPar}', '-1'), '$25 low net');
+select public.publish_club_draft((select club from t));
+select pg_temp.check((select count(*) from public.rule_sets) = (select n from r0) + 1, 'new rules version created');
+create temp table r2 as select * from public.rule_sets where version = 2;
+select pg_temp.check((select (config ->> 'feeLowNetCents')::int = 2500 and fee_low_net_cents = 2500 and (config ->> 'allowancePct')::int = 90
+  and config -> 'skinsMaxToPar' = '-1'::jsonb and config ->> 'feeSkinsCents' = '1000' and config ? 'rollover' from r2), 'new version has the changes and keeps everything else');
+select pg_temp.check(not exists (select 1 from public.game_series where default_rule_set_id <> (select id from r2)), 'every day uses the new rules');
+select pg_temp.check(not exists (select 1 from public.games where state = 'registration_open' and game_date >= current_date and rule_set_id <> (select id from r2)), 'games open for sign-up use the new rules');
+select pg_temp.check((select rule_set_id from public.games where id = (select id from g_closed)) = (select v1 from r0), 'a game past sign-up keeps its rules');
+select pg_temp.check((select (config ->> 'feeLowNetCents')::int from public.rule_sets where id = (select v1 from r0)) = 2000, 'old rules version untouched');
+
 select 'ALL CLUB CONFIG TESTS PASSED';
 rollback;

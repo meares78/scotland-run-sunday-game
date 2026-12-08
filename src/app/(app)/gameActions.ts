@@ -141,8 +141,9 @@ export async function saveHandicaps(gameId: string, entries: { userId: string; i
       } catch (err) {
         return fail(`${golfer.first_name} ${golfer.last_name}: ${(err as Error).message}`);
       }
-      const snap = buildSnapshot(index, tee, day.holes);
-      rows.push({ game_id: gameId, user_id: e.userId, ...snap, allowance_pct: 100, confirmed_by: me, confirmed_at: new Date().toISOString() });
+      const allowance = day.rules.allowancePct ?? 100;   // the game's rules
+      const snap = buildSnapshot(index, tee, day.holes, allowance);
+      rows.push({ game_id: gameId, user_id: e.userId, ...snap, allowance_pct: allowance, confirmed_by: me, confirmed_at: new Date().toISOString() });
     }
     if (rows.length === 0) return fail("No golfers to save.");
     const { error } = await supabase.from("handicap_snapshots").upsert(rows, { onConflict: "game_id,user_id" });

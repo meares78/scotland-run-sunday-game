@@ -95,6 +95,13 @@ practical. Don't rewrite the app; take the least disruptive path below.
   taken out are set `active = false` (history kept; untouched upcoming games
   removed), and `primary_series_id` is set from `main_day`. One active day per
   weekday per club for now.
+- **Game rules** (migration 22): `settings.rules` (engine names: fees,
+  `minPlayers`, `paidFraction`, `payoutLastToFirst`, `skinsBasis`,
+  `skinsMaxToPar`, `twosParThreesOnly`, `allowancePct`, `minGolfersPerGroup`).
+  Publishing a change runs `private.sync_rules`: a new `rule_sets` version
+  (old ones untouched), every day that used the old rules moves to it, and so
+  do games still `registration_open`; games past sign-up keep theirs. The
+  handicap allowance is now applied when handicaps are locked in.
 - **Adding a setting:** add it to `ClubSettings` (`src/lib/club.ts`), the
   validator and `diffClubConfig`, `private.check_club_settings`, the form, and
   read it where it's used.

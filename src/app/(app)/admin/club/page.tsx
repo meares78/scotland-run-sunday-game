@@ -40,7 +40,8 @@ export default async function ClubSettingsPage() {
   const fill = gameDaysFromSeries((days ?? []).filter((d) => d.active), live.settings.primary_series_id);
   const asConfig = (v: Version): ClubConfig => ({
     timeZone: v.time_zone,
-    settings: v.settings.game_days ? v.settings : { ...v.settings, ...fill },
+    // and rules: older versions without them keep whatever is live
+    settings: { ...(v.settings.game_days ? v.settings : { ...v.settings, ...fill }), rules: v.settings.rules ?? live.settings.rules },
   });
   const changes = draft ? diffClubConfig(asConfig(live), asConfig(draft), series) : [];
   const tz = club.timeZone;

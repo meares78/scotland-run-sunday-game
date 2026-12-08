@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { RankBy } from "@/engine/season";
+import type { RuleSet } from "@/engine/competition";
 
 /**
  * The club this request is for, and its settings (clubs.settings). Club choices live here, not in code:
@@ -19,7 +20,11 @@ export interface ClubSettings {
   /** Feature switches. Missing = on. */
   features?: Partial<Record<ClubFeature, boolean>>;
   season?: { rank_by?: RankBy };
+  /** Game rules (engine names). Publishing a change makes a new rule-set version for future and still-open games. */
+  rules?: ClubRules;
 }
+export type ClubRules = Partial<Pick<RuleSet, "feeLowNetCents" | "feeSkinsCents" | "feeTwosCents" | "minPlayers" | "paidFraction"
+  | "payoutLastToFirst" | "skinsBasis" | "skinsMaxToPar" | "twosParThreesOnly" | "allowancePct" | "minGolfersPerGroup">>;
 export type ClubFeature = "bets" | "team_bets" | "vegas" | "season";
 export interface GameDaySetting { day: number; name: string }
 

@@ -33,7 +33,7 @@ export interface HcpRow {
   saved: { index: string; teeId: string } | null;
 }
 
-export function HandicapTable({ gameId, rows: initial, tees, holes }: { gameId: string; rows: HcpRow[]; tees: Tee[]; holes: Hole[] }) {
+export function HandicapTable({ gameId, rows: initial, tees, holes, allowancePct = 100 }: { gameId: string; rows: HcpRow[]; tees: Tee[]; holes: Hole[]; allowancePct?: number }) {
   const [rows, setRows] = useState(initial);
   const [done, setDone] = useState<string | null>(null);
   const { pending, error, run } = useRunner();
@@ -42,7 +42,7 @@ export function HandicapTable({ gameId, rows: initial, tees, holes }: { gameId: 
     const tee = tees.find((t) => t.id === r.teeId);
     if (!tee || !r.index.trim()) return null;
     try {
-      return buildSnapshot(parseHandicapIndex(r.index), tee, holes).playing_handicap;
+      return buildSnapshot(parseHandicapIndex(r.index), tee, holes, allowancePct).playing_handicap;
     } catch {
       return null;
     }

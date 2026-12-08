@@ -255,7 +255,7 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
       <section className="card space-y-3 p-5">
         <h2 className="font-display text-xl text-forest-900">2b. Handicaps for today</h2>
         <p className="text-sm text-slate">Check each golfer&apos;s Handicap Index and tee. These are frozen for this game, so later changes to profiles won&apos;t affect it.</p>
-        <HandicapTable key={active.map((f) => f.golfer.id).join()} gameId={id} rows={hcpRows} tees={day.tees} holes={day.holes} />
+        <HandicapTable key={active.map((f) => f.golfer.id).join()} gameId={id} rows={hcpRows} tees={day.tees} holes={day.holes} allowancePct={day.rules.allowancePct ?? 100} />
       </section>
 
       <section className="card space-y-3 p-5">
