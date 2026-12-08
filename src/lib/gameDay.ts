@@ -1,5 +1,5 @@
 import "server-only";
-import { getViewer, type GameState } from "@/lib/data";
+import { getViewer, type GameState, closeUnplayedGames } from "@/lib/data";
 import type { CompetitionResult } from "@/engine/competition";
 import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type GroupInfo, type Snapshot, type Tee } from "@/lib/gameModel";
 import { dbFail } from "@/lib/dbError";
@@ -109,6 +109,7 @@ export async function getAllGolfers(): Promise<Golfer[]> {
 /** Games the viewer is playing in or running that are underway (field locked, not yet final). Test game included. */
 export async function getActiveGameIds(): Promise<{ id: string; game_date: string; is_demo: boolean; state: GameState }[]> {
   const { supabase, userId, isAdmin, club } = await getViewer();
+  await closeUnplayedGames();
   const { data, error } = await supabase
     .from("games")
     .select("id, game_date, is_demo, state, participants ( user_id ), organizer_assignments ( user_id, active )")

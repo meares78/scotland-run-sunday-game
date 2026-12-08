@@ -113,6 +113,13 @@ function summarize(g: RawGame, userId: string): GameSummary {
   };
 }
 
+/** Close games whose date passed with no scores (once per request; idempotent, never blocks the page). */
+export const closeUnplayedGames = cache(async () => {
+  const { supabase } = await getViewer();
+  const { error } = await supabase.rpc("close_unplayed_games");
+  if (error && !isExpiredSession(error)) console.error("close_unplayed_games", error.message);
+});
+
 export const getSeries = cache(async (): Promise<Series[]> => {
   const { supabase, club } = await getViewer();
   const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order")
@@ -124,6 +131,7 @@ export const getSeries = cache(async (): Promise<Series[]> => {
 /** Upcoming games for every day (or one series), soonest first. Keeps 8 weeks of games ahead. */
 export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]> {
   const { supabase, userId, club } = await getViewer();
+  await closeUnplayedGames();
   const load = () => {
     let q = supabase.from("games").select(GAME_SELECT).eq("club_id", club.id).eq("is_demo", false).gte("game_date", todayEastern(club.timeZone)).neq("state", "cancelled");
     if (seriesId) q = q.eq("series_id", seriesId);
