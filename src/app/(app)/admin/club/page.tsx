@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
-import { diffClubConfig, type ClubConfig } from "@/lib/clubConfig";
+import { diffClubConfig, gameDaysFromSeries, type ClubConfig } from "@/lib/clubConfig";
 import type { ClubSettings } from "@/lib/club";
 import { ActionButton } from "@/components/ActionButton";
 import { ClubSettingsForm } from "./ClubSettingsForm";
@@ -26,7 +26,7 @@ export default async function ClubSettingsPage() {
     supabase.from("club_config_versions")
       .select("version, status, time_zone, settings, note, based_on, created_at, updated_at, published_at, author:profiles!club_config_versions_created_by_fkey ( first_name, last_name ), publisher:profiles!club_config_versions_published_by_fkey ( first_name, last_name )")
       .eq("club_id", club.id).order("version", { ascending: false }),
-    supabase.from("game_series").select("id, short_name, sort_order").eq("club_id", club.id).order("sort_order"),
+    supabase.from("game_series").select("id, name, short_name, day_of_week, active, sort_order").eq("club_id", club.id).order("sort_order"),
   ]);
   if (error) dbFail(error);
   const versions = (data ?? []) as unknown as Version[];
@@ -34,7 +34,12 @@ export default async function ClubSettingsPage() {
   const draft = versions.find((v) => v.status === "draft");
   if (!live) return <p className="card p-5 text-slate">This club has no published settings yet.</p>;
   const series = (days ?? []).map((d) => ({ id: d.id, label: d.short_name }));
-  const asConfig = (v: Version): ClubConfig => ({ timeZone: v.time_zone, settings: v.settings });
+  // settings saved before game days were a setting: fill them in from the club's day records
+  const fill = gameDaysFromSeries((days ?? []).filter((d) => d.active), live.settings.primary_series_id);
+  const asConfig = (v: Version): ClubConfig => ({
+    timeZone: v.time_zone,
+    settings: v.settings.game_days ? v.settings : { ...v.settings, ...fill },
+  });
   const changes = draft ? diffClubConfig(asConfig(live), asConfig(draft), series) : [];
   const tz = club.timeZone;
 

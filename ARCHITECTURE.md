@@ -89,6 +89,12 @@ practical. Don't rewrite the app; take the least disruptive path below.
 - Admin screen `/admin/club`: edit, change list against live, "Preview the
   app" (a cookie makes `getClub()` show the draft to that admin only), publish,
   discard, history with restore.
+- **Game days** (migration 21): `settings.game_days` (`[{day 0-6, name}]`)
+  and `settings.main_day`. Publishing runs `private.sync_game_days`: new days
+  get a `game_series` copied from the main day (course, rules, cutoff), days
+  taken out are set `active = false` (history kept; untouched upcoming games
+  removed), and `primary_series_id` is set from `main_day`. One active day per
+  weekday per club for now.
 - **Adding a setting:** add it to `ClubSettings` (`src/lib/club.ts`), the
   validator and `diffClubConfig`, `private.check_club_settings`, the form, and
   read it where it's used.

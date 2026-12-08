@@ -8,6 +8,7 @@ import { AlertPrompt } from "@/components/AlertPrompt";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
 import { money } from "@/lib/format";
+import { mainSeries } from "@/lib/club";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const { day } = await searchParams;
@@ -15,7 +16,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
   ]);
   // the club's main day (clubs.settings.primary_series_id) unless the golfer picked another
-  const main = series.find((s) => s.id === club.settings.primary_series_id) ?? series[series.length - 1];
+  const main = mainSeries(club, series) ?? series[series.length - 1];
   const home = series.find((s) => s.id === profile.home_series_id) ?? main;
   const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase()) ?? home;
   const nextOf = (id: string) => games.find((g) => g.seriesId === id);

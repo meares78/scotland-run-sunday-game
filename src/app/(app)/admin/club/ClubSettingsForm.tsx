@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FEATURES, RANK_BY, TIME_ZONES, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
+import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
 import { saveClubDraft } from "./actions";
 
 /** Edit the club's settings. Saving makes (or updates) a draft; publishing happens separately. */
@@ -17,6 +17,12 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
   const check = validateClubConfig(c, series.map((s) => s.id));
   const changes = useMemo(() => diffClubConfig(base, check.ok ? check.config : c, series), [base, c, check, series]);
   const unsaved = JSON.stringify(c) !== JSON.stringify(initial);
+  const days = c.settings.game_days ?? [];
+  const setDays = (game_days: typeof days, main_day = c.settings.main_day) => {
+    const sorted = [...game_days].sort((x, y) => ((x.day + 6) % 7) - ((y.day + 6) % 7));
+    const main = sorted.some((d) => d.day === main_day) ? main_day : sorted[0]?.day;
+    setC({ ...c, settings: { ...c.settings, game_days: sorted, main_day: main } });
+  };
 
   const text = (k: "club_name" | "app_name" | "full_name" | "description", label: string, help: string, max: number) => (
     <div>
@@ -48,13 +54,35 @@ export function ClubSettingsForm({ initial, base, series }: { initial: ClubConfi
           </select>
           <p id="cs-tz-help" className="mt-1 text-xs text-slate">Sign-up close times, new games and the exchange cutoff follow this.</p>
         </div>
-        <div>
-          <label className="label" htmlFor="cs-day">Main game day</label>
-          <select id="cs-day" aria-describedby="cs-day-help" className="field" value={c.settings.primary_series_id ?? ""} onChange={(e) => setC({ ...c, settings: { ...c.settings, primary_series_id: e.target.value || undefined } })}>
-            {series.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-          <p id="cs-day-help" className="mt-1 text-xs text-slate">Home opens on this day, the test game copies it, and the tee list comes from its course.</p>
-        </div>
+        <fieldset>
+          <legend className="label">Game days</legend>
+          <p className="mb-2 text-xs text-slate">Switch on the days your club plays, name each game, and pick the main one (Home opens on it and the test game copies it). New days start with the main day&apos;s course, rules and sign-up cutoff. Switching a day off stops new games; games people already signed up for stay.</p>
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {WEEKDAYS.map((w) => {
+              const d = days.find((x) => x.day === w.day);
+              return (
+                <li key={w.day} className="space-y-2 p-3">
+                  <label className="flex items-center justify-between gap-3">
+                    <span className="font-semibold">{w.name}</span>
+                    <input type="checkbox" role="switch" aria-label={`Play on ${w.name}`} className="h-6 w-6 accent-forest-700" checked={Boolean(d)}
+                      onChange={(e) => setDays(e.target.checked ? [...days, { day: w.day, name: `${w.name} Game` }] : days.filter((x) => x.day !== w.day))} />
+                  </label>
+                  {d && (
+                    <div className="flex items-center gap-3">
+                      <input className="field min-h-10 flex-1 py-1" maxLength={40} aria-label={`${w.name} game name`} value={d.name}
+                        onChange={(e) => setDays(days.map((x) => (x.day === w.day ? { ...x, name: e.target.value } : x)))} />
+                      <label className="flex shrink-0 items-center gap-2 text-sm">
+                        <input type="radio" name="main_day" className="h-5 w-5 accent-forest-700" aria-label={`${w.name} is the main day`}
+                          checked={c.settings.main_day === w.day} onChange={() => setDays(days, w.day)} />
+                        Main
+                      </label>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
       </div>
 
       <div className="space-y-2">

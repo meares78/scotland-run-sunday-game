@@ -10,13 +10,18 @@ import type { RankBy } from "@/engine/season";
  */
 export interface ClubSettings {
   branding?: { club_name?: string; app_name?: string; full_name?: string; description?: string };
-  /** The club's main weekly game (the test game copies it; tee list comes from its course). */
+  /** The club's game days: day 0 = Sunday … 6 = Saturday. Publishing creates/switches off game_series to match. */
+  game_days?: GameDaySetting[];
+  /** The main game day (one of game_days). Home opens on it; the test game copies it. */
+  main_day?: number;
+  /** Set by publishing from main_day (older versions only have this). */
   primary_series_id?: string;
   /** Feature switches. Missing = on. */
   features?: Partial<Record<ClubFeature, boolean>>;
   season?: { rank_by?: RankBy };
 }
 export type ClubFeature = "bets" | "team_bets" | "vegas" | "season";
+export interface GameDaySetting { day: number; name: string }
 
 export interface Club {
   id: string;
@@ -72,6 +77,13 @@ export function branding(club: Club) {
     fullName: b.full_name || (appName === club.name ? club.name : `${club.name} ${appName}`),
     description: b.description || `${club.name}: sign-ups, groups, live scoring and payouts.`,
   };
+}
+
+/** The club's main day among its active days: by main_day (also right while previewing a draft), else primary_series_id. */
+export function mainSeries<T extends { id: string; day_of_week: number }>(club: Club, series: T[]): T | undefined {
+  const s = club.settings;
+  return (s.main_day !== undefined ? series.find((x) => x.day_of_week === s.main_day) : undefined)
+    ?? series.find((x) => x.id === s.primary_series_id);
 }
 
 export function seasonRankBy(club: Club): RankBy {

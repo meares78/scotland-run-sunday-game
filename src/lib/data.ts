@@ -116,7 +116,7 @@ function summarize(g: RawGame, userId: string): GameSummary {
 export const getSeries = cache(async (): Promise<Series[]> => {
   const { supabase, club } = await getViewer();
   const { data, error } = await supabase.from("game_series").select("id, name, short_name, day_of_week, default_format, sort_order")
-    .eq("club_id", club.id).order("sort_order");
+    .eq("club_id", club.id).eq("active", true).order("sort_order");
   if (error) dbFail(error);
   return (data ?? []) as Series[];
 });
@@ -153,12 +153,13 @@ export async function getGame(id: string): Promise<GameSummary | null> {
 
 export async function getTeeNames(): Promise<string[]> {
   const { supabase, club } = await getViewer();
-  // the club's main day's course (clubs.settings.primary_series_id), else its first day
+  // the club's main day's course (clubs.settings main_day / primary_series_id), else its first day
   let q = supabase
     .from("game_series")
     .select("course_versions:default_course_version_id ( tee_sets ( name, gender, sort_order ) )")
-    .eq("club_id", club.id);
-  q = club.settings.primary_series_id ? q.eq("id", club.settings.primary_series_id) : q.order("sort_order");
+    .eq("club_id", club.id).eq("active", true);
+  q = club.settings.main_day !== undefined ? q.eq("day_of_week", club.settings.main_day)
+    : club.settings.primary_series_id ? q.eq("id", club.settings.primary_series_id) : q.order("sort_order");
   const { data } = await q.limit(1).maybeSingle();
   const tees = ((data as unknown as { course_versions: { tee_sets: { name: string; gender: string; sort_order: number }[] } } | null)
     ?.course_versions?.tee_sets ?? []).sort((a, b) => a.sort_order - b.sort_order);

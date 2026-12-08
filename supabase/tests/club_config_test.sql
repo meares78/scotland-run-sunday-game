@@ -37,13 +37,16 @@ select pg_temp.expect_fail($q$select public.save_club_draft((select club from t)
 select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{features,real_money}', 'true'))$q$, 'unknown feature');
 select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{features,vegas}', '"yes"'))$q$, 'feature that isn''t on/off');
 select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{branding,club_name}', '"  "'))$q$, 'blank club name');
-select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{primary_series_id}', '"00000000-0000-4000-8000-000000000000"'))$q$, 'main day from another club');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{main_day}', '3'))$q$, 'main day that isn''t a game day');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{game_days}', '[]'))$q$, 'no game days');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{game_days}', '[{"day": 0, "name": "A"}, {"day": 0, "name": "B"}]'))$q$, 'same day twice');
+select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{game_days}', '[{"day": 7, "name": "A"}]'))$q$, 'day 7');
 select pg_temp.expect_fail($q$select public.save_club_draft((select club from t), 'America/New_York', jsonb_set((select settings from s0), '{season,rank_by}', '"birdies"'))$q$, 'unknown season ranking');
 
 -- a good draft: nothing live changes until it's published
 select pg_temp.check(public.save_club_draft((select club from t), 'America/Chicago',
   jsonb_set(jsonb_set(jsonb_set((select settings from s0), '{features,vegas}', 'false'), '{branding,club_name}', '"Scotland Run GC"'),
-            '{primary_series_id}', to_jsonb((select friday from t)::text)), 'Trying Fridays') = 2, 'draft saved as version 2');
+            '{main_day}', '5'), 'Trying Fridays') = 2, 'draft saved as version 2');
 select pg_temp.check((select time_zone from public.clubs where slug = 'scotland-run') = 'America/New_York'
   and (select settings -> 'features' ->> 'vegas' from public.clubs where slug = 'scotland-run') = 'true', 'live settings unchanged by a draft');
 -- saving again updates the same draft
@@ -75,6 +78,40 @@ select pg_temp.check((select count(*) from public.club_config_versions) = 3, 'th
 select public.save_club_draft((select club from t), 'America/New_York', (select settings from s0), 'scratch');
 select public.discard_club_draft((select club from t));
 select pg_temp.check(not exists (select 1 from public.club_config_versions where status = 'draft'), 'draft discarded');
+
+-- ---------------- game days: any day of the week
+reset role;
+select pg_temp.check((select settings -> 'game_days' from public.clubs where slug = 'scotland-run')
+  = '[{"day": 2, "name": "Tuesday Game"}, {"day": 5, "name": "Friday Game"}, {"day": 6, "name": "Saturday Game"}, {"day": 0, "name": "Sunday Game"}]'::jsonb
+  and (select settings ->> 'main_day' from public.clubs where slug = 'scotland-run') = '0', 'Scotland Run''s four days and main day are in its settings');
+select public.ensure_upcoming_games();
+create temp table tue as select id from public.game_series where short_name = 'Tuesday';
+create temp table tue_games as select id, game_date from public.games where series_id = (select id from tue) and game_date >= current_date and not is_demo order by game_date;
+-- someone signed up for the next Tuesday: that game must survive Tuesday being switched off
+insert into public.registrations (game_id, user_id) select id, '00000000-0000-0000-0000-0000000000a2' from tue_games order by game_date limit 1;
+grant select on tue, tue_games to authenticated;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+-- drop Tuesday, add Wednesday "Hump Day", make Wednesday the main day
+select public.save_club_draft((select club from t), 'America/New_York',
+  jsonb_set(jsonb_set((select settings from public.clubs where slug = 'scotland-run'), '{game_days}',
+    '[{"day": 3, "name": "Hump Day"}, {"day": 5, "name": "Friday Game"}, {"day": 6, "name": "Saturday Game"}, {"day": 0, "name": "Sunday Game"}]'),
+    '{main_day}', '3'), 'Wednesdays instead of Tuesdays');
+select public.publish_club_draft((select club from t));
+select pg_temp.check(exists (select 1 from public.game_series where day_of_week = 3 and active and name = 'Hump Day' and short_name = 'Wednesday'), 'Wednesday day created');
+select pg_temp.check((select count(*) from public.games g join public.game_series s on s.id = g.series_id where s.day_of_week = 3 and g.game_date >= current_date) >= 4, 'Wednesday games scheduled');
+select pg_temp.check((select (g.registration_closes_at at time zone 'America/New_York')::time from public.games g join public.game_series s on s.id = g.series_id where s.day_of_week = 3 limit 1) = '18:00', 'Wednesday sign-up closes 6pm the day before, like the other days');
+select pg_temp.check(not (select active from public.game_series where id = (select id from tue)), 'Tuesday switched off (kept for history)');
+select pg_temp.check((select count(*) from public.games where id in (select id from tue_games)) = 1, 'empty upcoming Tuesdays removed; the one with a sign-up kept');
+select pg_temp.check((select settings ->> 'primary_series_id' from public.clubs where slug = 'scotland-run') = (select id::text from public.game_series where day_of_week = 3 and active), 'main day now points at Wednesday');
+select pg_temp.check((select count(*) from public.game_series where active) = 4, 'four active days');
+-- put Tuesday back: same day record comes back on
+select public.save_club_draft((select club from t), 'America/New_York',
+  jsonb_set((select settings from public.clubs where slug = 'scotland-run'), '{game_days}',
+    '[{"day": 2, "name": "Tuesday Game"}, {"day": 3, "name": "Hump Day"}, {"day": 5, "name": "Friday Game"}, {"day": 6, "name": "Saturday Game"}, {"day": 0, "name": "Sunday Game"}]'));
+select public.publish_club_draft((select club from t));
+select pg_temp.check((select active from public.game_series where id = (select id from tue)), 'Tuesday back on (same day record, history intact)');
+select pg_temp.check((select count(*) from public.game_series where short_name = 'Tuesday') = 1, 'no duplicate Tuesday');
 
 select 'ALL CLUB CONFIG TESTS PASSED';
 rollback;
