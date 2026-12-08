@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { RankBy } from "@/engine/season";
 
@@ -24,7 +24,11 @@ export interface Club {
   name: string;
   timeZone: string;
   settings: ClubSettings;
+  /** True when an admin is previewing their unpublished draft (only they see it). */
+  preview?: { version: number };
 }
+
+export const PREVIEW_COOKIE = "club_preview";
 
 type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null };
 
@@ -42,7 +46,17 @@ export const getClub = cache(async (): Promise<Club> => {
     ?? rows.find((c) => c.slug === process.env.CLUB_SLUG)
     ?? rows[0];
   if (!row) throw new Error("No club is set up yet");
-  return { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {} };
+  const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {} };
+  // Admin preview: show the draft instead. Drafts are readable by club admins only, so for anyone else this finds nothing.
+  if ((await cookies()).get(PREVIEW_COOKIE)?.value === club.id) {
+    const { data: d } = await supabase.from("club_config_versions").select("version, time_zone, settings")
+      .eq("club_id", club.id).eq("status", "draft").maybeSingle();
+    if (d) {
+      const settings = d.settings as ClubSettings;
+      return { ...club, name: settings.branding?.club_name || club.name, timeZone: d.time_zone, settings, preview: { version: d.version } };
+    }
+  }
+  return club;
 });
 
 export function hasFeature(club: Club, feature: ClubFeature): boolean {

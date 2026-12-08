@@ -5,6 +5,8 @@ import { getViewer } from "@/lib/data";
 import { AlertNavigator } from "@/components/AlertNavigator";
 import { branding } from "@/lib/club";
 import { signOut } from "@/app/(auth)/actions";
+import { ActionButton } from "@/components/ActionButton";
+import { setClubPreview } from "./admin/club/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { profile, club, isMember } = await getViewer();
@@ -20,6 +22,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Link>
         <Link href="/profile" aria-label="Your profile"><Avatar p={profile} size={38} /></Link>
       </header>
+      {club.preview && (
+        <div role="note" className="mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 bg-gold-500 px-4 py-2 text-sm font-semibold text-forest-950">
+          <Link href="/admin/club" className="underline">👀 Previewing draft version {club.preview.version}. Only you see this.</Link>
+          <div className="w-20 shrink-0"><ActionButton action={setClubPreview.bind(null, false)} label="Exit" className="min-h-9 w-full rounded-lg bg-forest-900 px-2 text-xs text-white" /></div>
+        </div>
+      )}
       <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         <main className="mx-auto max-w-xl px-4 pb-10 pt-4">
           {isMember ? children : (

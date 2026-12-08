@@ -74,6 +74,25 @@ practical. Don't rewrite the app; take the least disruptive path below.
 - **Tests:** `supabase/tests/clubs_test.sql` runs a second fake club and checks
   isolation both ways.
 
+### Club settings: draft, preview, publish (done Dec 8 2026, migration 20)
+- `club_config_versions` keeps every version (`draft` / `published` /
+  `archived`; one draft and one published per club). `clubs.settings`,
+  `time_zone` and `name` always mirror the published version; nobody writes
+  `clubs` directly any more.
+- RPCs: `save_club_draft`, `discard_club_draft`, `publish_club_draft`,
+  `restore_club_version` (copies an old version into the draft). Admins only;
+  every change is in `audit_log`.
+- Checks live in two places that must agree: `src/lib/clubConfig.ts`
+  (`validateClubConfig`, `diffClubConfig`; used by the admin screen and meant
+  for the future AI assistant) and `private.check_club_settings` in the
+  database. Unknown keys are refused.
+- Admin screen `/admin/club`: edit, change list against live, "Preview the
+  app" (a cookie makes `getClub()` show the draft to that admin only), publish,
+  discard, history with restore.
+- **Adding a setting:** add it to `ClubSettings` (`src/lib/club.ts`), the
+  validator and `diffClubConfig`, `private.check_club_settings`, the form, and
+  read it where it's used.
+
 ### Still Scotland Run-shaped (next)
 | Where | What |
 |---|---|
@@ -83,7 +102,6 @@ practical. Don't rewrite the app; take the least disruptive path below.
 | Branding | Colors and icons in `globals.css` / `public/icons` |
 | Navigation | Fixed tab bar (More hides Bets/Season when switched off) |
 | Profiles | `home_series_id` is one value per person, not per club |
-| Config | `clubs.settings` is edited directly; no draft/publish/rollback yet (step 2) |
 
 ## Least-disruptive path
 
@@ -94,7 +112,7 @@ Each step ships on its own and leaves the app working for Scotland Run.
    Backfill with one Scotland Run club. Add `club_members(club_id, user_id, role)`
    to replace the global `app_admins` (keep a separate platform-admin role).
    RLS checks club membership. One club, so nothing looks different.
-2. **Club configuration record.** `club_configs(club_id, version, status
+2. ✅ **Club configuration record.** Done Dec 8 2026 (above; stored in `club_config_versions`). `club_configs(club_id, version, status
    draft|published|archived, config jsonb, created_by, approved_by, published_at)`
    with a JSON schema validated in code. It starts with branding (name,
    colors), enabled features (`bets`, `guests`, `multi_day`…), navigation, and
