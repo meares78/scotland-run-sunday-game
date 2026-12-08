@@ -188,6 +188,14 @@ export function GroupsEditor({ gameId, groups, ungrouped, pairs = false }: {
           {g.members.length === 1 && (
             <p className="mb-1 text-xs font-semibold text-birdie">Needs at least one more golfer from the game.</p>
           )}
+          {pairs && (() => {
+            // 2-man better ball: flag a golfer left on their own (they'd play alone against pairs)
+            const sizes = [1, 2].map((t) => g.members.filter((m) => m.team === t).length);
+            const solo = sizes.map((n, i) => (n === 1 ? (i === 0 ? "Team A" : "Team B") : null)).filter(Boolean);
+            return solo.length > 0 && g.members.length > 1
+              ? <p className="mb-1 text-xs font-semibold text-birdie">{solo.join(" and ")} {solo.length === 1 ? "has" : "have"} one golfer, playing alone against pairs. Make a team of 3, or move someone.</p>
+              : null;
+          })()}
           {g.members.length === 0 ? (
             <p className="text-sm text-slate">Empty. Move golfers here, or leave it and it&apos;s removed when you publish.</p>
           ) : (
