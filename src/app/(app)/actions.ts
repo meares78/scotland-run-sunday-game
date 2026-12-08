@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { parseHandicapIndex } from "@/engine/handicap";
+import { notify } from "@/lib/push";
 
 async function viewer() {
   const supabase = await createClient();
@@ -115,6 +116,18 @@ async function saveProfile(id: string, form: FormData): Promise<ActionResult & {
     return { ok: false, error: error.code === "23505" ? "That GHIN number is already on another golfer's profile." : error.message };
   }
   if (!data?.length) return { ok: false, error: "You don't have permission to change this profile." };
+  // a new golfer's first profile save: tell the admins what they entered (once)
+  const { data: claims } = await supabase.auth.getClaims();
+  if (claims?.claims?.sub === id) {
+    const { data: first } = await supabase.rpc("mark_profile_complete");
+    if (first === true) {
+      const p = v.patch;
+      const hiNum = p.handicap_index == null ? null : Number(p.handicap_index);
+      const hi = hiNum == null ? "no handicap yet" : `handicap ${hiNum < 0 ? `+${-hiNum}` : hiNum}`;
+      const details = [hi, p.preferred_tee_name && `${p.preferred_tee_name} tees`, p.phone && `phone ${p.phone}`, p.venmo_handle && `Venmo @${p.venmo_handle}`, p.ghin_number && `GHIN ${p.ghin_number}`].filter(Boolean).join(" · ");
+      await notify({ kind: "new_member", userId: id }, { title: `📝 ${p.first_name} ${p.last_name} set up their profile`, body: details, url: `/admin/golfers/${id}` });
+    }
+  }
   revalidatePath("/", "layout");
   return { ok: true, saved: true };
 }

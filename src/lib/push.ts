@@ -14,7 +14,8 @@ export type PushEvent =
   | { kind: "sign"; groupId: string }
   | { kind: "entry_paid"; gameId: string; golferId: string }
   | { kind: "paid_out"; gameId: string; golferId: string }
-  | { kind: "exchange"; offerId: string };
+  | { kind: "exchange"; offerId: string }
+  | { kind: "new_member"; userId: string };
 
 export type PushMessage = { title: string; body: string; url: string };
 
@@ -30,15 +31,16 @@ function setup() {
 }
 
 /** Notify the people an event concerns. The database decides who (and checks the caller caused the event). */
-export async function notify(event: PushEvent, message: PushMessage) {
+export async function notify(event: PushEvent, message: PushMessage, client?: Awaited<ReturnType<typeof createClient>>) {
   if (!pushConfigured()) return;
-  const supabase = await createClient(); // capture the caller's session before the response ends
+  const supabase = client ?? (await createClient()); // capture the caller's session before the response ends
   after(async () => {
     try {
       setup();
       const args = event.kind === "bet" ? { p_event: "bet", p_ref: event.betId }
         : event.kind === "sign" ? { p_event: "sign", p_ref: event.groupId }
         : event.kind === "exchange" ? { p_event: "exchange", p_ref: event.offerId }
+        : event.kind === "new_member" ? { p_event: "new_member", p_ref: event.userId }
         : { p_event: event.kind, p_ref: event.gameId, p_user: event.golferId };
       const { data, error } = await supabase.rpc("push_targets", args);
       if (error) throw error;

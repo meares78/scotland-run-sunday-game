@@ -45,6 +45,15 @@ select pg_temp.check(not exists (select 1 from public.push_targets('entry_paid',
 select public.set_entry_paid((select id from t_g), '00000000-0000-0000-0000-0000000000b1', true);
 select pg_temp.check((select array_agg(endpoint) from public.push_targets('entry_paid', (select id from t_g), '00000000-0000-0000-0000-0000000000b1')) = array['https://push.test/g1'], 'entry paid notifies that golfer');
 
+-- new member alerts: only about yourself, to admins
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1'); select public.save_push_subscription('https://push.test/admin', 'ka', 'aa');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+select pg_temp.check((select array_agg(endpoint) from public.push_targets('new_member', '00000000-0000-0000-0000-0000000000c3')) = array['https://push.test/admin'], 'new member alert goes to admins');
+select pg_temp.check(not exists (select 1 from public.push_targets('new_member', '00000000-0000-0000-0000-0000000000b1')), 'cannot announce someone else');
+select pg_temp.check(public.mark_profile_complete() and not public.mark_profile_complete(), 'profile set-up alert fires once');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1'); select public.delete_push_subscription('https://push.test/admin');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
+
 -- a gone device is removed
 select public.delete_push_subscription('https://push.test/g1');
 reset role;

@@ -11,12 +11,12 @@ const CATEGORIES = [
 ] as const;
 
 /** Which kinds of alerts this golfer gets (applies to all their devices). */
-export function AlertToggles({ prefs }: { prefs: Record<string, boolean> }) {
+export function AlertToggles({ prefs, isAdmin = false }: { prefs: Record<string, boolean>; isAdmin?: boolean }) {
   const [opt, set] = useOptimistic(prefs, (s, [k, v]: [string, boolean]) => ({ ...s, [k]: v }));
   const [, start] = useTransition();
   return (
     <section className="card divide-y divide-line">
-      {CATEGORIES.map((c) => {
+      {[...CATEGORIES, ...(isAdmin ? [{ key: "members", label: "New members (admins)", help: "Someone creates an account, and what they enter on their profile" } as const] : [])].map((c) => {
         const on = opt[c.key] !== false;
         return (
           <label key={c.key} className="flex min-h-16 cursor-pointer items-center justify-between gap-3 px-4 py-3">

@@ -38,7 +38,7 @@ export async function sendTestAlert(): Promise<Result> {
   return n ? { ok: true, message: `Sent to ${n} device${n === 1 ? "" : "s"}.` } : { ok: false, error: "No devices with alerts turned on yet." };
 }
 
-export async function setAlertCategory(category: "bets" | "cards" | "payments" | "exchange", on: boolean): Promise<Result> {
+export async function setAlertCategory(category: "bets" | "cards" | "payments" | "exchange" | "members", on: boolean): Promise<Result> {
   const { supabase, userId } = await me();
   const { data: p, error: e1 } = await supabase.from("profiles").select("notify_prefs").eq("id", userId).single();
   if (e1) return { ok: false, error: e1.message };

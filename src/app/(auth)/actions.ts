@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { notify } from "@/lib/push";
 
 export type AuthState = { error?: string; message?: string } | null;
 
@@ -41,7 +42,18 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     },
   });
   if (error) return { error: clean(error.message) };
-  if (data.session) redirect("/profile");
+  if (data.session && data.user) {
+    // tell the admins someone joined (uses the new member's own session; never blocks sign-up)
+    const first = String(form.get("first_name")).trim(), last = String(form.get("last_name")).trim();
+    try {
+      await notify({ kind: "new_member", userId: data.user.id }, {
+        title: `🆕 New sign-up: ${first} ${last}`,
+        body: `${data.user.email ?? ""} · setting up their profile now`,
+        url: `/admin/golfers/${data.user.id}`,
+      }, supabase);
+    } catch (e) { console.error("new member alert", (e as Error).message); }
+    redirect("/profile");
+  }
   return { message: "Check your email for a link to confirm your account." };
 }
 
