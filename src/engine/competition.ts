@@ -11,6 +11,12 @@
  *  - Field = everyone not withdrawn before tee-off. DNF/DQ: fee stays in pools, no low net,
  *    their completed holes still count for skins and twos.
  *  - Whole-dollar payouts, largest-remainder rounding.
+ *
+ * Formats (Dec 8, 2026): the main pot can be low net (default), Stableford (net or gross) or 2-/4-man
+ * better ball (net or gross, N balls count per hole). A low gross pot can sit beside low net; a golfer paid
+ * in both keeps the bigger payout and the other place goes to the next golfer. Skins and twos are optional
+ * (fee 0 = not played); unclaimed pools roll into an enabled pot that has winners, else the main pot.
+ * Teams are paid places by share of teams, each team's money split evenly between its golfers.
  */
 import { allocate, splitEvenly } from "./money";
 import { strokeAllocation } from "./handicap";
@@ -32,9 +38,23 @@ export interface Participant {
   playingHandicap: number;
   /** Gross score per hole, index 0 = hole 1. null = not yet entered / not played. */
   gross: (number | null)[];
+  /** Team key for better-ball formats (golfers with the same key are a team). */
+  team?: string | null;
+}
+
+/** How the main pot is decided. */
+export type FormatSpec =
+  | { kind: "stroke" }
+  | { kind: "stableford"; basis: "net" | "gross" }
+  | { kind: "better_ball"; teamSize: 2 | 4; ballsCount: number; basis: "net" | "gross" };
+
+/** Stableford points for a score relative to par: 5 double eagle (or better) … 0 double bogey or worse. */
+export function stablefordPoints(toPar: number): number {
+  return toPar <= -3 ? 5 : toPar === -2 ? 4 : toPar === -1 ? 3 : toPar === 0 ? 2 : toPar === 1 ? 1 : 0;
 }
 
 export interface RuleSet {
+  /** The main pot's fee (low net, Stableford or team, depending on the format). */
   feeLowNetCents: number;
   feeSkinsCents: number;
   feeTwosCents: number;
@@ -52,6 +72,10 @@ export interface RuleSet {
   minGolfersPerGroup?: number;
   /** Handicap allowance, percent of course handicap (100 = full). Applied when handicaps are locked in. */
   allowancePct?: number;
+  /** Main-pot format. Missing = low net (stroke play). */
+  format?: FormatSpec;
+  /** Low gross pot beside low net (stroke format only). 0 / missing = none. */
+  feeLowGrossCents?: number;
 }
 
 export const SUNDAY_GAME_RULES: RuleSet = {
@@ -80,9 +104,17 @@ export interface PlayerLine {
   netTotal: number;
   grossToPar: number; // over holes played
   netToPar: number;
-  position: number | null; // low net position (active players only)
+  position: number | null; // main-pot position (low net / Stableford / their team's), active players only
   tied: boolean;
+  /** Main-pot winnings (low net, Stableford or their share of the team's). Name kept for stored results. */
   lowNetCents: number;
+  // Added with formats (Dec 8, 2026): optional so results stored before then still read.
+  /** Stableford points over holes played (Stableford format only). */
+  points?: number | null;
+  team?: string | null;
+  lowGrossPosition?: number | null;
+  lowGrossTied?: boolean;
+  lowGrossCents?: number;
   skinHoles: number[];
   skinsCents: number;
   twoHoles: number[];
@@ -111,10 +143,27 @@ export interface TwoRecord {
   valueCents: number;
 }
 
+export interface TeamLine {
+  id: string;
+  name: string;
+  memberIds: string[];
+  /** Team score per hole (sum of the counting balls); null = not enough scores yet. */
+  holeScores: (number | null)[];
+  holesPlayed: number;
+  complete: boolean;
+  total: number;
+  toPar: number;
+  position: number | null;
+  tied: boolean;
+  cents: number;
+}
+
 export interface Reconciliation {
   fieldSize: number;
   entryFeesCents: number;
+  /** Main pot (low net / Stableford / team). */
   lowNetPoolCents: number;
+  lowGrossPoolCents?: number;
   skinsPoolCents: number;
   twosPoolCents: number;
   rollovers: string[];
@@ -133,6 +182,12 @@ export interface CompetitionResult {
   skins: SkinHole[];
   twos: TwoRecord[];
   reconciliation: Reconciliation;
+  // Added with formats; missing on results stored before Dec 8, 2026 (= low net, skins and twos).
+  format?: FormatSpec;
+  teams?: TeamLine[];
+  lowGross?: { paidPositions: number; positionPayoutsCents: number[] } | null;
+  /** Which pots this game has. */
+  pots?: { skins: boolean; twos: boolean; lowGross: boolean };
 }
 
 const byNameThenId = (a: { name: string; id: string }, b: { name: string; id: string }) =>
@@ -167,15 +222,26 @@ export function computeCompetition(
       position: null, tied: false, lowNetCents: 0, skinHoles: [], skinsCents: 0,
       twoHoles: [], twosCents: 0, totalWinningsCents: 0,
       entryFeeCents: 0, netResultCents: 0,
+      points: null, team: p.team ?? null, lowGrossPosition: null, lowGrossTied: false, lowGrossCents: 0,
     };
   });
+  const format: FormatSpec = rules.format ?? { kind: "stroke" };
+  const feeLowGross = format.kind === "stroke" ? rules.feeLowGrossCents ?? 0 : 0;
+  const skinsOn = rules.feeSkinsCents > 0, twosOn = rules.feeTwosCents > 0, lowGrossOn = feeLowGross > 0;
+  const mainLabel = format.kind === "stroke" ? "low net" : format.kind === "stableford" ? "Stableford" : "team";
+  if (format.kind === "stableford") {
+    lines.forEach((l, k) => {
+      const g = participants[k].gross;
+      l.points = g.reduce<number>((sum, x, i) => (x == null ? sum : sum + stablefordPoints((format.basis === "gross" ? x : l.net[i]!) - holes[i].par)), 0);
+    });
+  }
 
   const active = lines.filter((l) => l.status === "active");
   const isFinal = active.every((l) => l.complete);
   const official = N >= rules.minPlayers;
 
   // ---- skins ----
-  const skins: SkinHole[] = holes.map((hole, i) => {
+  const skins: SkinHole[] = !skinsOn ? [] : holes.map((hole, i) => {
     const expected = lines.filter((l) => l.status === "active" || participants.find((p) => p.id === l.id)!.gross[i] != null);
     const scored = lines
       .map((l) => ({ l, g: participants.find((p) => p.id === l.id)!.gross[i] }))
@@ -199,7 +265,7 @@ export function computeCompetition(
 
   // ---- twos ----
   const twos: TwoRecord[] = [];
-  holes.forEach((hole, i) => {
+  if (twosOn) holes.forEach((hole, i) => {
     if (rules.twosParThreesOnly && hole.par !== 3) return;
     [...lines].sort(byNameThenId).forEach((l) => {
       if (participants.find((p) => p.id === l.id)!.gross[i] === 2) twos.push({ playerId: l.id, hole: hole.number, valueCents: 0 });
@@ -207,50 +273,106 @@ export function computeCompetition(
   });
 
   // ---- pools & rollovers ----
-  const entryFeePer = rules.feeLowNetCents + rules.feeSkinsCents + rules.feeTwosCents;
+  const entryFeePer = rules.feeLowNetCents + feeLowGross + rules.feeSkinsCents + rules.feeTwosCents;
   let lowPool = N * rules.feeLowNetCents;
+  const lowGrossPool = N * feeLowGross;
   let skinsPool = N * rules.feeSkinsCents;
   let twosPool = N * rules.feeTwosCents;
   const rollovers: string[] = [];
-  if (wonSkins.length === 0 && twos.length > 0) {
-    twosPool += skinsPool; skinsPool = 0; rollovers.push("No skins won: skins pool added to twos.");
-  } else if (twos.length === 0 && wonSkins.length > 0) {
-    skinsPool += twosPool; twosPool = 0; rollovers.push("No twos made: twos pool added to skins.");
-  } else if (twos.length === 0 && wonSkins.length === 0) {
-    lowPool += skinsPool + twosPool; skinsPool = 0; twosPool = 0;
-    rollovers.push("No skins or twos: both pools added to low net.");
+  const noSkins = skinsOn && wonSkins.length === 0, noTwos = twosOn && twos.length === 0;
+  if (skinsOn && twosOn) {
+    // the confirmed Sunday rule
+    if (noSkins && !noTwos) {
+      twosPool += skinsPool; skinsPool = 0; rollovers.push("No skins won: skins pool added to twos.");
+    } else if (noTwos && !noSkins) {
+      skinsPool += twosPool; twosPool = 0; rollovers.push("No twos made: twos pool added to skins.");
+    } else if (noSkins && noTwos) {
+      lowPool += skinsPool + twosPool; skinsPool = 0; twosPool = 0;
+      rollovers.push(`No skins or twos: both pools added to ${mainLabel}.`);
+    }
+  } else if (noSkins) {
+    lowPool += skinsPool; skinsPool = 0; rollovers.push(`No skins won: skins pool added to ${mainLabel}.`);
+  } else if (noTwos) {
+    lowPool += twosPool; twosPool = 0; rollovers.push(`No twos made: twos pool added to ${mainLabel}.`);
   }
 
   const pendingReasons: string[] = [];
   let pendingCents = 0;
-  const P = paidPositions(N, rules.paidFraction);
+  let P = paidPositions(format.kind === "better_ball" ? teamCount(participants) : N, rules.paidFraction);
   let positionPayouts: number[] = [];
+  let result_teams: TeamLine[] = format.kind === "better_ball" ? buildTeams(holes, participants, lines, format) : [];
+  let result_lowGross: CompetitionResult["lowGross"] = null;
 
   if (!official) {
     pendingCents = N * entryFeePer;
     pendingReasons.push(`Field of ${N} is below the minimum of ${rules.minPlayers}: no official payouts.`);
   } else {
-    // ---- low net ----
-    positionPayouts = allocate(lowPool, payoutWeights(P, rules.payoutLastToFirst, rules.payoutTables), rules.unitCents);
-    const ranked = active.filter((l) => l.holesPlayed > 0);
-    const key = (l: PlayerLine) => (isFinal ? l.netTotal : l.netToPar);
-    ranked.sort((a, b) => key(a) - key(b) || byNameThenId(a, b));
-    let idx = 0;
-    while (idx < ranked.length) {
-      const group = ranked.filter((l) => key(l) === key(ranked[idx]));
-      const startPos = idx + 1;
-      group.forEach((l) => { l.position = startPos; l.tied = group.length > 1; });
-      const pot = positionPayouts.slice(idx, idx + group.length).reduce((a, b) => a + b, 0);
-      if (pot > 0) {
-        const shares = splitEvenly(pot, group.length, rules.unitCents);
-        [...group].sort(byNameThenId).forEach((l, k) => (l.lowNetCents = shares[k]));
-      }
-      idx += group.length;
+    // ---- main pot ----
+    let teams: TeamLine[] = [];
+    let mainEntrants: Entrant[];
+    if (format.kind === "better_ball") {
+      teams = buildTeams(holes, participants, lines, format);
+      result_teams = teams;
+      mainEntrants = teams.filter((t) => t.holesPlayed > 0 && (!isFinal || t.complete))
+        .map((t) => ({ id: t.id, name: t.name, key: isFinal ? t.total : t.toPar }));
+    } else {
+      const key = (l: PlayerLine) => (format.kind === "stableford" ? -(l.points ?? 0) : isFinal ? l.netTotal : l.netToPar);
+      mainEntrants = active.filter((l) => l.holesPlayed > 0).map((l) => ({ id: l.id, name: l.name, key: key(l) }));
     }
-    const unclaimed = positionPayouts.slice(ranked.length).reduce((a, b) => a + b, 0);
-    if (unclaimed > 0) {
-      pendingCents += unclaimed;
-      pendingReasons.push(`Only ${ranked.length} golfer(s) eligible for ${P} low net places: ${unclaimed} cents held for the organizer.`);
+    const field = format.kind === "better_ball" ? teams.length : N;
+    P = paidPositions(field, rules.paidFraction);
+    positionPayouts = allocate(lowPool, payoutWeights(P, rules.payoutLastToFirst, rules.payoutTables), rules.unitCents);
+
+    // low gross beside low net: nobody is paid in both (they keep the bigger one)
+    let grossPayouts: number[] = [];
+    const grossEntrants = lowGrossOn ? active.filter((l) => l.holesPlayed > 0).map((l) => ({ id: l.id, name: l.name, key: isFinal ? l.grossTotal : l.grossToPar })) : [];
+    if (lowGrossOn) grossPayouts = allocate(lowGrossPool, payoutWeights(P, rules.payoutLastToFirst, rules.payoutTables), rules.unitCents);
+    const outNet = new Set<string>(), outGross = new Set<string>();
+    let net = payPlaces(mainEntrants, positionPayouts, rules.unitCents);
+    let gross = payPlaces(grossEntrants.filter((e) => !outGross.has(e.id)), grossPayouts, rules.unitCents);
+    for (;;) {
+      if (!lowGrossOn) break;
+      const both = [...net.places.entries()].filter(([id, x]) => x.cents > 0 && (gross.places.get(id)?.cents ?? 0) > 0)
+        .map(([id, x]) => ({ id, net: x.cents, gross: gross.places.get(id)!.cents, name: lines.find((l) => l.id === id)!.name }))
+        .sort((a, b) => Math.max(b.net, b.gross) - Math.max(a.net, a.gross) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      if (!both.length) break;
+      const d = both[0];
+      if (d.gross >= d.net) outNet.add(d.id); else outGross.add(d.id);
+      net = payPlaces(mainEntrants.filter((e) => !outNet.has(e.id)), positionPayouts, rules.unitCents);
+      gross = payPlaces(grossEntrants.filter((e) => !outGross.has(e.id)), grossPayouts, rules.unitCents);
+    }
+
+    // places come from the full standings; money from the settled payouts (so a golfer paid in gross
+    // still shows where they finished in low net, and the next golfer gets that money)
+    const netRank = lowGrossOn ? payPlaces(mainEntrants, positionPayouts, rules.unitCents) : net;
+    const grossRank = lowGrossOn ? payPlaces(grossEntrants, grossPayouts, rules.unitCents) : gross;
+    if (format.kind === "better_ball") {
+      for (const t of teams) {
+        const x = net.places.get(t.id);
+        if (!x) continue;
+        t.position = x.position; t.tied = x.tied; t.cents = x.cents;
+        const members = lines.filter((l) => t.memberIds.includes(l.id)).sort(byNameThenId);
+        members.forEach((l) => { l.position = x.position; l.tied = x.tied; });
+        if (x.cents > 0) splitEvenly(x.cents, members.length, rules.unitCents).forEach((c, k) => (members[k].lowNetCents = c));
+      }
+    } else {
+      for (const l of lines) {
+        const r = netRank.places.get(l.id);
+        if (r) { l.position = r.position; l.tied = r.tied; l.lowNetCents = net.places.get(l.id)?.cents ?? 0; }
+      }
+    }
+    if (lowGrossOn) {
+      for (const l of lines) {
+        const r = grossRank.places.get(l.id);
+        if (r) { l.lowGrossPosition = r.position; l.lowGrossTied = r.tied; l.lowGrossCents = gross.places.get(l.id)?.cents ?? 0; }
+      }
+      result_lowGross = { paidPositions: P, positionPayoutsCents: grossPayouts };
+    }
+    for (const [pool, paid, what] of [[net.unclaimed, net.entrants, mainLabel], [gross.unclaimed, gross.entrants, "low gross"]] as const) {
+      if (pool > 0) {
+        pendingCents += pool;
+        pendingReasons.push(`Only ${paid} ${format.kind === "better_ball" && what === mainLabel ? "team(s)" : "golfer(s)"} eligible for ${P} ${what} places: ${pool} cents held for the organizer.`);
+      }
     }
 
     // ---- skins values (ordered by hole) ----
@@ -279,7 +401,7 @@ export function computeCompetition(
   let paidOut = 0;
   for (const l of lines) {
     l.entryFeeCents = entryFeePer;
-    l.totalWinningsCents = l.lowNetCents + l.skinsCents + l.twosCents;
+    l.totalWinningsCents = l.lowNetCents + (l.lowGrossCents ?? 0) + l.skinsCents + l.twosCents;
     l.netResultCents = l.totalWinningsCents - l.entryFeeCents;
     paidOut += l.totalWinningsCents;
   }
@@ -297,6 +419,7 @@ export function computeCompetition(
       fieldSize: N,
       entryFeesCents: entryFees,
       lowNetPoolCents: official ? lowPool : 0,
+      lowGrossPoolCents: official ? lowGrossPool : 0,
       skinsPoolCents: official ? skinsPool : 0,
       twosPoolCents: official ? twosPool : 0,
       rollovers: official ? rollovers : [],
@@ -305,7 +428,60 @@ export function computeCompetition(
       pendingReasons,
       balanced: paidOut + pendingCents === entryFees,
     },
+    format,
+    teams: result_teams,
+    lowGross: result_lowGross,
+    pots: { skins: skinsOn, twos: twosOn, lowGross: lowGrossOn },
   };
+}
+
+type Entrant = { id: string; name: string; key: number };
+
+/** Rank (lower key is better), pool ties into the places they occupy, split evenly by name. */
+function payPlaces(entrants: Entrant[], payouts: number[], unitCents: number) {
+  const ranked = [...entrants].sort((a, b) => a.key - b.key || byNameThenId(a, b));
+  const places = new Map<string, { position: number; tied: boolean; cents: number }>();
+  let idx = 0;
+  while (idx < ranked.length) {
+    const group = ranked.filter((e) => e.key === ranked[idx].key);
+    const startPos = idx + 1;
+    const pot = payouts.slice(idx, idx + group.length).reduce((a, b) => a + b, 0);
+    const shares = pot > 0 ? splitEvenly(pot, group.length, unitCents) : group.map(() => 0);
+    [...group].sort(byNameThenId).forEach((e, k) => places.set(e.id, { position: startPos, tied: group.length > 1, cents: shares[k] }));
+    idx += group.length;
+  }
+  return { places, entrants: ranked.length, unclaimed: payouts.slice(ranked.length).reduce((a, b) => a + b, 0) };
+}
+
+function teamCount(participants: Participant[]) {
+  return new Set(participants.filter((p) => p.team).map((p) => p.team)).size;
+}
+
+/** Better-ball teams: per hole, the best `ballsCount` scores of the team's golfers (DQ'd golfers don't count). */
+function buildTeams(holes: Hole[], participants: Participant[], lines: PlayerLine[], f: Extract<FormatSpec, { kind: "better_ball" }>): TeamLine[] {
+  const keys = [...new Set(participants.filter((p) => p.team).map((p) => p.team as string))];
+  return keys.map((key) => {
+    const members = lines.filter((l) => l.team === key).sort(byNameThenId);
+    const counting = members.filter((l) => l.status !== "dq");
+    let total = 0, parPlayed = 0, holesPlayed = 0;
+    const holeScores = holes.map((h, i) => {
+      const scores = counting.map((l) => {
+        const g = participants.find((p) => p.id === l.id)!.gross[i];
+        return g == null ? null : f.basis === "gross" ? g : l.net[i]!;
+      }).filter((x): x is number => x != null).sort((a, b) => a - b);
+      if (scores.length < f.ballsCount) return null;
+      const v = scores.slice(0, f.ballsCount).reduce((a, b) => a + b, 0);
+      total += v; parPlayed += h.par * f.ballsCount; holesPlayed++;
+      return v;
+    });
+    // done when every hole has its counting balls and nobody still playing could change it
+    const stillPlaying = counting.some((l) => l.status === "active" && !l.complete);
+    return {
+      id: key, name: members.map((m) => m.name.split(" ")[0]).join(" & "), memberIds: members.map((m) => m.id),
+      holeScores, holesPlayed, complete: holesPlayed === holes.length && !stillPlaying,
+      total, toPar: total - parPlayed, position: null, tied: false, cents: 0,
+    };
+  });
 }
 
 function validate(holes: Hole[], participants: Participant[]) {

@@ -168,7 +168,7 @@ export function inputFingerprint(day: GameDay): string {
   return `djb2:${h.toString(16)}:${s.length}`;
 }
 
-export const ENGINE_VERSION = "sunday-game-1";
+export const ENGINE_VERSION = "formats-1";   // Dec 8 2026: Stableford, better ball, low gross, optional pots (Sunday results unchanged)
 
 /** What phase the game is in, from the stored state plus the scores. */
 /** Submitted and signed by the golfer (or the organizer for them). */
