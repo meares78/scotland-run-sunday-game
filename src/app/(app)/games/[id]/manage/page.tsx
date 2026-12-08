@@ -5,7 +5,10 @@ import { defaultTeeFor, holesCompleted, isSigned, nameOf, phase, teesByGolfer } 
 import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { ActionButton } from "@/components/ActionButton";
-import { FormatSwitch } from "@/components/Days";
+import { FormatPicker } from "@/components/FormatPicker";
+import { formatOptions, usualFormat } from "@/lib/formats";
+import { getViewer } from "@/lib/data";
+import { formatSummary } from "@/lib/gameModel";
 import { AddGolfer, GroupsEditor, HandicapTable, StatusSelect, type GroupEdit, type HcpRow } from "./SetupForms";
 import {
   addGroup, closeSignups, finalizeGame, makeGroups, publishGroups, reopenGroupCards, reopenSignups, resetTestGame, unpublishGroups,
@@ -17,7 +20,7 @@ const STEPS = ["Sign-ups", "Handicaps & groups", "Scoring & signing", "Final res
 
 export default async function ManagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const day = await getGameDay(id);
+  const [day, { club }] = await Promise.all([getGameDay(id), getViewer()]);
   if (!day) notFound();
   if (!day.canManage) {
     return (
@@ -34,8 +37,8 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
         <section className="card space-y-3 p-5">
           <p className="eyebrow">Organizer tools</p>
           <h1 className="font-display text-2xl text-forest-900">{day.game.seriesShort} game · {formatGameDate(day.game.game_date)}</h1>
-          <p className="text-sm text-slate">The {day.game.seriesShort} format isn&apos;t in the app yet. To run this week with sign-ups, groups, scoring and payouts, switch it to Sunday Game rules.</p>
-          <FormatSwitch gameId={id} short={day.game.seriesShort} format="day_format" />
+          <p className="text-sm text-slate">This week is {day.game.seriesShort}&apos;s own game, not scored in the app. To run it with sign-ups, groups, scoring and payouts, pick one of the club&apos;s formats.</p>
+          <FormatPicker gameId={id} options={formatOptions(club)} current={null} usual={usualFormat(club, day.game.dayOfWeek)} chosen={day.game.formatChosen} short={day.game.seriesShort} />
         </section>
       </div>
     );
@@ -53,7 +56,7 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
       <header>
         <p className="eyebrow">Organizer tools</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(day.game.game_date, "long")}</h1>
-        {day.game.seriesShort !== "Sunday" && <span className="pill mr-2 mt-1 bg-forest-100 text-forest-800">{day.game.seriesShort} · Sunday Game rules</span>}
+        <p className="mt-1 text-sm"><span className="pill mr-2 bg-forest-100 text-forest-800">{day.game.formatName}</span><span className="text-slate">{formatSummary(day.rules)}</span></p>
         {day.game.is_demo && <span className="pill mt-1 bg-gold-100 text-forest-950">🧪 Test game · doesn&apos;t count</span>}
       </header>
 
@@ -214,7 +217,7 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
     id: g.id, name: g.name, teeTime: g.tee_time?.slice(0, 5) ?? "", startHole: g.start_hole, keeperId: g.scorekeeperId,
     members: g.members.map((u) => {
       const f = day.field.find((x) => x.golfer.id === u)!;
-      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null, ownGroup: f.ownGroup };
+      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null, ownGroup: f.ownGroup, team: g.teams[u] ?? null };
     }),
   }));
   const ungrouped = active.filter((f) => !grouped.has(f.golfer.id))
@@ -225,6 +228,7 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
   /** Random groups have been dealt: a group made only of golfers who asked to be grouped. */
   const dealt = day.groups.some((g) => g.members.length > 0 && !g.members.some(isOwn));
   const needCount = active.length - ownCount;
+  const bb = day.rules.format?.kind === "better_ball" ? day.rules.format : null;
 
   return (
     <>
@@ -266,10 +270,12 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
         <p className="text-sm text-slate">
           {needCount} need a group · {ownCount} have their own.
           {ownCount > 0 && " Link up own groups with “Put in… → + New group”, then make random groups for everyone else."}
-          {" "}Every group needs at least 2 golfers from the game.
+          {" "}Every group needs at least {day.rules.minGolfersPerGroup ?? 2} golfers from the game.
+          {bb?.teamSize === 4 && ` 4-man better ball: each group is a team (${bb.ballsCount} ball${bb.ballsCount === 1 ? "" : "s"} count per hole).`}
+          {bb?.teamSize === 2 && " 2-man better ball: put each golfer in Team A or Team B within their group (a threesome can have a team of 3)."}
         </p>
         {(day.groups.length > 0 || ungrouped.length > 0) && (
-          <GroupsEditor gameId={id} groups={groupEdits} ungrouped={ungrouped} />
+          <GroupsEditor gameId={id} groups={groupEdits} ungrouped={ungrouped} pairs={bb?.teamSize === 2} />
         )}
         <ActionButton action={makeGroups.bind(null, id)}
           label={dealt ? "Shuffle random groups" : "Make random groups for golfers who need one"}

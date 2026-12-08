@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { setGameFormat, setHomeSeries } from "@/app/(app)/actions";
+import { setHomeSeries } from "@/app/(app)/actions";
 
 export type DayChip = { id: string; short: string; nextDate: string | null; isHome: boolean };
 
@@ -35,22 +35,6 @@ export function HomeGameButton({ seriesId, short, isHome }: { seriesId: string; 
         {pending ? "Saving…" : `Make ${short} my home game`}
       </button>
       {err && <p role="alert" className="text-xs text-birdie">{err}</p>}
-    </div>
-  );
-}
-
-/** Organizer/admin switch: this week's Tue/Fri/Sat game uses Sunday Game rules, or its own format. */
-export function FormatSwitch({ gameId, short, format }: { gameId: string; short: string; format: "sunday_game" | "day_format" }) {
-  const [pending, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
-  const next = format === "sunday_game" ? "day_format" : "sunday_game";
-  return (
-    <div className="space-y-1">
-      <button className={format === "sunday_game" ? "btn-quiet w-full border border-line text-sm" : "btn-outline w-full"} disabled={pending}
-        onClick={() => start(async () => { const r = await setGameFormat(gameId, next); setErr(r.ok ? null : r.error); })}>
-        {pending ? "Switching…" : format === "sunday_game" ? `Switch back to the ${short} format` : "Play Sunday Game rules this week"}
-      </button>
-      {err && <p role="alert" className="text-sm font-semibold text-birdie">{err}</p>}
     </div>
   );
 }

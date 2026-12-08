@@ -15,7 +15,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   const { supabase, userId, isAdmin, club } = await getViewer();
   const { data: game, error } = await supabase
     .from("games")
-    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, game_series ( short_name ), rule_sets ( config )")
+    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, format_chosen, game_series ( short_name, day_of_week ), rule_sets ( config, name, format_key )")
     .eq("id", gameId)
     .eq("club_id", club.id)
     .maybeSingle();
@@ -29,7 +29,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("registrations").select(`user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "registered"),
     supabase.from("participants").select(`status, profiles!participants_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId),
     supabase.from("handicap_snapshots").select("user_id, tee_set_id, handicap_index, course_handicap, playing_handicap, strokes").eq("game_id", gameId),
-    supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
+    supabase.from("groups").select("id, name, position, tee_time, start_hole, published, group_members ( user_id, position, team ), scorekeeper_assignments ( user_id, active )").eq("game_id", gameId).order("position"),
     supabase.from("scorecards").select("id, user_id, group_id, status, signed_at, signed_by, dispute_note, hole_scores ( hole_number, gross, version )").eq("game_id", gameId),
     supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
     supabase.from("payment_marks").select("user_id, entry_paid_at, paid_out_at").eq("game_id", gameId),
@@ -53,6 +53,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   const groupList: GroupInfo[] = (groups.data ?? []).map((g) => ({
     id: g.id, name: g.name, position: g.position, tee_time: g.tee_time, start_hole: g.start_hole, published: g.published,
     members: [...(g.group_members ?? [])].sort((a, b) => a.position - b.position).map((m) => m.user_id),
+    teams: Object.fromEntries((g.group_members ?? []).map((m) => [m.user_id, (m as { team?: number | null }).team ?? null])),
     scorekeeperId: (g.scorekeeper_assignments ?? []).find((k) => k.active)?.user_id ?? null,
   }));
 
@@ -74,6 +75,10 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
       id: game.id, game_date: game.game_date, state: game.state as GameState, is_demo: game.is_demo,
       registration_closes_at: game.registration_closes_at, finalized_at: game.finalized_at,
       format: game.format, seriesShort: (game.game_series as unknown as { short_name: string } | null)?.short_name ?? "Sunday",
+      formatKey: game.format === "sunday_game" ? (game.rule_sets as unknown as { format_key: string } | null)?.format_key ?? null : null,
+      formatName: game.format === "sunday_game" ? (game.rule_sets as unknown as { name: string } | null)?.name ?? null : null,
+      formatChosen: Boolean(game.format_chosen),
+      dayOfWeek: (game.game_series as unknown as { day_of_week: number } | null)?.day_of_week ?? 0,
     },
     userId,
     isAdmin,

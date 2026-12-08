@@ -3,7 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, diffClubConfig, examplePayout, fullRules, validateClubConfig, type ClubConfig, type FullRules, type SeriesOption } from "@/lib/clubConfig";
+import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
+import { FormatsEditor } from "./FormatsEditor";
 import { saveClubDraft } from "./actions";
 
 /** Edit the club's settings. Saving makes (or updates) a draft; publishing happens separately. */
@@ -19,31 +20,14 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
   const changes = useMemo(() => diffClubConfig(base, check.ok ? check.config : c, series), [base, c, check, series]);
   const unsaved = JSON.stringify(c) !== JSON.stringify(initial);
   const days = c.settings.game_days ?? [];
-  const rules = fullRules(c.settings.rules);
-  const setRule = <K extends keyof FullRules>(k: K, v: FullRules[K]) => setC({ ...c, settings: { ...c.settings, rules: { ...rules, [k]: v } } });
-  const [field, setField] = useState(12);
-  const ex = examplePayout(rules, field);
-  const $ = (cents: number) => `$${(cents / 100).toLocaleString("en-US")}`;
-  // a number box that keeps what's typed and stores it as the rule's unit
-  const num = (id: string, label: string, value: number, set: (n: number) => void, opts: { min: number; max: number; step?: number; prefix?: string; suffix?: string; help?: string; fill?: boolean }) => (
-    <div>
-      <label className="label" htmlFor={id}>{label}</label>
-      <div className="flex min-w-0 items-center gap-1.5">
-        {opts.prefix && <span className="text-slate">{opts.prefix}</span>}
-        <input id={id} type="number" inputMode="numeric" className={`field ${opts.fill ? "w-full min-w-0 px-3" : "w-28"}`} min={opts.min} max={opts.max} step={opts.step ?? 1}
-          aria-describedby={opts.help ? `${id}-help` : undefined} value={Number.isFinite(value) ? value : ""}
-          onChange={(e) => set(e.target.value === "" ? NaN : Number(e.target.value))} />
-        {opts.suffix && <span className="text-sm text-slate">{opts.suffix}</span>}
-      </div>
-      {opts.help && <p id={`${id}-help`} className="mt-1 text-xs text-slate">{opts.help}</p>}
-    </div>
-  );
   const setDays = (game_days: typeof days, main_day = c.settings.main_day) => {
     const sorted = [...game_days].sort((x, y) => ((x.day + 6) % 7) - ((y.day + 6) % 7));
     const main = sorted.some((d) => d.day === main_day) ? main_day : sorted[0]?.day;
     setC({ ...c, settings: { ...c.settings, game_days: sorted, main_day: main } });
   };
-
+  const formats = c.settings.formats ?? [];
+  const usedBy: Record<string, string[]> = {};
+  for (const d of days) if (d.format) usedBy[d.format] = [...(usedBy[d.format] ?? []), WEEKDAYS.find((w) => w.day === d.day)!.name];
   const text = (k: "club_name" | "app_name" | "full_name" | "description", label: string, help: string, max: number) => (
     <div>
       <label className="label" htmlFor={`cs-${k}`}>{label}</label>
@@ -85,18 +69,25 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
                   <label className="flex items-center justify-between gap-3">
                     <span className="font-semibold">{w.name}</span>
                     <input type="checkbox" role="switch" aria-label={`Play on ${w.name}`} className="h-6 w-6 accent-forest-700" checked={Boolean(d)}
-                      onChange={(e) => setDays(e.target.checked ? [...days, { day: w.day, name: `${w.name} Game` }] : days.filter((x) => x.day !== w.day))} />
+                      onChange={(e) => setDays(e.target.checked ? [...days, { day: w.day, name: `${w.name} Game`, format: formats[0]?.key ?? null }] : days.filter((x) => x.day !== w.day))} />
                   </label>
                   {d && (
-                    <div className="flex items-center gap-3">
-                      <input className="field min-h-10 flex-1 py-1" maxLength={40} aria-label={`${w.name} game name`} value={d.name}
-                        onChange={(e) => setDays(days.map((x) => (x.day === w.day ? { ...x, name: e.target.value } : x)))} />
-                      <label className="flex shrink-0 items-center gap-2 text-sm">
-                        <input type="radio" name="main_day" className="h-5 w-5 accent-forest-700" aria-label={`${w.name} is the main day`}
-                          checked={c.settings.main_day === w.day} onChange={() => setDays(days, w.day)} />
-                        Main
-                      </label>
-                    </div>
+                    <>
+                      <div className="flex items-center gap-3">
+                        <input className="field min-h-10 flex-1 py-1" maxLength={40} aria-label={`${w.name} game name`} value={d.name}
+                          onChange={(e) => setDays(days.map((x) => (x.day === w.day ? { ...x, name: e.target.value } : x)))} />
+                        <label className="flex shrink-0 items-center gap-2 text-sm">
+                          <input type="radio" name="main_day" className="h-5 w-5 accent-forest-700" aria-label={`${w.name} is the main day`}
+                            checked={c.settings.main_day === w.day} onChange={() => setDays(days, w.day)} />
+                          Main
+                        </label>
+                      </div>
+                      <select className="field min-h-10 py-1 text-sm" aria-label={`${w.name} usual format`} value={d.format ?? ""}
+                        onChange={(e) => setDays(days.map((x) => (x.day === w.day ? { ...x, format: e.target.value || null } : x)))}>
+                        {formats.map((f) => <option key={f.key} value={f.key}>Usually: {f.name}</option>)}
+                        <option value="">Its own game (not scored in the app)</option>
+                      </select>
+                    </>
                   )}
                 </li>
               );
@@ -129,54 +120,10 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
         )}
       </div>
 
-      <div className="space-y-4">
-        <h2 className="font-display text-xl text-forest-900">Game rules</h2>
-        <p className="-mt-2 text-xs text-slate">Changes apply to future games and to games still open for sign-up. Games already underway or finished keep the rules they were played under.</p>
-        <div className="grid grid-cols-3 gap-3">
-          {num("r-lownet", "Low net", rules.feeLowNetCents / 100, (n) => setRule("feeLowNetCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
-          {num("r-skins", "Skins", rules.feeSkinsCents / 100, (n) => setRule("feeSkinsCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
-          {num("r-twos", "Twos", rules.feeTwosCents / 100, (n) => setRule("feeTwosCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
-        </div>
-        <p className="-mt-2 text-xs text-slate">Entry fees per golfer, whole dollars. Set one to $0 to drop that pot.</p>
-        {num("r-min", "Golfers needed for an official game", rules.minPlayers, (n) => setRule("minPlayers", n), { min: 2, max: 60, suffix: "golfers", help: "Below this, the round is played but nothing is paid out." })}
-        {num("r-paid", "Low net places paid", Math.round(rules.paidFraction * 100), (n) => setRule("paidFraction", n / 100), { min: 5, max: 50, step: 5, suffix: "% of the field", help: "Rounded up: 25% of 10 golfers pays 3 places." })}
-        {num("r-curve", "Last paid place gets", Math.round(rules.payoutLastToFirst * 100), (n) => setRule("payoutLastToFirst", n / 100), { min: 5, max: 100, step: 5, suffix: "% of first place", help: "With 2 to 5 places paid, the standard splits are used (e.g. 50/30/20)." })}
-        <fieldset>
-          <legend className="label">Skins</legend>
-          <div className="flex gap-6">
-            {(["gross", "net"] as const).map((b) => (
-              <label key={b} className="flex min-h-11 items-center gap-2"><input type="radio" name="skinsBasis" className="h-5 w-5 accent-forest-700"
-                checked={rules.skinsBasis === b} onChange={() => setRule("skinsBasis", b)} />{b === "gross" ? "Gross" : "Net"}</label>
-            ))}
-          </div>
-          <label className="flex min-h-11 items-center justify-between gap-3">
-            <span>A skin needs a birdie or better</span>
-            <input type="checkbox" role="switch" aria-label="A skin needs a birdie or better" className="h-6 w-6 accent-forest-700"
-              checked={rules.skinsMaxToPar === -1} onChange={(e) => setRule("skinsMaxToPar", e.target.checked ? -1 : null)} />
-          </label>
-        </fieldset>
-        <label className="flex min-h-11 items-center justify-between gap-3">
-          <span><span className="block">Twos count on par 3s only</span><span className="block text-xs text-slate">Off: a 2 on any hole counts.</span></span>
-          <input type="checkbox" role="switch" aria-label="Twos count on par 3s only" className="h-6 w-6 accent-forest-700"
-            checked={rules.twosParThreesOnly} onChange={(e) => setRule("twosParThreesOnly", e.target.checked)} />
-        </label>
-        {num("r-allow", "Handicap allowance", rules.allowancePct, (n) => setRule("allowancePct", n), { min: 50, max: 100, suffix: "% of course handicap", help: "100% = full handicap. Used when the organizer locks in handicaps." })}
-        {num("r-group", "Golfers from the game in each group, at least", rules.minGolfersPerGroup, (n) => setRule("minGolfersPerGroup", n), { min: 1, max: 4, help: "Others in the group can be playing their own round." })}
-
-        <div className="rounded-xl bg-cream p-3 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="r-example" className="font-semibold text-forest-900">Example: a field of</label>
-            <input id="r-example" type="number" className="field min-h-9 w-20 py-1" min={2} max={80} value={field}
-              onChange={(e) => setField(Math.max(2, Math.min(80, Number(e.target.value) || 2)))} />
-          </div>
-          {ex.official ? (
-            <ul className="mt-2 space-y-0.5">
-              {rules.feeLowNetCents > 0 && <li><b>Low net</b> {$(ex.lowNet)}: {ex.places.map($).join(" · ")}</li>}
-              {rules.feeSkinsCents > 0 && <li><b>Skins</b> {$(ex.skins)}, split among the skins won</li>}
-              {rules.feeTwosCents > 0 && <li><b>Twos</b> {$(ex.twos)}, split among the twos made</li>}
-            </ul>
-          ) : <p className="mt-2 text-slate">Below the {rules.minPlayers}-golfer minimum: no official payouts.</p>}
-        </div>
+      <div className="space-y-2">
+        <h2 className="font-display text-xl text-forest-900">Formats</h2>
+        <p className="-mt-1 text-xs text-slate">The games your club plays, each with its own fees and payout rules. Give each game day its usual format above; the organizer can pick a different one for any week before groups are made. Changes apply to future games and games still open for sign-up. Games underway or finished keep their rules.</p>
+        <FormatsEditor formats={formats} usedBy={usedBy} onChange={(f) => setC({ ...c, settings: { ...c.settings, formats: f } })} />
       </div>
 
       <fieldset className="space-y-1">

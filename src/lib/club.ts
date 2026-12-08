@@ -20,13 +20,15 @@ export interface ClubSettings {
   /** Feature switches. Missing = on. */
   features?: Partial<Record<ClubFeature, boolean>>;
   season?: { rank_by?: RankBy };
-  /** Game rules (engine names). Publishing a change makes a new rule-set version for future and still-open games. */
-  rules?: ClubRules;
+  /** The games the club plays, each with its own rules. Publishing a change makes a new rule-set version. */
+  formats?: FormatSetting[];
 }
-export type ClubRules = Partial<Pick<RuleSet, "feeLowNetCents" | "feeSkinsCents" | "feeTwosCents" | "minPlayers" | "paidFraction"
-  | "payoutLastToFirst" | "skinsBasis" | "skinsMaxToPar" | "twosParThreesOnly" | "allowancePct" | "minGolfersPerGroup">>;
+export interface FormatSetting { key: string; name: string; rules: ClubRules }
+export type ClubRules = Partial<Pick<RuleSet, "feeLowNetCents" | "feeLowGrossCents" | "feeSkinsCents" | "feeTwosCents" | "minPlayers" | "paidFraction"
+  | "payoutLastToFirst" | "skinsBasis" | "skinsMaxToPar" | "twosParThreesOnly" | "allowancePct" | "minGolfersPerGroup" | "format">>;
 export type ClubFeature = "bets" | "team_bets" | "vegas" | "season";
-export interface GameDaySetting { day: number; name: string }
+/** format: one of the club's format keys, or null = the day's own game (not scored in the app). */
+export interface GameDaySetting { day: number; name: string; format?: string | null }
 
 export interface Club {
   id: string;

@@ -8,7 +8,8 @@ import { FieldStatus } from "@/components/FieldStatus";
 import { Avatar } from "@/components/Avatar";
 import { VenmoLink } from "@/components/VenmoLink";
 import { PlayerRow, type BetOption } from "@/components/PlayerMenu";
-import { FormatSwitch } from "@/components/Days";
+import { FormatPicker } from "@/components/FormatPicker";
+import { formatOptions, usualFormat } from "@/lib/formats";
 import { PaidCheckbox } from "@/components/PaidCheckbox";
 
 export const metadata = { title: "Who's playing" };
@@ -74,15 +75,19 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
 
       {game.format === "day_format" && (
         <section className="card space-y-3 p-5">
-          <p className="font-display text-xl text-forest-900">The {game.seriesShort} game is coming soon</p>
-          <p className="text-sm text-slate">{game.seriesShort} has its own format, which isn&apos;t in the app yet. You can still sign up. If the organizer switches this week to Sunday Game rules, groups and scoring work just like Sunday.</p>
-          {canManage && <FormatSwitch gameId={game.id} short={game.seriesShort} format="day_format" />}
+          <p className="font-display text-xl text-forest-900">{game.seriesShort}&apos;s own game this week</p>
+          <p className="text-sm text-slate">This week isn&apos;t scored in the app. You can still sign up. If the organizer picks one of the club&apos;s formats, groups, scoring and payouts all work here.</p>
+          {canManage && <FormatPicker gameId={game.id} options={formatOptions(club)} current={null} usual={usualFormat(club, game.dayOfWeek)} chosen={game.formatChosen} short={game.seriesShort} />}
         </section>
       )}
-      {game.format === "sunday_game" && game.seriesShort !== "Sunday" && (
+      {game.format === "sunday_game" && (
         <section className="card space-y-2 p-4">
-          <p className="text-sm font-semibold text-forest-900">Sunday Game rules this week</p>
-          {canManage && !game.groupsPublished && <FormatSwitch gameId={game.id} short={game.seriesShort} format="sunday_game" />}
+          <p className="text-sm"><span className="font-semibold text-forest-900">{game.formatName}</span>
+            {game.formatKey !== usualFormat(club, game.dayOfWeek) && <span className="pill ml-2 bg-gold-500 text-forest-950">this week</span>}</p>
+          <p className="text-xs text-slate">{game.formatSummary}</p>
+          {canManage && !game.groupsPublished && game.state !== "finalized" && (
+            <FormatPicker gameId={game.id} options={formatOptions(club)} current={game.formatKey} usual={usualFormat(club, game.dayOfWeek)} chosen={game.formatChosen} short={game.seriesShort} compact />
+          )}
         </section>
       )}
 

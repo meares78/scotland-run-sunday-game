@@ -7,12 +7,12 @@ const sr: ClubConfig = {
   timeZone: "America/New_York",
   settings: {
     branding: { club_name: "Scotland Run", app_name: "Sunday Game", full_name: "Scotland Run Sunday Game", description: "Sign-ups and payouts." },
-    game_days: [{ day: 2, name: "Tuesday Game" }, { day: 5, name: "Friday Game" }, { day: 6, name: "Saturday Game" }, { day: 0, name: "Sunday Game" }],
+    game_days: [{ day: 2, name: "Tuesday Game", format: null }, { day: 5, name: "Friday Game", format: null }, { day: 6, name: "Saturday Game", format: null }, { day: 0, name: "Sunday Game", format: "sunday-game" }],
     main_day: 0,
     features: { bets: true, team_bets: true, vegas: true, season: true },
     season: { rank_by: "winnings" },
-    rules: { feeLowNetCents: 2000, feeSkinsCents: 1000, feeTwosCents: 1000, minPlayers: 8, paidFraction: 0.25, payoutLastToFirst: 0.25,
-      skinsBasis: "gross", skinsMaxToPar: null, twosParThreesOnly: false, allowancePct: 100, minGolfersPerGroup: 2 },
+    formats: [{ key: "sunday-game", name: "Sunday Game", rules: { format: { kind: "stroke" }, feeLowNetCents: 2000, feeSkinsCents: 1000, feeTwosCents: 1000, minPlayers: 8,
+      paidFraction: 0.25, payoutLastToFirst: 0.25, skinsBasis: "gross", skinsMaxToPar: null, twosParThreesOnly: false, allowancePct: 100, minGolfersPerGroup: 2 } }],
   },
 };
 
@@ -61,7 +61,7 @@ describe("diffClubConfig", () => {
       timeZone: "America/Chicago",
       settings: {
         ...sr.settings, main_day: 3, features: { ...sr.settings.features, vegas: false }, branding: { ...sr.settings.branding, club_name: "Scotland Run GC" },
-        game_days: [{ day: 3, name: "Hump Day" }, { day: 5, name: "Friday Game" }, { day: 6, name: "Saturday" }, { day: 0, name: "Sunday Game" }],
+        game_days: [{ day: 3, name: "Hump Day", format: null }, { day: 5, name: "Friday Game", format: null }, { day: 6, name: "Saturday", format: null }, { day: 0, name: "Sunday Game", format: "sunday-game" }],
       },
     };
     expect(diffClubConfig(sr, draft, series)).toEqual([
@@ -81,32 +81,46 @@ describe("diffClubConfig", () => {
 
 describe("game rules", () => {
   it("refuses rules it can't apply", () => {
-    const r = validateClubConfig({ ...sr, settings: { ...sr.settings, rules: { feeLowNetCents: 2050, unitCents: 500, allowancePct: 40, paidFraction: 0.9, skinsMaxToPar: 0 } } }, [SUN]);
+    const bad = (rules: object) => ({ ...sr, settings: { ...sr.settings, formats: [{ key: "sunday-game", name: "Sunday Game", rules }] } });
+    const r = validateClubConfig(bad({ feeLowNetCents: 2050, unitCents: 500, allowancePct: 40, paidFraction: 0.9, skinsMaxToPar: 0 }), [SUN]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors).toEqual(expect.arrayContaining([
       "Entry fees are whole dollars from $0 to $1,000.", "Unknown rule: unitCents.", "Handicap allowance must be 50% to 100%.",
       "Places paid must be 5% to 50% of the field.", "Skins either need a birdie or better, or any score can win.",
     ]));
-    const zero = validateClubConfig({ ...sr, settings: { ...sr.settings, rules: { feeLowNetCents: 0, feeSkinsCents: 0, feeTwosCents: 0 } } }, [SUN]);
+    const zero = validateClubConfig(bad({ feeLowNetCents: 0, feeSkinsCents: 0, feeTwosCents: 0 }), [SUN]);
     expect(!zero.ok && zero.errors).toContain("At least one entry fee must be more than $0.");
+    const gross = validateClubConfig(bad({ format: { kind: "stableford", basis: "net" }, feeLowGrossCents: 1000 }), [SUN]);
+    expect(!gross.ok && gross.errors).toContain("A low gross pot goes with low net only.");
+    const balls = validateClubConfig(bad({ format: { kind: "better_ball", teamSize: 2, ballsCount: 3, basis: "net" } }), [SUN]);
+    expect(!balls.ok && balls.errors).toContain("Balls that count must be 1 to the team size.");
   });
   it("fills in defaults for rules a club hasn't set", () => {
     expect(fullRules({ feeLowNetCents: 3000 })).toMatchObject({ feeLowNetCents: 3000, feeSkinsCents: 1000, allowancePct: 100, minGolfersPerGroup: 2, skinsMaxToPar: null });
   });
   it("describes rule changes in words", () => {
-    const draft: ClubConfig = { ...sr, settings: { ...sr.settings, rules: { ...sr.settings.rules, feeLowNetCents: 2500, allowancePct: 90, skinsMaxToPar: -1, paidFraction: 0.3 } } };
+    const sun = sr.settings.formats![0];
+    const draft: ClubConfig = { ...sr, settings: { ...sr.settings,
+      game_days: sr.settings.game_days!.map((d) => (d.day === 6 ? { ...d, format: "sat" } : d)),
+      formats: [{ ...sun, rules: { ...sun.rules, feeLowNetCents: 2500, allowancePct: 90, skinsMaxToPar: -1, paidFraction: 0.3 } },
+        { key: "sat", name: "Saturday Stableford", rules: { format: { kind: "stableford", basis: "net" }, feeTwosCents: 0 } }] } };
     expect(diffClubConfig(sr, draft, series)).toEqual([
-      { what: "Low net entry", from: "$20", to: "$25" },
-      { what: "Places paid", from: "25% of the field", to: "30% of the field" },
-      { what: "Skins need a birdie", from: "No", to: "Yes" },
-      { what: "Handicap allowance", from: "100%", to: "90%" },
+      { what: "Saturday format", from: "Its own game (not in the app)", to: "Saturday Stableford" },
+      { what: "Sunday Game: main entry", from: "$20", to: "$25" },
+      { what: "Sunday Game: places paid", from: "25% of the field", to: "30% of the field" },
+      { what: "Sunday Game: skins need a birdie", from: "No", to: "Yes" },
+      { what: "Sunday Game: handicap allowance", from: "100%", to: "90%" },
+      { what: "New format: Saturday Stableford", from: "—", to: "Net Stableford · skins" },
     ]);
   });
   it("works out an example payout like the real results do", () => {
-    const e = examplePayout(sr.settings.rules, 12);
+    const e = examplePayout(sr.settings.formats![0].rules, 12);
     expect(e).toMatchObject({ official: true, lowNet: 24000, skins: 12000, twos: 12000 });
     expect(e.places).toHaveLength(3);
     expect(e.places.reduce((a, b) => a + b, 0)).toBe(24000);
-    expect(examplePayout(sr.settings.rules, 6).official).toBe(false);
+    expect(examplePayout(sr.settings.formats![0].rules, 6).official).toBe(false);
+    const team = examplePayout({ format: { kind: "better_ball", teamSize: 2, ballsCount: 1, basis: "net" } }, 16);
+    expect(team.teams).toBe(8);
+    expect(team.places).toHaveLength(2);   // 25% of 8 teams
   });
 });

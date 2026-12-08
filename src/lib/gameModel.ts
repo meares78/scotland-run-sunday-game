@@ -57,6 +57,8 @@ export interface GroupInfo {
   published: boolean;
   members: string[];
   scorekeeperId: string | null;
+  /** 2-man better ball: which pair each member is in (1, 2…); missing = not paired yet. */
+  teams: Record<string, number | null>;
 }
 
 export interface HoleScore { gross: number; version: number }
@@ -73,7 +75,9 @@ export interface Card {
 
 export interface GameDay {
   game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null;
-    format: "sunday_game" | "day_format"; seriesShort: string };
+    format: "sunday_game" | "day_format"; seriesShort: string;
+    /** The club format it's played as, and whether the organizer picked it for this week. */
+    formatKey: string | null; formatName: string | null; formatChosen: boolean; dayOfWeek: number };
   userId: string;
   isAdmin: boolean;
   canManage: boolean;
@@ -127,7 +131,29 @@ export function competitionInput(day: GameDay): Participant[] {
       status: f.status as Participant["status"],
       playingHandicap: day.snapshots[f.golfer.id].playing_handicap,
       gross: day.holes.map((h) => day.cards[f.golfer.id]?.scores[h.number - 1]?.gross ?? null),
+      team: teamKeyFor(day, f.golfer.id),
     }));
+}
+
+/** Better ball: the golfer's team. 4-man = their group; 2-man = their pair in the group. Null = no team yet. */
+export function teamKeyFor(day: GameDay, golferId: string): string | null {
+  const f = day.rules.format;
+  if (f?.kind !== "better_ball") return null;
+  const g = day.groups.find((x) => x.members.includes(golferId));
+  if (!g) return null;
+  if (f.teamSize === 4) return g.id;
+  const t = g.teams[golferId];
+  return t ? `${g.id}:${t}` : null;
+}
+
+/** Plain-words description of a format's game and pots, e.g. "Net Stableford · skins". */
+export function formatSummary(r: Partial<RuleSet>): string {
+  const f = r.format ?? { kind: "stroke" as const };
+  const main = f.kind === "stableford" ? `${f.basis === "net" ? "Net" : "Gross"} Stableford`
+    : f.kind === "better_ball" ? `${f.teamSize}-man better ball (${f.basis}${f.teamSize === 4 ? `, ${f.ballsCount} ball${f.ballsCount === 1 ? "" : "s"} count` : ""})`
+    : "Low net";
+  return [main, (r.feeLowGrossCents ?? 0) > 0 ? "low gross" : "", (r.feeSkinsCents ?? 0) > 0 ? "skins" : "", (r.feeTwosCents ?? 0) > 0 ? "twos" : ""]
+    .filter(Boolean).join(" · ");
 }
 
 export function liveCompetition(day: GameDay): CompetitionResult | null {

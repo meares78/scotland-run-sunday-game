@@ -5,7 +5,7 @@ import { HandicapInput } from "@/components/HandicapInput";
 import { formatHandicap, parseHandicapIndex } from "@/engine/handicap";
 import type { Hole } from "@/engine/competition";
 import { buildSnapshot, type Tee } from "@/lib/gameModel";
-import { addGolfer, moveGolfer, saveHandicaps, setGolferStatus, updateGroup, type Result } from "../../../gameActions";
+import { addGolfer, moveGolfer, saveHandicaps, setGolferStatus, setTeam, updateGroup, type Result } from "../../../gameActions";
 
 function useRunner() {
   const [pending, start] = useTransition();
@@ -133,11 +133,13 @@ export interface GroupEdit {
   teeTime: string;
   startHole: number;
   keeperId: string | null;
-  members: { id: string; name: string; ph: number | null; ownGroup: boolean }[];
+  members: { id: string; name: string; ph: number | null; ownGroup: boolean; team?: number | null }[];
 }
 
-export function GroupsEditor({ gameId, groups, ungrouped }: {
+export function GroupsEditor({ gameId, groups, ungrouped, pairs = false }: {
   gameId: string; groups: GroupEdit[]; ungrouped: { id: string; name: string; ownGroup: boolean; note: string | null }[];
+  /** 2-man better ball: pick each golfer's pair within the group. */
+  pairs?: boolean;
 }) {
   const { pending, error, run } = useRunner();
   const names = useMemo(() => groups.map((g) => ({ id: g.id, name: g.name })), [groups]);
@@ -197,6 +199,14 @@ export function GroupsEditor({ gameId, groups, ungrouped }: {
                     <span className="ml-2 text-sm text-slate">{m.ph == null ? "" : formatHandicap(m.ph)}</span>
                     {m.ownGroup && <span className="ml-2 pill bg-gold-100 text-forest-950">own group</span>}
                   </span>
+                  {pairs && (
+                    <select className={`shrink-0 rounded-lg border px-2 py-1.5 text-sm ${m.team ? "border-line bg-paper" : "border-birdie bg-gold-100"}`}
+                      aria-label={`Team for ${m.name}`} value={m.team ?? ""} disabled={pending}
+                      onChange={(e) => e.target.value && run(() => setTeam(gameId, m.id, Number(e.target.value)))}>
+                      {!m.team && <option value="">Pair?</option>}
+                      {[1, 2].map((t) => <option key={t} value={t}>{t === 1 ? "Team A" : "Team B"}</option>)}
+                    </select>
+                  )}
                   <select className="shrink-0 rounded-lg border border-line bg-paper px-2 py-1.5 text-sm" aria-label={`Move ${m.name}`} value={g.id} disabled={pending}
                     onChange={(e) => run(() => moveGolfer(gameId, m.id, e.target.value))}>
                     {names.map((n) => <option key={n.id} value={n.id}>{n.id === g.id ? n.name : `→ ${n.name}`}</option>)}

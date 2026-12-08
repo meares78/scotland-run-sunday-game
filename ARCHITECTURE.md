@@ -102,6 +102,16 @@ practical. Don't rewrite the app; take the least disruptive path below.
   (old ones untouched), every day that used the old rules moves to it, and so
   do games still `registration_open`; games past sign-up keep theirs. The
   handicap allowance is now applied when handicaps are locked in.
+- **Formats** (migration 24, engine `formats-1`): `settings.formats`
+  (`[{key, name, rules}]`; `rules.format` = stroke | stableford (net/gross) |
+  better_ball (2 or 4 man, 1-4 balls count, net/gross); `feeLowGrossCents`
+  beside low net; fee 0 = pot not played) and `game_days[].format` (a key, or
+  null = the day's own game, not scored in the app). Each format's rules are
+  versioned rule sets keyed by `format_key`. `set_game_format()` lets the
+  organizer pick any format for one week until groups are out
+  (`games.format_chosen`). 2-man pairs are `group_members.team`; 4-man teams
+  are the group. Engine: low net + low gross never pays one golfer twice (they
+  keep the bigger; money cascades); teams are paid places by share of teams.
 - **Adding a setting:** add it to `ClubSettings` (`src/lib/club.ts`), the
   validator and `diffClubConfig`, `private.check_club_settings`, the form, and
   read it where it's used.

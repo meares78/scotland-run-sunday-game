@@ -3,7 +3,9 @@ import { getLatestResults, getSeries, getUpcomingGames, getViewer, type GameSumm
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
 import { FieldStatus } from "@/components/FieldStatus";
-import { DayPicker, FormatSwitch, HomeGameButton } from "@/components/Days";
+import { DayPicker, HomeGameButton } from "@/components/Days";
+import { FormatPicker } from "@/components/FormatPicker";
+import { formatOptions, usualFormat, type FormatOption } from "@/lib/formats";
 import { AlertPrompt } from "@/components/AlertPrompt";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
@@ -86,8 +88,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {next ? (
         next.format === "sunday_game"
-          ? <GameCard game={next} short={current.short_name} switched={current.default_format === "day_format"} canManage={isAdmin || next.organizer?.id === userId} />
-          : <DayPlaceholder game={next} short={current.short_name} canManage={isAdmin || next.organizer?.id === userId} />
+          ? <GameCard game={next} short={current.short_name} options={formatOptions(club)} usual={usualFormat(club, next.dayOfWeek)} canManage={isAdmin || next.organizer?.id === userId} />
+          : <DayPlaceholder game={next} short={current.short_name} options={formatOptions(club)} usual={usualFormat(club, next.dayOfWeek)} canManage={isAdmin || next.organizer?.id === userId} />
       ) : (
         <p className="card p-5">No upcoming {current.short_name} games yet.</p>
       )}
@@ -119,7 +121,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
 }
 
-function GameCard({ game, short, switched, canManage }: { game: GameSummary; short: string; switched: boolean; canManage: boolean }) {
+function GameCard({ game, short, options, usual, canManage }: { game: GameSummary; short: string; options: FormatOption[]; usual: string | null; canManage: boolean }) {
   const isGameDay = game.game_date === todayEastern();
   return (
     <section className="card overflow-hidden" aria-labelledby="next-game">
@@ -129,7 +131,11 @@ function GameCard({ game, short, switched, canManage }: { game: GameSummary; sho
         <p className="mt-1 text-sm text-forest-100">
           {game.state === "finalized" ? "Final results are in" : game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at)}` : "Registration closed"}
         </p>
-        {switched && <p className="mt-2 inline-block rounded-full bg-gold-500 px-3 py-1 text-xs font-bold text-forest-950">Sunday Game rules this week</p>}
+        {game.formatName && (
+          <p className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${game.formatKey !== usual ? "bg-gold-500 text-forest-950" : "bg-forest-900 text-forest-100"}`}>
+            {game.formatName}{game.formatKey !== usual ? " this week" : ""} · {game.formatSummary}
+          </p>
+        )}
       </div>
       <div className="space-y-4 p-5">
         <div className="flex items-center gap-2">
@@ -150,7 +156,9 @@ function GameCard({ game, short, switched, canManage }: { game: GameSummary; sho
           </div>
         </dl>
         {!game.organizer && game.state !== "finalized" && <OrganizeButton gameId={game.id} />}
-        {switched && canManage && !game.groupsPublished && <FormatSwitch gameId={game.id} short={short} format="sunday_game" />}
+        {canManage && !game.groupsPublished && game.state !== "finalized" && (
+          <FormatPicker gameId={game.id} options={options} current={game.formatKey} usual={usual} chosen={game.formatChosen} short={short} />
+        )}
         {game.state === "finalized" && (
           <Link href={`/games/${game.id}/results`} className="btn-primary w-full">🏆 See results</Link>
         )}
@@ -160,7 +168,7 @@ function GameCard({ game, short, switched, canManage }: { game: GameSummary; sho
   );
 }
 
-function DayPlaceholder({ game, short, canManage }: { game: GameSummary; short: string; canManage: boolean }) {
+function DayPlaceholder({ game, short, options, usual, canManage }: { game: GameSummary; short: string; options: FormatOption[]; usual: string | null; canManage: boolean }) {
   return (
     <section className="card overflow-hidden">
       <div className="bg-forest-800 px-5 py-4 text-white">
@@ -170,15 +178,15 @@ function DayPlaceholder({ game, short, canManage }: { game: GameSummary; short: 
       <div className="space-y-4 p-5">
         <div className="rounded-xl bg-cream p-4 text-center">
           <p className="text-2xl" aria-hidden>⛳</p>
-          <p className="font-display text-xl text-forest-900">The {short} game is coming soon</p>
-          <p className="mt-1 text-sm text-slate">{short} has its own format, which isn&apos;t in the app yet. If the organizer switches this week to Sunday Game rules, sign-ups, groups and scoring work here just like Sunday.</p>
+          <p className="font-display text-xl text-forest-900">{short}&apos;s own game this week</p>
+          <p className="mt-1 text-sm text-slate">This week isn&apos;t scored in the app. If the organizer picks one of the club&apos;s formats, sign-ups, groups, scoring and payouts all work here.</p>
         </div>
         <div className="flex items-center justify-between rounded-xl bg-cream p-3 text-sm">
           <span className="text-slate">Organizer</span>
           <span className="font-semibold">{game.organizer ? fullName(game.organizer) : "Not yet"}</span>
         </div>
         {!game.organizer && <OrganizeButton gameId={game.id} />}
-        {canManage && <FormatSwitch gameId={game.id} short={short} format="day_format" />}
+        {canManage && <FormatPicker gameId={game.id} options={options} current={null} usual={usual} chosen={game.formatChosen} short={short} />}
       </div>
     </section>
   );

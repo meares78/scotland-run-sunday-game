@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getClub } from "@/lib/club";
 import { getGameDay } from "@/lib/gameDay";
-import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase } from "@/lib/gameModel";
+import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase, teamKeyFor } from "@/lib/gameModel";
 import { parseHandicapIndex } from "@/engine/handicap";
 import { dollars } from "@/engine/money";
 import { formatGameDate } from "@/lib/format";
@@ -191,8 +191,10 @@ export async function makeGroups(gameId: string): Promise<Result> {
       if (error) return fail(error);
       const members = players.slice(k, k + sizes[gi]);
       k += sizes[gi];
+      // 2-man better ball: pair them in order (organizer can change the pairs)
+      const pairs = day.rules.format?.kind === "better_ball" && day.rules.format.teamSize === 2;
       const { error: mErr } = await supabase.from("group_members")
-        .insert(members.map((u, pos) => ({ group_id: g.id, game_id: gameId, user_id: u, position: pos })));
+        .insert(members.map((u, pos) => ({ group_id: g.id, game_id: gameId, user_id: u, position: pos, ...(pairs ? { team: Math.floor(pos / 2) + 1 } : {}) })));
       if (mErr) return fail(mErr);
       const keeper = members.includes(me) ? me : members[0];
       const { error: kErr } = await supabase.from("scorekeeper_assignments").insert({ group_id: g.id, user_id: keeper });
@@ -224,7 +226,7 @@ export async function moveGolfer(gameId: string, userId: string, toGroupId: stri
       const { supabase } = await viewer();
       const { data, error } = await supabase.from("groups").insert({ game_id: gameId, name: `Group ${n}`, position: n, start_hole: 1 }).select("id").single();
       if (error) return fail(error);
-      day.groups.push({ id: data.id, name: `Group ${n}`, position: n, tee_time: null, start_hole: 1, published: false, members: [], scorekeeperId: null });
+      day.groups.push({ id: data.id, name: `Group ${n}`, position: n, tee_time: null, start_hole: 1, published: false, members: [], scorekeeperId: null, teams: {} });
       toGroupId = data.id;
     }
     const target = day.groups.find((g) => g.id === toGroupId);
@@ -280,6 +282,20 @@ export async function updateGroup(gameId: string, groupId: string, patch: { teeT
   }) as Promise<Result>;
 }
 
+/** 2-man better ball: put a golfer in pair 1, 2… within their group (before groups go out). */
+export async function setTeam(gameId: string, userId: string, team: number): Promise<Result> {
+  return guard(async () => {
+    const day = await managed(gameId);
+    if (phase(day) !== "setup") return fail("Take the groups back before changing teams.");
+    const g = day.groups.find((x) => x.members.includes(userId));
+    if (!g) return fail("Put the golfer in a group first.");
+    const { supabase } = await viewer();
+    const { error } = await supabase.from("group_members").update({ team: Math.min(4, Math.max(1, Math.round(team))) }).eq("group_id", g.id).eq("user_id", userId);
+    if (error) return fail(error);
+    return ok();
+  }) as Promise<Result>;
+}
+
 export async function publishGroups(gameId: string): Promise<Result> {
   return guard(async () => {
     const day = await managed(gameId);
@@ -295,6 +311,22 @@ export async function publishGroups(gameId: string): Promise<Result> {
     const minPerGroup = day.rules.minGolfersPerGroup ?? MIN_GAME_GOLFERS_PER_GROUP;
     const tooSmall = used.filter((g) => g.members.filter(isActive).length < minPerGroup);
     if (tooSmall.length) return fail(`Every group needs at least ${minPerGroup} golfers from the game (${tooSmall.map((g) => g.name).join(", ")} ${tooSmall.length === 1 ? "has" : "have"} fewer).`);
+    // better ball: every team needs enough golfers for the balls that count
+    const bb = day.rules.format?.kind === "better_ball" ? day.rules.format : null;
+    if (bb) {
+      const teams = new Map<string, string[]>();
+      for (const f of active) {
+        const key = teamKeyFor(day, f.golfer.id);
+        if (!key) return fail(`Pair everyone up first (${f.golfer.first_name} isn't in a pair).`);
+        teams.set(key, [...(teams.get(key) ?? []), f.golfer.first_name]);
+      }
+      const short = [...teams.values()].filter((t) => t.length < bb.ballsCount);
+      if (short.length) return fail(`Each team needs at least ${bb.ballsCount} golfer${bb.ballsCount === 1 ? "" : "s"} (${short.map((t) => t.join(" & ")).join("; ")} ${short.length === 1 ? "is" : "are"} short).`);
+      if (bb.teamSize === 2) {
+        const big = [...teams.values()].filter((t) => t.length > 3);
+        if (big.length) return fail(`A 2-man team can't have more than 3 golfers (${big.map((t) => t.join(" & ")).join("; ")}).`);
+      }
+    }
     const noKeeper = used.filter((g) => !g.scorekeeperId || !g.members.includes(g.scorekeeperId));
     if (noKeeper.length) return fail(`Pick a scorekeeper for ${noKeeper.map((g) => g.name).join(", ")}.`);
 

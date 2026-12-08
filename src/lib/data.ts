@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { todayEastern } from "@/lib/format";
 import { dbFail, isExpiredSession } from "@/lib/dbError";
 import { getClub } from "@/lib/club";
+import { formatSummary } from "@/lib/gameModel";
+import type { RuleSet } from "@/engine/competition";
 
 export type GameState =
   | "registration_open" | "registration_closed" | "groups_published" | "ready_to_play"
@@ -50,6 +52,13 @@ export interface GameSummary {
   seriesId: string;
   seriesShort: string;
   format: GameFormat;
+  /** The club format this game is played as (when scored in the app), e.g. "Saturday Stableford". */
+  formatKey: string | null;
+  formatName: string | null;
+  formatSummary: string;
+  /** The organizer picked this week's format (otherwise it follows the day's usual one). */
+  formatChosen: boolean;
+  dayOfWeek: number;
 }
 
 export const getViewer = cache(async () => {
@@ -71,8 +80,8 @@ export const getViewer = cache(async () => {
 });
 
 const GAME_SELECT = `
-  id, game_date, state, registration_closes_at, is_demo, format, series_id, game_series ( short_name ),
-  rule_sets ( min_players ),
+  id, game_date, state, registration_closes_at, is_demo, format, format_chosen, series_id, game_series ( short_name, day_of_week ),
+  rule_sets ( min_players, name, format_key, config ),
   registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   groups ( published )
@@ -80,8 +89,8 @@ const GAME_SELECT = `
 
 type RawGame = {
   id: string; game_date: string; state: GameState; registration_closes_at: string; is_demo: boolean;
-  format: GameFormat; series_id: string; game_series: { short_name: string } | null;
-  rule_sets: { min_players: number } | null;
+  format: GameFormat; format_chosen: boolean; series_id: string; game_series: { short_name: string; day_of_week: number } | null;
+  rule_sets: { min_players: number; name: string; format_key: string; config: Partial<RuleSet> | null } | null;
   registrations: { status: "registered" | "withdrawn"; user_id: string; has_own_group: boolean; group_note: string | null; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
   groups: { published: boolean }[];
@@ -110,6 +119,11 @@ function summarize(g: RawGame, userId: string): GameSummary {
     seriesId: g.series_id,
     seriesShort: g.game_series?.short_name ?? "Sunday",
     format: g.format,
+    formatKey: g.format === "sunday_game" ? g.rule_sets?.format_key ?? null : null,
+    formatName: g.format === "sunday_game" ? g.rule_sets?.name ?? null : null,
+    formatSummary: g.format === "sunday_game" ? formatSummary(g.rule_sets?.config ?? {}) : "",
+    formatChosen: g.format_chosen,
+    dayOfWeek: g.game_series?.day_of_week ?? 0,
   };
 }
 

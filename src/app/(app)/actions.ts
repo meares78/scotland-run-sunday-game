@@ -151,21 +151,12 @@ export async function setHomeSeries(seriesId: string): Promise<ActionResult> {
 }
 
 /**
- * Organizer/admin: play this week's Tue/Fri/Sat game with Sunday Game rules (or switch back).
- * Only before groups go out, so nobody's handicaps or groups are affected mid-setup.
+ * Organizer/admin: pick this week's format (any of the club's formats), the day's own game (null), or go back
+ * to the day's usual format. Only until groups go out; checked again in the database.
  */
-export async function setGameFormat(gameId: string, format: "sunday_game" | "day_format"): Promise<ActionResult> {
+export async function setGameFormat(gameId: string, format: string | null, followDay = false): Promise<ActionResult> {
   const { supabase } = await viewer();
-  const { data: game } = await supabase.from("games").select("state, game_series ( default_format )").eq("id", gameId).single();
-  if (!game) return { ok: false, error: "Game not found." };
-  if ((game.game_series as unknown as { default_format: string } | null)?.default_format === "sunday_game") {
-    return { ok: false, error: "Sunday games always use Sunday Game rules." };
-  }
-  if (!["registration_open", "registration_closed"].includes(game.state)) {
-    return { ok: false, error: "Groups are already out, so the format can't change now." };
-  }
-  const { data, error } = await supabase.from("games").update({ format }).eq("id", gameId).select("id");
+  const { error } = await supabase.rpc("set_game_format", { p_game: gameId, p_format: format, p_follow_day: followDay });
   if (error) return { ok: false, error: friendly(error.message) };
-  if (!data?.length) return { ok: false, error: "Only this game's organizer or an admin can change its format." };
   return done();
 }

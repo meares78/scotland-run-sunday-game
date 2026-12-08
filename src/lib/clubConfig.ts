@@ -3,7 +3,9 @@
  * Pure functions, shared by the admin screen and (later) the Claude setup assistant, so both
  * propose changes the same way. The database repeats these checks (private.check_club_settings).
  */
-import type { ClubFeature, ClubRules, ClubSettings, GameDaySetting } from "@/lib/club";
+import type { ClubFeature, ClubRules, ClubSettings, FormatSetting, GameDaySetting } from "@/lib/club";
+import type { FormatSpec } from "@/engine/competition";
+import { formatSummary } from "@/lib/gameModel";
 import { SUNDAY_GAME_RULES } from "@/engine/competition";
 import { paidPositions, payoutWeights } from "@/engine/payouts";
 import { allocate } from "@/engine/money";
@@ -56,7 +58,7 @@ export const TIME_ZONES: { id: string; label: string }[] = [
 
 const LIMITS = { club_name: 60, app_name: 30, full_name: 80, description: 200 } as const;
 const BRANDING_KEYS = Object.keys(LIMITS) as (keyof typeof LIMITS)[];
-const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season", "rules"];
+const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season", "formats"];
 
 // ------------------------------------------------------------------ game rules
 /** Every editable rule with its value filled in (the engine's defaults where a club hasn't said). */
@@ -64,10 +66,42 @@ export type FullRules = Required<Omit<ClubRules, "skinsMaxToPar">> & { skinsMaxT
 export function fullRules(r: ClubRules | undefined): FullRules {
   const d = SUNDAY_GAME_RULES;
   return {
-    feeLowNetCents: d.feeLowNetCents, feeSkinsCents: d.feeSkinsCents, feeTwosCents: d.feeTwosCents, minPlayers: d.minPlayers,
+    feeLowNetCents: d.feeLowNetCents, feeLowGrossCents: 0, feeSkinsCents: d.feeSkinsCents, feeTwosCents: d.feeTwosCents, minPlayers: d.minPlayers,
     paidFraction: d.paidFraction, payoutLastToFirst: d.payoutLastToFirst, skinsBasis: d.skinsBasis, skinsMaxToPar: d.skinsMaxToPar,
-    twosParThreesOnly: d.twosParThreesOnly, allowancePct: 100, minGolfersPerGroup: 2, ...(r ?? {}),
+    twosParThreesOnly: d.twosParThreesOnly, allowancePct: 100, minGolfersPerGroup: 2, format: { kind: "stroke" }, ...(r ?? {}),
   };
+}
+
+/** The game types an admin can pick, in plain words. */
+export const GAME_TYPES: { key: string; label: string; spec: FormatSpec }[] = [
+  { key: "stroke", label: "Low net (stroke play)", spec: { kind: "stroke" } },
+  { key: "stableford-net", label: "Stableford, net", spec: { kind: "stableford", basis: "net" } },
+  { key: "stableford-gross", label: "Stableford, gross", spec: { kind: "stableford", basis: "gross" } },
+  { key: "bb2-net", label: "2-man better ball, net", spec: { kind: "better_ball", teamSize: 2, ballsCount: 1, basis: "net" } },
+  { key: "bb2-gross", label: "2-man better ball, gross", spec: { kind: "better_ball", teamSize: 2, ballsCount: 1, basis: "gross" } },
+  { key: "bb4-net", label: "4-man better ball, net", spec: { kind: "better_ball", teamSize: 4, ballsCount: 1, basis: "net" } },
+  { key: "bb4-gross", label: "4-man better ball, gross", spec: { kind: "better_ball", teamSize: 4, ballsCount: 1, basis: "gross" } },
+];
+export function gameTypeKey(f: FormatSpec | undefined): string {
+  const x = f ?? { kind: "stroke" };
+  if (x.kind === "stroke") return "stroke";
+  if (x.kind === "stableford") return `stableford-${x.basis}`;
+  return `bb${x.teamSize}-${x.basis}`;
+}
+
+function checkFormatSpec(v: unknown, errors: string[]): FormatSpec | undefined {
+  if (!isObj(v)) { errors.push("Unknown game type."); return undefined; }
+  if (v.kind === "stroke" && Object.keys(v).length === 1) return { kind: "stroke" };
+  if (v.kind === "stableford" && (v.basis === "net" || v.basis === "gross") && Object.keys(v).length === 2) return { kind: "stableford", basis: v.basis };
+  if (v.kind === "better_ball") {
+    if (v.basis !== "net" && v.basis !== "gross") { errors.push("Better ball is net or gross."); return undefined; }
+    if (v.teamSize !== 2 && v.teamSize !== 4) { errors.push("Better ball teams are 2 or 4 golfers."); return undefined; }
+    if (!intIn(v.ballsCount, 1, v.teamSize)) { errors.push("Balls that count must be 1 to the team size."); return undefined; }
+    for (const k of Object.keys(v)) if (!["kind", "basis", "teamSize", "ballsCount"].includes(k)) errors.push(`Unknown game setting: ${k}.`);
+    return { kind: "better_ball", teamSize: v.teamSize, ballsCount: v.ballsCount as number, basis: v.basis };
+  }
+  errors.push("Unknown game type.");
+  return undefined;
 }
 const RULE_KEYS = Object.keys(fullRules(undefined)) as (keyof FullRules)[];
 const intIn = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
@@ -79,7 +113,8 @@ function checkRules(r: unknown, errors: string[]): ClubRules | undefined {
   for (const [k, v] of Object.entries(r)) {
     if (!RULE_KEYS.includes(k as keyof FullRules)) { errors.push(`Unknown rule: ${k}.`); continue; }
     switch (k) {
-      case "feeLowNetCents": case "feeSkinsCents": case "feeTwosCents":
+      case "format": { const f = checkFormatSpec(v, errors); if (f) out.format = f; break; }
+      case "feeLowNetCents": case "feeLowGrossCents": case "feeSkinsCents": case "feeTwosCents":
         if (!intIn(v, 0, 100000) || (v as number) % 100 !== 0) errors.push("Entry fees are whole dollars from $0 to $1,000.");
         else out[k] = v as number;
         break;
@@ -94,19 +129,52 @@ function checkRules(r: unknown, errors: string[]): ClubRules | undefined {
     }
   }
   const f = fullRules(out);
-  if (f.feeLowNetCents + f.feeSkinsCents + f.feeTwosCents <= 0) errors.push("At least one entry fee must be more than $0.");
+  if (f.feeLowNetCents + f.feeLowGrossCents + f.feeSkinsCents + f.feeTwosCents <= 0) errors.push("At least one entry fee must be more than $0.");
+  if (f.format.kind !== "stroke" && f.feeLowGrossCents > 0) errors.push("A low gross pot goes with low net only.");
   return out;
 }
 
-/** What a field of `golfers` pays out under these rules: pots and the low-net places. */
+function checkFormats(v: unknown, errors: string[]): FormatSetting[] | undefined {
+  if (!Array.isArray(v) || v.length === 0) { errors.push("Add at least one format."); return undefined; }
+  if (v.length > 12) errors.push("At most 12 formats.");
+  const out: FormatSetting[] = [];
+  for (const f of v) {
+    if (!isObj(f)) { errors.push("Each format must be an object."); continue; }
+    for (const k of Object.keys(f)) if (!["key", "name", "rules"].includes(k)) errors.push(`Unknown format setting: ${k}.`);
+    const key = typeof f.key === "string" ? f.key : "";
+    const name = typeof f.name === "string" ? f.name.trim().replace(/\s+/g, " ") : "";
+    if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(key)) errors.push("Each format needs a short key (letters, numbers, dashes).");
+    else if (out.some((x) => x.key === key)) errors.push(`Two formats share the key ${key}.`);
+    if (!name) errors.push("Each format needs a name.");
+    else if (name.length > 40) errors.push(`${name}: the name is too long (40 characters at most).`);
+    else if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) errors.push(`Two formats are called ${name}.`);
+    const rules = checkRules(f.rules ?? {}, errors) ?? {};
+    out.push({ key, name, rules });
+  }
+  return out;
+}
+
+/** A format key from a name: "Saturday Stableford" -> "saturday-stableford" (unique among `taken`). */
+export function formatKeyFor(name: string, taken: string[]): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 26) || "format";
+  let k = base, n = 2;
+  while (taken.includes(k)) k = `${base}-${n++}`;
+  return k;
+}
+
+/** What a field of `golfers` pays out under these rules: pots and the main pot's places (teams for better ball). */
 export function examplePayout(r: ClubRules | undefined, golfers: number) {
   const f = fullRules(r);
-  const lowNet = golfers * f.feeLowNetCents;
-  const places = paidPositions(golfers, f.paidFraction);
+  const lowNet = golfers * f.feeLowNetCents, lowGross = golfers * f.feeLowGrossCents;
+  const teams = f.format.kind === "better_ball" ? Math.floor(golfers / f.format.teamSize) : golfers;
+  const places = paidPositions(teams, f.paidFraction);
+  const grossPlaces = paidPositions(golfers, f.paidFraction);
   return {
     official: golfers >= f.minPlayers,
-    lowNet, skins: golfers * f.feeSkinsCents, twos: golfers * f.feeTwosCents,
+    teams: f.format.kind === "better_ball" ? teams : null,
+    lowNet, lowGross, skins: golfers * f.feeSkinsCents, twos: golfers * f.feeTwosCents,
     places: allocate(lowNet, payoutWeights(places, f.payoutLastToFirst), SUNDAY_GAME_RULES.unitCents),
+    grossPlaces: lowGross ? allocate(lowGross, payoutWeights(grossPlaces, f.payoutLastToFirst), SUNDAY_GAME_RULES.unitCents) : [],
   };
 }
 
@@ -153,13 +221,15 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
       const days: GameDaySetting[] = [];
       for (const d of s.game_days) {
         if (!isObj(d) || !Number.isInteger(d.day) || (d.day as number) < 0 || (d.day as number) > 6) { errors.push("A game day must be 0 (Sunday) to 6 (Saturday)."); continue; }
-        for (const k of Object.keys(d)) if (k !== "day" && k !== "name") errors.push(`Unknown game day setting: ${k}.`);
+        for (const k of Object.keys(d)) if (k !== "day" && k !== "name" && k !== "format") errors.push(`Unknown game day setting: ${k}.`);
         const day = d.day as number;
         if (days.some((x) => x.day === day)) { errors.push(`${weekdayName(day)} is listed twice.`); continue; }
         const name = typeof d.name === "string" ? d.name.trim().replace(/\s+/g, " ") : "";
         if (!name) errors.push(`${weekdayName(day)} needs a name.`);
         else if (name.length > 40) errors.push(`${weekdayName(day)}'s name is too long (40 characters at most).`);
-        days.push({ day, name });
+        const format = typeof d.format === "string" ? d.format : null;
+        if (format && Array.isArray(s.formats) && !s.formats.some((x) => isObj(x) && x.key === format)) errors.push(`${weekdayName(day)} uses a format that isn't set up.`);
+        days.push(s.formats !== undefined || d.format !== undefined ? { day, name, format } : { day, name });
       }
       out.game_days = days.sort((a, b) => weekOrder(a.day) - weekOrder(b.day));
       if (typeof s.main_day !== "number" || !days.some((x) => x.day === s.main_day)) errors.push("The main game day must be one of the game days.");
@@ -191,7 +261,7 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
     if (se.rank_by !== undefined && se.rank_by !== "winnings" && se.rank_by !== "net") errors.push("Season ranking must be winnings or net.");
     out.season = se.rank_by ? { rank_by: se.rank_by as "winnings" | "net" } : {};
   }
-  if (s.rules !== undefined) { const r = checkRules(s.rules, errors); if (r) out.rules = r; }
+  if (s.formats !== undefined) { const f = checkFormats(s.formats, errors); if (f) out.formats = f; }
   return errors.length ? { ok: false, errors } : { ok: true, config: { timeZone: tz, settings: out } };
 }
 
@@ -224,21 +294,35 @@ export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOptio
   push("Main game day", mainOf(a), mainOf(b));
   for (const f of FEATURES) push(f.label, on(a.settings, f.key), on(b.settings, f.key));
   push("Season ranking", rank(a.settings), rank(b.settings));
-  if (b.settings.rules) {
-    const ra = fullRules(a.settings.rules), rb = fullRules(b.settings.rules);
+  if (b.settings.formats) {
+    const fmtName = (c: ClubConfig, k: string | null | undefined) => (k ? c.settings.formats?.find((f) => f.key === k)?.name ?? k : "Its own game (not in the app)");
+    for (const d of b.settings.game_days ?? []) {
+      const before = a.settings.game_days?.find((x) => x.day === d.day);
+      if (before) push(`${weekdayName(d.day)} format`, fmtName(a, before.format), fmtName(b, d.format));
+    }
     const $ = (c: number) => `$${(c / 100).toLocaleString("en-US")}`;
     const pct = (x: number) => `${Math.round(x * 100)}%`;
-    push("Low net entry", $(ra.feeLowNetCents), $(rb.feeLowNetCents));
-    push("Skins entry", $(ra.feeSkinsCents), $(rb.feeSkinsCents));
-    push("Twos entry", $(ra.feeTwosCents), $(rb.feeTwosCents));
-    push("Golfers for an official game", String(ra.minPlayers), String(rb.minPlayers));
-    push("Places paid", `${pct(ra.paidFraction)} of the field`, `${pct(rb.paidFraction)} of the field`);
-    push("Last paid place gets", `${pct(ra.payoutLastToFirst)} of first`, `${pct(rb.payoutLastToFirst)} of first`);
-    push("Skins", ra.skinsBasis === "gross" ? "Gross" : "Net", rb.skinsBasis === "gross" ? "Gross" : "Net");
-    push("Skins need a birdie", ra.skinsMaxToPar === -1 ? "Yes" : "No", rb.skinsMaxToPar === -1 ? "Yes" : "No");
-    push("Twos", ra.twosParThreesOnly ? "Par 3s only" : "Any hole", rb.twosParThreesOnly ? "Par 3s only" : "Any hole");
-    push("Handicap allowance", `${ra.allowancePct}%`, `${rb.allowancePct}%`);
-    push("Golfers from the game per group", String(ra.minGolfersPerGroup), String(rb.minGolfersPerGroup));
+    for (const fb of b.settings.formats) {
+      const fa = a.settings.formats?.find((x) => x.key === fb.key);
+      if (!fa) { out.push({ what: `New format: ${fb.name}`, from: "—", to: formatSummary(fullRules(fb.rules)) }); continue; }
+      const ra = fullRules(fa.rules), rb = fullRules(fb.rules);
+      const n = fb.name;
+      push(`${fa.name} name`, fa.name, fb.name);
+      push(`${n}: game`, formatSummary({ ...ra, feeSkinsCents: 0, feeTwosCents: 0, feeLowGrossCents: 0 }), formatSummary({ ...rb, feeSkinsCents: 0, feeTwosCents: 0, feeLowGrossCents: 0 }));
+      push(`${n}: main entry`, $(ra.feeLowNetCents), $(rb.feeLowNetCents));
+      push(`${n}: low gross entry`, $(ra.feeLowGrossCents), $(rb.feeLowGrossCents));
+      push(`${n}: skins entry`, $(ra.feeSkinsCents), $(rb.feeSkinsCents));
+      push(`${n}: twos entry`, $(ra.feeTwosCents), $(rb.feeTwosCents));
+      push(`${n}: golfers for an official game`, String(ra.minPlayers), String(rb.minPlayers));
+      push(`${n}: places paid`, `${pct(ra.paidFraction)} of the field`, `${pct(rb.paidFraction)} of the field`);
+      push(`${n}: last paid place gets`, `${pct(ra.payoutLastToFirst)} of first`, `${pct(rb.payoutLastToFirst)} of first`);
+      push(`${n}: skins`, ra.skinsBasis === "gross" ? "Gross" : "Net", rb.skinsBasis === "gross" ? "Gross" : "Net");
+      push(`${n}: skins need a birdie`, ra.skinsMaxToPar === -1 ? "Yes" : "No", rb.skinsMaxToPar === -1 ? "Yes" : "No");
+      push(`${n}: twos`, ra.twosParThreesOnly ? "Par 3s only" : "Any hole", rb.twosParThreesOnly ? "Par 3s only" : "Any hole");
+      push(`${n}: handicap allowance`, `${ra.allowancePct}%`, `${rb.allowancePct}%`);
+      push(`${n}: golfers from the game per group`, String(ra.minGolfersPerGroup), String(rb.minGolfersPerGroup));
+    }
+    for (const fa of a.settings.formats ?? []) if (!b.settings.formats.some((x) => x.key === fa.key)) out.push({ what: `Removed format: ${fa.name}`, from: formatSummary(fullRules(fa.rules)), to: "—" });
   }
   return out;
 }
