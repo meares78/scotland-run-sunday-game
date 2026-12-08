@@ -105,6 +105,7 @@ select pg_temp.check(not (select active from public.game_series where id = (sele
 select pg_temp.check((select count(*) from public.games where id in (select id from tue_games)) = 1, 'empty upcoming Tuesdays removed; the one with a sign-up kept');
 select pg_temp.check((select settings ->> 'primary_series_id' from public.clubs where slug = 'scotland-run') = (select id::text from public.game_series where day_of_week = 3 and active), 'main day now points at Wednesday');
 select pg_temp.check((select count(*) from public.game_series where active) = 4, 'four active days');
+select pg_temp.check((select string_agg(short_name, ',' order by sort_order) from public.game_series where active) = 'Wednesday,Friday,Saturday,Sunday', 'days in calendar order');
 -- put Tuesday back: same day record comes back on
 select public.save_club_draft((select club from t), 'America/New_York',
   jsonb_set((select settings from public.clubs where slug = 'scotland-run'), '{game_days}',

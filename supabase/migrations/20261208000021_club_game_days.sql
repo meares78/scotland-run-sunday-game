@@ -113,7 +113,8 @@ begin
     v_day := (d ->> 'day')::int;
     select id into v_id from public.game_series where club_id = p_club and day_of_week = v_day order by active desc, created_at limit 1;
     if v_id is not null then
-      update public.game_series set active = true, name = btrim(d ->> 'name'), short_name = v_short[v_day + 1] where id = v_id;
+      update public.game_series set active = true, name = btrim(d ->> 'name'), short_name = v_short[v_day + 1],
+             sort_order = (v_day + 6) % 7 + 1 where id = v_id;   -- calendar order, Monday first
     else
       insert into public.game_series (club_id, name, short_name, course_id, day_of_week, default_rule_set_id, default_course_version_id,
                                       registration_close_offset, weeks_ahead, sort_order, default_format)
