@@ -25,12 +25,12 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
   const ex = examplePayout(rules, field);
   const $ = (cents: number) => `$${(cents / 100).toLocaleString("en-US")}`;
   // a number box that keeps what's typed and stores it as the rule's unit
-  const num = (id: string, label: string, value: number, set: (n: number) => void, opts: { min: number; max: number; step?: number; prefix?: string; suffix?: string; help?: string }) => (
+  const num = (id: string, label: string, value: number, set: (n: number) => void, opts: { min: number; max: number; step?: number; prefix?: string; suffix?: string; help?: string; fill?: boolean }) => (
     <div>
       <label className="label" htmlFor={id}>{label}</label>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-1.5">
         {opts.prefix && <span className="text-slate">{opts.prefix}</span>}
-        <input id={id} type="number" inputMode="numeric" className="field w-28" min={opts.min} max={opts.max} step={opts.step ?? 1}
+        <input id={id} type="number" inputMode="numeric" className={`field ${opts.fill ? "w-full min-w-0 px-3" : "w-28"}`} min={opts.min} max={opts.max} step={opts.step ?? 1}
           aria-describedby={opts.help ? `${id}-help` : undefined} value={Number.isFinite(value) ? value : ""}
           onChange={(e) => set(e.target.value === "" ? NaN : Number(e.target.value))} />
         {opts.suffix && <span className="text-sm text-slate">{opts.suffix}</span>}
@@ -133,9 +133,9 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
         <h2 className="font-display text-xl text-forest-900">Game rules</h2>
         <p className="-mt-2 text-xs text-slate">Changes apply to future games and to games still open for sign-up. Games already underway or finished keep the rules they were played under.</p>
         <div className="grid grid-cols-3 gap-3">
-          {num("r-lownet", "Low net", rules.feeLowNetCents / 100, (n) => setRule("feeLowNetCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$" })}
-          {num("r-skins", "Skins", rules.feeSkinsCents / 100, (n) => setRule("feeSkinsCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$" })}
-          {num("r-twos", "Twos", rules.feeTwosCents / 100, (n) => setRule("feeTwosCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$" })}
+          {num("r-lownet", "Low net", rules.feeLowNetCents / 100, (n) => setRule("feeLowNetCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
+          {num("r-skins", "Skins", rules.feeSkinsCents / 100, (n) => setRule("feeSkinsCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
+          {num("r-twos", "Twos", rules.feeTwosCents / 100, (n) => setRule("feeTwosCents", Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true })}
         </div>
         <p className="-mt-2 text-xs text-slate">Entry fees per golfer, whole dollars. Set one to $0 to drop that pot.</p>
         {num("r-min", "Golfers needed for an official game", rules.minPlayers, (n) => setRule("minPlayers", n), { min: 2, max: 60, suffix: "golfers", help: "Below this, the round is played but nothing is paid out." })}
