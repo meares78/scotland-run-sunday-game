@@ -3,7 +3,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { Avatar } from "@/components/Avatar";
 import { getViewer } from "@/lib/data";
 import { AlertNavigator } from "@/components/AlertNavigator";
-import { branding } from "@/lib/club";
+import { branding, hasFeature } from "@/lib/club";
 import { signOut } from "@/app/(auth)/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { setClubPreview } from "./admin/club/actions";
@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
         </main>
       </div>
-      <BottomNav />
+      <BottomNav bets={hasFeature(club, "bets")} />
       <AlertNavigator />
     </div>
   );
