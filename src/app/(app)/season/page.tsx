@@ -1,16 +1,17 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { getSeason, getSeasonYears } from "@/lib/season";
 import { hasFeature, seasonRankBy } from "@/lib/club";
 import { notFound } from "next/navigation";
-import { formatGameDate, money } from "@/lib/format";
-import { dollars } from "@/engine/money";
+import { formatGameDate } from "@/lib/format";
 
 export const metadata = { title: "Season Leaderboard" };
 
 const toPar = (n: number | null) => (n == null ? "–" : n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 export default async function SeasonPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
+  const u = await getUnits();
   const { year: y } = await searchParams;
   const { club } = await getViewer();
   if (!hasFeature(club, "season")) notFound();
@@ -40,7 +41,7 @@ export default async function SeasonPage({ searchParams }: { searchParams: Promi
       <section className="grid grid-cols-3 gap-2 text-center">
         <div className="card p-3"><p className="font-display text-2xl text-forest-900">{games.length}</p><p className="text-xs text-slate">Games</p></div>
         <div className="card p-3"><p className="font-display text-2xl text-forest-900">{rows.length}</p><p className="text-xs text-slate">Golfers</p></div>
-        <div className="card p-3"><p className="font-display text-2xl text-forest-900">{dollars(paidOut)}</p><p className="text-xs text-slate">Paid out</p></div>
+        <div className="card p-3"><p className="font-display text-2xl text-forest-900">{u.amount(paidOut)}</p><p className="text-xs text-slate">{u.credits ? "Won" : "Paid out"}</p></div>
       </section>
 
       {rows.length === 0 ? (
@@ -69,8 +70,8 @@ export default async function SeasonPage({ searchParams }: { searchParams: Promi
                     </span>
                   </td>
                   <td className="py-2.5 text-center align-top">{r.rounds}</td>
-                  <td className="py-2.5 text-right align-top font-semibold">{dollars(r.winningsCents)}</td>
-                  <td className={`py-2.5 pr-3 text-right align-top text-xs ${r.netCents > 0 ? "font-semibold text-forest-700" : "text-slate"}`}>{money(r.netCents)}</td>
+                  <td className="py-2.5 text-right align-top font-semibold">{u.amount(r.winningsCents)}</td>
+                  <td className={`py-2.5 pr-3 text-right align-top text-xs ${r.netCents > 0 ? "font-semibold text-forest-700" : "text-slate"}`}>{u.signed(r.netCents)}</td>
                 </tr>
               ))}
             </tbody>

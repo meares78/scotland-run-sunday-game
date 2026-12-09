@@ -85,11 +85,11 @@ describe("game rules", () => {
     const r = validateClubConfig(bad({ feeLowNetCents: 2050, unitCents: 500, allowancePct: 40, paidFraction: 0.9, skinsMaxToPar: 0 }), [SUN]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors).toEqual(expect.arrayContaining([
-      "Entry fees are whole dollars from $0 to $1,000.", "Unknown rule: unitCents.", "Handicap allowance must be 50% to 100%.",
+      "Entry fees are whole amounts from 0 to 1,000.", "Unknown rule: unitCents.", "Handicap allowance must be 50% to 100%.",
       "Places paid must be 5% to 50% of the field.", "Skins either need a birdie or better, or any score can win.",
     ]));
     const zero = validateClubConfig(bad({ feeLowNetCents: 0, feeSkinsCents: 0, feeTwosCents: 0 }), [SUN]);
-    expect(!zero.ok && zero.errors).toContain("At least one entry fee must be more than $0.");
+    expect(!zero.ok && zero.errors).toContain("At least one entry fee must be more than 0.");
     const gross = validateClubConfig(bad({ format: { kind: "stableford", basis: "net" }, feeLowGrossCents: 1000 }), [SUN]);
     expect(!gross.ok && gross.errors).toContain("A low gross pot goes with low net only.");
     const balls = validateClubConfig(bad({ format: { kind: "better_ball", teamSize: 2, ballsCount: 3, basis: "net" } }), [SUN]);

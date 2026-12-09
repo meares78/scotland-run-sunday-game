@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnits } from "@/components/Units";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { counterBet, proposeBet, proposeTeamBet, type BetAmounts } from "./actions";
@@ -22,12 +23,14 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, stroke
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const u = useUnits();
   const field = (k: "front" | "back" | "overall" | "birdie", label: string, hint: string) => (
     <label className="block">
       <span className="label">{label}</span>
       <span className="relative block">
-        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate">$</span>
-        <input className="field pl-8" type="number" inputMode="decimal" min={0} step={1} value={a[k]}
+        {u.prefix && <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate">{u.prefix}</span>}
+        {u.suffix && <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate">{u.suffix}</span>}
+        <input className={`field ${u.prefix ? "pl-8" : ""}`} type="number" inputMode="decimal" min={0} step={1} value={a[k]}
           onChange={(e) => setA({ ...a, [k]: e.target.value === "" ? 0 : Number(e.target.value) })} aria-describedby={`${k}-hint`} />
       </span>
       <span id={`${k}-hint`} className="mt-0.5 block text-xs text-slate">{hint}</span>
@@ -68,8 +71,8 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, stroke
         </label>
       )}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-        Most you can win or lose on the Nassau: <b className="text-charcoal">${max.toLocaleString()}</b>{team ? " each" : ""}{a.birdie ? `, plus $${a.birdie} a birdie` : ""}. Each match is won on holes; a halved match pushes.
-        {team && " Amounts are per person: each player on the losing side pays one player on the winning side."}
+        Most you can win or lose on the Nassau: <b className="text-charcoal">{u.whole(max)}</b>{team ? " each" : ""}{a.birdie ? `, plus ${u.whole(a.birdie)} a birdie` : ""}. Each match is won on holes; a halved match pushes.
+        {team && ` Amounts are per person: each player on the losing side ${u.credits ? "gives" : "pays"} one player on the winning side.`}
       </p>
       <button className="btn-primary min-h-14 w-full text-lg" disabled={pending || (team && (!team.partnerId || !team.opponentIds[0] || !team.opponentIds[1]))} onClick={submit}>
         {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 bet` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}

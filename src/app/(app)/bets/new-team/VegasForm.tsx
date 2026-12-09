@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnits } from "@/components/Units";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { counterVegas, proposeVegasBet } from "../actions";
@@ -10,6 +11,7 @@ export function VegasForm({ mode, gameId, team, betId, initial = 0.25 }: {
   team?: { partnerId: string; opponentIds: [string, string] };
 }) {
   const router = useRouter();
+  const u = useUnits();
   const [perPoint, setPerPoint] = useState(String(initial));
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -27,20 +29,21 @@ export function VegasForm({ mode, gameId, team, betId, initial = 0.25 }: {
       <label className="block">
         <span className="label">Per point, per person</span>
         <span className="flex items-center gap-2">
-          <span className="text-xl font-semibold">$</span>
-          <input className="field" type="number" inputMode="decimal" min={0.01} step={0.05} value={perPoint} onChange={(e) => setPerPoint(e.target.value)} aria-label="Dollars per point" />
+          {u.prefix && <span className="text-xl font-semibold">{u.prefix}</span>}
+          <input className="field" type="number" inputMode="decimal" min={0.01} step={0.05} value={perPoint} onChange={(e) => setPerPoint(e.target.value)} aria-label={u.credits ? "Credits per point" : "Dollars per point"} />
+          {u.suffix && <span className="text-sm font-semibold text-slate">{u.suffix}</span>}
         </span>
       </label>
       <div className="flex gap-2">
         {[0.1, 0.25, 0.5, 1].map((x) => (
           <button key={x} type="button" onClick={() => setPerPoint(String(x))}
-            className={`flex-1 rounded-xl border-2 py-2 text-sm font-semibold ${v === x ? "border-forest-700 bg-forest-50" : "border-line"}`}>{x < 1 ? `${x * 100}¢` : `$${x}`}</button>
+            className={`flex-1 rounded-xl border-2 py-2 text-sm font-semibold ${v === x ? "border-forest-700 bg-forest-50" : "border-line"}`}>{u.credits ? String(x) : x < 1 ? `${x * 100}¢` : `$${x}`}</button>
         ))}
       </div>
       {v > 0 && (
         <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-          A 10-point hole is <b className="text-charcoal">${(v * 10).toFixed(2)}</b>; a birdie flip can be 30+ points
-          (<b className="text-charcoal">${(v * 31).toFixed(2)}</b> for 31). Each player on the losing team pays one winner the total.
+          A 10-point hole is <b className="text-charcoal">{u.whole(v * 10, 2)}</b>; a birdie flip can be 30+ points
+          (<b className="text-charcoal">{u.whole(v * 31, 2)}</b> for 31). Each player on the losing team {u.credits ? "gives" : "pays"} one winner the total.
         </p>
       )}
       {mode === "offer" && (

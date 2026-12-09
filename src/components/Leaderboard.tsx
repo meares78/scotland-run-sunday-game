@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { CompetitionResult, PlayerLine } from "@/engine/competition";
-import { dollars } from "@/engine/money";
 import { formatHandicap } from "@/engine/handicap";
-import { money } from "@/lib/format";
+import { useUnits } from "./Units";
+import { PAID_BETWEEN_GOLFERS } from "@/lib/units";
 import { PaidCheckbox } from "./PaidCheckbox";
 
 type Tab = "Main" | "Low gross" | "Skins" | "Twos" | "Money";
@@ -19,6 +19,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
   /** Organizer on a final game: show the paid-out checkboxes. */
   canMarkPaid?: boolean;
 }) {
+  const u = useUnits();
   // tabs follow the game's format and pots (results stored before formats = low net, skins and twos)
   const fmt = result.format ?? { kind: "stroke" as const };
   const pots = result.pots ?? { skins: true, twos: true, lowGross: false };
@@ -28,7 +29,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
     ...(pots.lowGross ? [{ key: "Low gross" as const, label: "Low gross" }] : []),
     ...(pots.skins ? [{ key: "Skins" as const, label: "Skins" }] : []),
     ...(pots.twos ? [{ key: "Twos" as const, label: "Twos" }] : []),
-    { key: "Money", label: "Money" },
+    { key: "Money", label: u.credits ? "Credits" : "Money" },
   ];
   const [tab, setTab] = useState<Tab>("Main");
   const name = (id: string | null) => result.players.find((p) => p.id === id)?.name ?? "—";
@@ -73,14 +74,14 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   </td>
                   <td className="text-right">{t.complete ? "F" : t.holesPlayed || "–"}</td>
                   <td className={`text-right font-bold ${t.toPar < 0 ? "text-birdie" : ""}`}>{t.holesPlayed ? toPar(t.toPar) : "–"}</td>
-                  <td className="pr-3 text-right font-semibold">{t.cents ? dollars(t.cents) : ""}</td>
+                  <td className="pr-3 text-right font-semibold">{t.cents ? u.amount(t.cents) : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {result.official && (
             <p className="border-t border-line px-3 py-2 text-xs text-slate">
-              Top {result.paidPositions} team{result.paidPositions === 1 ? "" : "s"} paid{projected}: {result.positionPayoutsCents.map((c) => dollars(c)).join(" · ")}, split evenly between teammates. Ties split the places they cover.
+              Top {result.paidPositions} team{result.paidPositions === 1 ? "" : "s"} paid{projected}: {result.positionPayoutsCents.map((c) => u.amount(c)).join(" · ")}, split evenly between teammates. Ties split the places they cover.
             </p>
           )}
         </div>
@@ -99,14 +100,14 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   <td className="font-semibold">{p.name}</td>
                   <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>
                   <td className={`text-right font-bold ${p.grossToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.grossToPar) : "–"}</td>
-                  <td className="pr-3 text-right font-semibold">{p.lowGrossCents ? dollars(p.lowGrossCents) : ""}</td>
+                  <td className="pr-3 text-right font-semibold">{p.lowGrossCents ? u.amount(p.lowGrossCents) : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {result.official && result.lowGross && (
             <p className="border-t border-line px-3 py-2 text-xs text-slate">
-              Top {result.lowGross.paidPositions} paid{projected}: {result.lowGross.positionPayoutsCents.map((c) => dollars(c)).join(" · ")}. Nobody is paid in both low net and low gross: they keep the bigger payout and the next golfer gets the other.
+              Top {result.lowGross.paidPositions} paid{projected}: {result.lowGross.positionPayoutsCents.map((c) => u.amount(c)).join(" · ")}. Nobody is paid in both low net and low gross: they keep the bigger payout and the next golfer gets the other.
             </p>
           )}
         </div>
@@ -132,7 +133,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           {gameId && <p className="border-t border-line px-3 py-2 text-xs text-slate">Tap a name to see that golfer&apos;s scorecard.</p>}
           {result.official && (
             <p className="border-t border-line px-3 py-2 text-xs text-slate">
-              Top {result.paidPositions} paid{projected}: {result.positionPayoutsCents.map((c) => dollars(c)).join(" · ")}. Ties split the places they cover.
+              Top {result.paidPositions} paid{projected}: {result.positionPayoutsCents.map((c) => u.amount(c)).join(" · ")}. Ties split the places they cover.
             </p>
           )}
         </div>
@@ -149,7 +150,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                 {s.status === "won" ? <><b>{name(s.winnerId)}</b> · {s.winningGross}</> : s.status === "tied" ? `Tied at ${s.lowScore}` : "No qualifying score"}
                 {!s.confirmed && <span className="ml-1 text-xs text-slate">({s.scoresIn}/{s.scoresExpected} in)</span>}
               </span>
-              <span className="font-semibold">{s.status === "won" && s.valueCents ? dollars(s.valueCents) : ""}</span>
+              <span className="font-semibold">{s.status === "won" && s.valueCents ? u.amount(s.valueCents) : ""}</span>
             </div>
           ))}
         </div>
@@ -161,7 +162,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           {result.twos.length === 0 ? <p className="p-4 text-slate">No twos yet.</p> : result.twos.map((t, i) => (
             <div key={i} className="flex min-h-12 items-center justify-between px-4 text-sm">
               <span><b>{name(t.playerId)}</b> · hole {t.hole}</span>
-              <span className="font-semibold">{t.valueCents ? dollars(t.valueCents) : ""}</span>
+              <span className="font-semibold">{t.valueCents ? u.amount(t.valueCents) : ""}</span>
             </div>
           ))}
         </div>
@@ -171,7 +172,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
         <div className="space-y-3">
           <div className="card divide-y divide-line">
             {[...result.players].sort((a, b) => b.totalWinningsCents - a.totalWinningsCents || a.name.localeCompare(b.name)).map((p) => {
-              const paid = final && p.totalWinningsCents > 0 && paidOut.includes(p.id);
+              const paid = !u.credits && final && p.totalWinningsCents > 0 && paidOut.includes(p.id);
               return (
                 <div key={p.id} className={`flex min-h-12 items-center justify-between gap-2 px-4 text-sm ${paid ? "bg-forest-100" : p.id === meId ? "bg-gold-100" : ""}`}>
                   <span className="min-w-0">
@@ -180,10 +181,10 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   </span>
                   <span className="flex items-center gap-1 text-right">
                     <span>
-                      <b>{dollars(p.totalWinningsCents)}</b>
-                      <span className={`ml-2 text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>{money(p.netResultCents)} after {dollars(p.entryFeeCents)} entry</span>
+                      <b>{u.amount(p.totalWinningsCents)}</b>
+                      <span className={`ml-2 text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>{u.signed(p.netResultCents)} after {u.amount(p.entryFeeCents)} entry</span>
                     </span>
-                    {canMarkPaid && gameId && p.totalWinningsCents > 0 && (
+                    {canMarkPaid && !u.credits && gameId && p.totalWinningsCents > 0 && (
                       <PaidCheckbox gameId={gameId} golferId={p.id} name={p.name} kind="payout" checked={paidOut.includes(p.id)} />
                     )}
                   </span>
@@ -194,7 +195,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           {final && (() => {
             const winners = result.players.filter((p) => p.totalWinningsCents > 0);
             const done = winners.filter((p) => paidOut.includes(p.id)).length;
-            return winners.length > 0 && (canMarkPaid || done > 0) ? (
+            return !u.credits && winners.length > 0 && (canMarkPaid || done > 0) ? (
               <p className="px-1 text-xs text-slate">
                 <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-forest-100 align-middle" /> Paid out {done} of {winners.length}
                 {canMarkPaid ? ". Tick the box once you've paid someone. Everyone sees the green; only you see the boxes." : ""}
@@ -203,16 +204,17 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           })()}
           <div className="card space-y-1 p-4 text-sm">
             <p className="font-semibold text-forest-900">The pot{projected}</p>
-            <p>{r.fieldSize} golfers × {dollars(result.players[0]?.entryFeeCents ?? 0)} = <b>{dollars(r.entryFeesCents)}</b></p>
+            <p>{r.fieldSize} golfers × {u.amount(result.players[0]?.entryFeeCents ?? 0)} = <b>{u.amount(r.entryFeesCents)}</b></p>
             {result.official && <p className="text-slate">{[
-              `${mainLabel} ${dollars(r.lowNetPoolCents)}`,
-              pots.lowGross ? `Low gross ${dollars(r.lowGrossPoolCents ?? 0)}` : "",
-              pots.skins ? `Skins ${dollars(r.skinsPoolCents)}` : "",
-              pots.twos ? `Twos ${dollars(r.twosPoolCents)}` : "",
+              `${mainLabel} ${u.amount(r.lowNetPoolCents)}`,
+              pots.lowGross ? `Low gross ${u.amount(r.lowGrossPoolCents ?? 0)}` : "",
+              pots.skins ? `Skins ${u.amount(r.skinsPoolCents)}` : "",
+              pots.twos ? `Twos ${u.amount(r.twosPoolCents)}` : "",
             ].filter(Boolean).join(" · ")}</p>}
             {r.rollovers.map((x) => <p key={x} className="text-slate">{x}</p>)}
-            {r.pendingCents > 0 && result.official && <p className="text-slate">Held for the organizer: {dollars(r.pendingCents)}</p>}
+            {r.pendingCents > 0 && result.official && <p className="text-slate">Held for the organizer: {u.amount(r.pendingCents)}</p>}
             {final && <p className="text-xs text-slate">{r.balanced ? "✓ Payouts add up to the entry fees." : "⚠ Payouts don't add up. Tell the organizer."}</p>}
+            <p className="text-xs text-slate">{u.credits ? "Play credits: nothing to pay." : PAID_BETWEEN_GOLFERS}</p>
           </div>
         </div>
       )}
@@ -221,6 +223,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
 }
 
 function Row({ p, me, tee, href, points }: { p: PlayerLine; me: boolean; tee?: string; href?: string; points?: boolean }) {
+  const u = useUnits();
   return (
     <tr className={`border-t border-line ${me ? "bg-gold-100" : ""}`}>
       <td className="py-2.5 pl-3 font-semibold">{p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
@@ -237,7 +240,7 @@ function Row({ p, me, tee, href, points }: { p: PlayerLine; me: boolean; tee?: s
         ? <td className="text-right font-bold">{p.holesPlayed ? p.points ?? 0 : "–"}</td>
         : <td className={`text-right font-bold ${p.netToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.netToPar) : "–"}</td>}
       <td className="text-right">{p.holesPlayed ? p.grossTotal : "–"}</td>
-      <td className="pr-3 text-right font-semibold">{p.lowNetCents ? dollars(p.lowNetCents) : ""}</td>
+      <td className="pr-3 text-right font-semibold">{p.lowNetCents ? u.amount(p.lowNetCents) : ""}</td>
     </tr>
   );
 }

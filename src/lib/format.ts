@@ -39,7 +39,3 @@ export function fullName(p: { first_name?: string | null; last_name?: string | n
   return n || (p.email ?? "Golfer");
 }
 
-export function money(cents: number): string {
-  const sign = cents < 0 ? "−" : cents > 0 ? "+" : "";
-  return `${sign}$${Math.abs(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-}

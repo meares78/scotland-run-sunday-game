@@ -4,13 +4,13 @@ import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
 import { ActionButton } from "@/components/ActionButton";
 import { CreateClub } from "./CreateClub";
-import { setClubExchange, switchClub } from "./actions";
+import { setClubExchange, setMoneyMode, switchClub } from "./actions";
 
 export const metadata = { title: "Platform" };
 
 type Row = {
   id: string; slug: string; name: string; time_zone: string; created_at: string; members: number; admins: string[];
-  pending_invites: number; exchange_on: boolean; game_days: number; has_course: boolean; i_am_member: boolean;
+  pending_invites: number; exchange_on: boolean; game_days: number; has_course: boolean; i_am_member: boolean; money_mode: "money" | "credits";
 };
 
 export default async function PlatformPage() {
@@ -44,6 +44,16 @@ export default async function PlatformPage() {
             <p>{c.members} member{c.members === 1 ? "" : "s"}{c.pending_invites ? ` · ${c.pending_invites} invited, not signed up yet` : ""} · {steps.join(" · ")}</p>
             <p className="text-slate">Admins: {c.admins.length ? c.admins.join(", ") : "none yet"}</p>
             <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span>Amounts: <b>{c.money_mode === "credits" ? "play credits" : "dollars"}</b></span>
+              <div className="w-40">
+                <ActionButton action={setMoneyMode.bind(null, c.id, c.money_mode === "credits" ? "money" : "credits")}
+                  label={c.money_mode === "credits" ? "Use dollars" : "Use credits"} className="btn-quiet min-h-10 w-full px-3 text-sm"
+                  confirm={c.money_mode === "credits"
+                    ? `Show ${c.name}'s amounts in dollars? Golfers will see $ amounts, Venmo buttons and "paid" boxes.`
+                    : `Show ${c.name}'s amounts as play credits? Golfers see credits instead of dollars, and the Venmo buttons and "paid" boxes go away.`} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2">
               <span>Betting Exchange: <b>{c.exchange_on ? "on" : "off"}</b></span>
               <div className="w-40">
                 <ActionButton action={setClubExchange.bind(null, c.id, !c.exchange_on)} label={c.exchange_on ? "Turn off" : "Turn on"}

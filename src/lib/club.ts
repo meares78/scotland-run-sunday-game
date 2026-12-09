@@ -3,6 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { RankBy } from "@/engine/season";
+import type { MoneyMode } from "@/lib/units";
 import type { RuleSet } from "@/engine/competition";
 
 /**
@@ -36,6 +37,8 @@ export interface Club {
   name: string;
   timeZone: string;
   settings: ClubSettings;
+  /** Dollars (paid between golfers, outside the app) or play credits. Set by the platform owner. */
+  moneyMode: MoneyMode;
   /** True when an admin is previewing their unpublished draft (only they see it). */
   preview?: { version: number };
 }
@@ -44,7 +47,7 @@ export const PREVIEW_COOKIE = "club_preview";
 /** Which club a golfer in more than one club is looking at (until each club has its own web address). */
 export const CLUB_COOKIE = "club";
 
-type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null };
+type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null; money_mode: MoneyMode | null };
 
 /**
  * Which club: the one whose web address this is (clubs.domains). Otherwise, for a signed-in golfer, one of
@@ -54,7 +57,7 @@ type Row = { id: string; slug: string; name: string; time_zone: string; domains:
 export const getClub = cache(async (): Promise<Club> => {
   const supabase = await createClient();
   const host = ((await headers()).get("x-forwarded-host") ?? (await headers()).get("host") ?? "").split(":")[0].toLowerCase();
-  const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings").order("created_at");
+  const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings, money_mode").order("created_at");
   if (error) throw new Error(`Couldn't load the club: ${error.message}`);
   const rows = (data ?? []) as Row[];
   let row = rows.find((c) => (c.domains ?? []).some((d) => d.toLowerCase() === host));
@@ -69,7 +72,7 @@ export const getClub = cache(async (): Promise<Club> => {
   }
   row ??= rows.find((c) => c.slug === process.env.CLUB_SLUG) ?? rows[0];
   if (!row) throw new Error("No club is set up yet");
-  const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {} };
+  const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {}, moneyMode: row.money_mode ?? "money" };
   // Admin preview: show the draft instead. Drafts are readable by club admins only, so for anyone else this finds nothing.
   if ((await cookies()).get(PREVIEW_COOKIE)?.value === club.id) {
     const { data: d } = await supabase.from("club_config_versions").select("version, time_zone, settings")
@@ -131,4 +134,10 @@ export function seasonRankBy(club: Club): RankBy {
 export async function safeBranding() {
   try { return branding(await getClub()); }
   catch { return { clubName: "", appName: "Golf", fullName: "Golf", description: "Sign-ups, groups, live scoring and payouts." }; }
+}
+
+/** How this club shows amounts ("$20" or "20 credits"), for server components. */
+export async function getUnits() {
+  const { unitsFor } = await import("@/lib/units");
+  return unitsFor((await getClub()).moneyMode);
 }

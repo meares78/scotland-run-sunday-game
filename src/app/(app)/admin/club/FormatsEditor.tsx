@@ -1,11 +1,11 @@
 "use client";
 
+import { useUnits } from "@/components/Units";
 import { useState } from "react";
 import type { ClubRules, FormatSetting } from "@/lib/club";
 import { GAME_TYPES, examplePayout, formatKeyFor, fullRules, gameTypeKey, type FullRules } from "@/lib/clubConfig";
 import { formatSummary } from "@/lib/gameModel";
 
-const $ = (cents: number) => `$${(cents / 100).toLocaleString("en-US")}`;
 
 /** The club's formats: each a game type with its own pots and payout rules. */
 export function FormatsEditor({ formats, usedBy, onChange }: {
@@ -57,6 +57,8 @@ export function FormatsEditor({ formats, usedBy, onChange }: {
 
 function RulesEditor({ id, rules, onChange }: { id: string; rules: FullRules; onChange: (r: ClubRules) => void }) {
   const set = <K extends keyof FullRules>(k: K, v: FullRules[K]) => onChange({ ...rules, [k]: v });
+  const u = useUnits();
+  const $ = u.amount;
   const [field, setField] = useState(12);
   const ex = examplePayout(rules, field);
   const kind = rules.format.kind;
@@ -76,7 +78,7 @@ function RulesEditor({ id, rules, onChange }: { id: string; rules: FullRules; on
     </div>
   );
   const fee = (fid: string, label: string, k: "feeLowNetCents" | "feeLowGrossCents" | "feeSkinsCents" | "feeTwosCents") =>
-    num(fid, label, rules[k] / 100, (n) => set(k, Math.round(n * 100)), { min: 0, max: 1000, prefix: "$", fill: true });
+    num(fid, label, rules[k] / 100, (n) => set(k, Math.round(n * 100)), { min: 0, max: 1000, prefix: u.prefix || undefined, suffix: u.suffix || undefined, fill: true });
 
   return (
     <div className="space-y-4">

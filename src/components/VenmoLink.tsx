@@ -1,6 +1,11 @@
+"use client";
+
+import { useUnits } from "./Units";
+
 /** Opens the golfer's Venmo profile (the Venmo app on phones). */
 export function VenmoLink({ handle, compact = false }: { handle: string | null | undefined; compact?: boolean }) {
-  if (!handle) return null;
+  const u = useUnits();
+  if (!handle || u.credits) return null;   // play credits: nothing to pay
   return (
     <a
       href={`https://venmo.com/u/${encodeURIComponent(handle)}`}

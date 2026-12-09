@@ -1,10 +1,10 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
 import { isSigned, nameOf } from "@/lib/gameModel";
 import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
-import { dollars } from "@/engine/money";
 import { SignPanel } from "./SignPanel";
 
 export const metadata = { title: "Scorecard" };
@@ -14,6 +14,7 @@ const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 export default async function CardPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ golfer?: string; from?: string }>;
 }) {
+  const u = await getUnits();
   const { id } = await params;
   const { golfer: golferParam, from } = await searchParams;
   const day = await getGameDay(id);
@@ -66,7 +67,7 @@ export default async function CardPage({ params, searchParams }: {
       {line && (
         <p className="text-sm font-semibold text-forest-800">
           {line.position != null ? `Finished ${line.tied ? "T" : ""}${line.position}` : ""}
-          {line.totalWinningsCents ? ` · won ${dollars(line.totalWinningsCents)}` : ""}
+          {line.totalWinningsCents ? ` · won ${u.amount(line.totalWinningsCents)}` : ""}
           {line.totalWinningsCents && day.payments[golferId]?.paidOut ? " · ✓ paid out" : ""}
         </p>
       )}

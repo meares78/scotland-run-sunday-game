@@ -1,12 +1,14 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { betPlayers, betTerms, getBet, isTeamBet, matchup, netFor, sideName, sideOf, sidePlayers, waitingOn } from "@/lib/bets";
 import { getGameDay } from "@/lib/gameDay";
 import { exchangeOn } from "@/lib/exchange";
 import { playingHandicapFor } from "@/lib/gameModel";
-import { formatGameDate, money } from "@/lib/format";
+import { formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { VenmoLink } from "@/components/VenmoLink";
+import { PAID_BETWEEN_GOLFERS } from "@/lib/units";
 import { BetActions } from "./BetActions";
 import { BetScorecard } from "./BetScorecard";
 import { TeamScorecard } from "./TeamScorecard";
@@ -17,6 +19,7 @@ export const metadata = { title: "Bet" };
 const STATUS: Record<string, string> = { offered: "Waiting for an answer", accepted: "On", declined: "Declined", cancelled: "Cancelled" };
 
 export default async function BetPage({ params }: { params: Promise<{ id: string }> }) {
+  const u = await getUnits();
   const { id } = await params;
   const bet = await getBet(id);
   if (!bet) notFound();
@@ -74,7 +77,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
       </header>
 
       <section className="card space-y-2 p-5">
-        <p className="font-display text-2xl text-forest-900">{betTerms(bet)}</p>
+        <p className="font-display text-2xl text-forest-900">{betTerms(bet, u)}</p>
         <p className="text-sm text-slate">
           {team && !vegas ? "Better ball: on each hole, each team's best score counts. " : ""}
           {vegas ? <>Vegas, gross. Each hole your two scores make a number, low score first (a 10 adds on: 4 and 10 = 50); the lower number wins the difference in points.
@@ -111,17 +114,18 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
             <p className="font-display text-3xl text-forest-900">
               {r.points === 0 ? "All square" : `${sideName(bet, r.points > 0 ? "a" : "b", false)} +${Math.abs(r.points)}`}
             </p>
-            <p className="text-sm text-slate">{Math.abs(r.points)} points × ${((bet.pointCents ?? 0) / 100).toFixed(2)} = <b>${amount.toFixed(2)}</b> per person</p>
+            <p className="text-sm text-slate">{Math.abs(r.points)} points × {u.whole((bet.pointCents ?? 0) / 100, 2)} = <b>{u.whole(amount, 2)}</b> per person</p>
             {!r.complete && <p className="text-sm font-semibold text-bogey">Not every hole has all four scores, so there&apos;s no result: nobody owes anything.</p>}
           </div>
           <div className="space-y-1 border-t border-line bg-cream px-4 py-3">
             {payments.length ? payments.map(({ loser, winner }) => (
               <p key={loser.id} className="flex items-center justify-between gap-2 font-semibold">
-                <span>{loser.first_name} owes {winner.first_name} <b className="font-display text-xl">${amount.toFixed(2)}</b></span>
-                {loser.id === me && <VenmoLink handle={winner.venmo_handle} />}
+                <span>{loser.first_name} owes {winner.first_name} <b className="font-display text-xl">{u.whole(amount, 2)}</b></span>
+                {loser.id === me && !u.credits && <VenmoLink handle={winner.venmo_handle} />}
               </p>
             )) : <p className="font-semibold">{r.complete ? "All square: nobody owes anything." : "No result yet."}</p>}
-            {mine && <p className="mt-1 text-sm">You: <b>{money(viewerNet)}</b></p>}
+            {mine && <p className="mt-1 text-sm">You: <b>{u.signed(viewerNet)}</b></p>}
+            <p className="text-xs text-slate">{u.credits ? "Play credits: nothing to pay." : PAID_BETWEEN_GOLFERS}</p>
           </div>
         </section>
       )}
@@ -130,7 +134,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
         <section className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="font-semibold">Result</th><th className="pr-4 text-right font-semibold">${team ? " each" : ""}</th></tr>
+              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="font-semibold">Result</th><th className="pr-4 text-right font-semibold">{u.credits ? "Credits" : "$"}{team ? " each" : ""}</th></tr>
             </thead>
             <tbody>
               {r.segments.map((s) => {
@@ -143,26 +147,27 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
                       {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
                       {early && <span className="block text-xs text-slate">decided on hole {s.decidedOnHole}</span>}
                     </td>
-                    <td className="pr-4 text-right font-semibold">{s.cents ? `$${Math.abs(s.cents) / 100}` : "–"}</td>
+                    <td className="pr-4 text-right font-semibold">{s.cents ? u.amount(Math.abs(s.cents)) : "–"}</td>
                   </tr>
                 );
               })}
               <tr className="border-t border-line">
                 <td className="py-2.5 pl-4 font-semibold">Birdies</td>
                 <td>{sideName(bet, "a", false)} {r.birdies.a} · {sideName(bet, "b", false)} {r.birdies.b}</td>
-                <td className="pr-4 text-right font-semibold">{r.birdies.cents ? `${sideName(bet, r.birdies.cents > 0 ? "a" : "b", false)} $${Math.abs(r.birdies.cents) / 100}` : "–"}</td>
+                <td className="pr-4 text-right font-semibold">{r.birdies.cents ? `${sideName(bet, r.birdies.cents > 0 ? "a" : "b", false)} ${u.amount(Math.abs(r.birdies.cents))}` : "–"}</td>
               </tr>
             </tbody>
           </table>
           <div className="space-y-1 border-t border-line bg-cream px-4 py-3">
             {payments.length ? payments.map(({ loser, winner }) => (
               <p key={loser.id} className="flex items-center justify-between gap-2 font-semibold">
-                <span>{loser.first_name} owes {winner.first_name} <b className="font-display text-xl">${amount}</b></span>
-                {loser.id === me && <VenmoLink handle={winner.venmo_handle} />}
+                <span>{loser.first_name} owes {winner.first_name} <b className="font-display text-xl">{u.whole(amount)}</b></span>
+                {loser.id === me && !u.credits && <VenmoLink handle={winner.venmo_handle} />}
               </p>
             )) : <p className="font-semibold">All square: nobody owes anything.</p>}
             {bet.kind === "net" && r.format === "single" && r.strokes.count > 0 && <p className="text-xs text-slate">Net scores: {r.strokes.receiver === "a" ? bet.proposer.first_name : bet.opponent.first_name} got {r.strokes.count} strokes.</p>}
-            {mine && <p className="mt-1 text-sm">You: <b>{money(viewerNet)}</b></p>}
+            {mine && <p className="mt-1 text-sm">You: <b>{u.signed(viewerNet)}</b></p>}
+            <p className="text-xs text-slate">{u.credits ? "Play credits: nothing to pay." : PAID_BETWEEN_GOLFERS}</p>
           </div>
         </section>
       )}

@@ -1,9 +1,11 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { againstLabel, betTerms, getGolferBets, isTeamBet, netFor, sidePlayers, sideOf, waitingOn } from "@/lib/bets";
-import { formatGameDate, fullName, money } from "@/lib/format";
+import { formatGameDate, fullName } from "@/lib/format";
 
 /** Running total, record, open offers, upcoming bets, results by opponent and week-by-week history. */
 export async function GolferBets({ golferId, me }: { golferId: string; me: boolean }) {
+  const u = await getUnits();
   const bets = await getGolferBets(golferId);
   const real = bets.filter((b) => !b.isDemo);
   const settled = real.filter((b) => b.settled);
@@ -32,7 +34,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
       <section className="grid grid-cols-2 gap-3">
         <div className="card p-4">
           <p className="eyebrow">Running total</p>
-          <p className={`mt-1 font-display text-3xl ${total > 0 ? "text-forest-700" : total < 0 ? "text-birdie" : "text-forest-900"}`}>{money(total)}</p>
+          <p className={`mt-1 font-display text-3xl ${total > 0 ? "text-forest-700" : total < 0 ? "text-birdie" : "text-forest-900"}`}>{u.signed(total)}</p>
         </div>
         <div className="card p-4">
           <p className="eyebrow">Record</p>
@@ -62,7 +64,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
             {open.map((b) => (
               <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
                 <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> · {formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""}</span>
-                <span className="shrink-0 text-slate">{betTerms(b)}</span>
+                <span className="shrink-0 text-slate">{betTerms(b, u)}</span>
               </Link></li>
             ))}
           </ul>
@@ -76,7 +78,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
             {[...vs.entries()].sort((a, b) => b[1].cents - a[1].cents).map(([id, v]) => (
               <li key={id} className="flex min-h-12 items-center justify-between px-4 text-sm">
                 <span><b>{v.name}</b> <span className="text-slate">· {v.n} bet{v.n === 1 ? "" : "s"}</span></span>
-                <span className={`font-bold ${v.cents > 0 ? "text-forest-700" : v.cents < 0 ? "text-birdie" : ""}`}>{money(v.cents)}</span>
+                <span className={`font-bold ${v.cents > 0 ? "text-forest-700" : v.cents < 0 ? "text-birdie" : ""}`}>{u.signed(v.cents)}</span>
               </li>
             ))}
           </ul>
@@ -93,13 +95,13 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
                 <div key={date} className="card overflow-hidden">
                   <div className="flex items-center justify-between bg-forest-50 px-4 py-2 text-sm">
                     <span className="font-semibold">{formatGameDate(date, "long")}</span>
-                    <span className="font-bold">{money(wk)}</span>
+                    <span className="font-bold">{u.signed(wk)}</span>
                   </div>
                   <ul className="divide-y divide-line">
                     {list.map((b) => (
                       <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
-                        <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> <span className="text-slate">· {betTerms(b)}</span></span>
-                        <span className={`shrink-0 font-semibold ${netFor(b, golferId) > 0 ? "text-forest-700" : netFor(b, golferId) < 0 ? "text-birdie" : ""}`}>{money(netFor(b, golferId))}</span>
+                        <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> <span className="text-slate">· {betTerms(b, u)}</span></span>
+                        <span className={`shrink-0 font-semibold ${netFor(b, golferId) > 0 ? "text-forest-700" : netFor(b, golferId) < 0 ? "text-birdie" : ""}`}>{u.signed(netFor(b, golferId))}</span>
                       </Link></li>
                     ))}
                   </ul>

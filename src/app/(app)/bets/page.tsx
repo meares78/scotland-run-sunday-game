@@ -1,12 +1,14 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { exchangeOn } from "@/lib/exchange";
 import { betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
-import { formatGameDate, fullName, money } from "@/lib/format";
+import { formatGameDate, fullName } from "@/lib/format";
 
 export const metadata = { title: "Bets" };
 
 export default async function BetsPage({ searchParams }: { searchParams: Promise<{ game?: string }> }) {
+  const u = await getUnits();
   const { game } = await searchParams;
   const { userId } = await getViewer();
   const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
@@ -62,7 +64,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
               <li key={id}>
                 <Link href={id === userId ? "/my-game#bets" : `/bets/golfer/${id}`} className={`flex min-h-12 items-center justify-between px-4 ${id === userId ? "bg-gold-100" : ""}`}>
                   <span className="font-semibold">{t.name} <span className="text-xs font-normal text-slate">· {t.bets} bet{t.bets === 1 ? "" : "s"}</span></span>
-                  <span className={`font-bold ${t.cents > 0 ? "text-forest-700" : t.cents < 0 ? "text-birdie" : ""}`}>{money(t.cents)}</span>
+                  <span className={`font-bold ${t.cents > 0 ? "text-forest-700" : t.cents < 0 ? "text-birdie" : ""}`}>{u.signed(t.cents)}</span>
                 </Link>
               </li>
             ))}
@@ -75,7 +77,8 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
   );
 }
 
-function BetList({ title, bets, me, empty, highlight }: { title: string; bets: BetView[]; me: string; empty?: string; highlight?: boolean }) {
+async function BetList({ title, bets, me, empty, highlight }: { title: string; bets: BetView[]; me: string; empty?: string; highlight?: boolean }) {
+  const u = await getUnits();
   return (
     <section>
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">{title}</h2>
@@ -89,7 +92,7 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
                 <Link href={`/bets/${b.id}`} className={`flex min-h-14 items-center justify-between gap-3 px-4 py-2 ${highlight ? "bg-gold-100" : ""}`}>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{matchup(b)}</span>
-                    <span className="block truncate text-xs text-slate">{formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""} · {betTerms(b)}</span>
+                    <span className="block truncate text-xs text-slate">{formatGameDate(b.gameDate)}{b.isDemo ? " · test" : ""} · {betTerms(b, u)}</span>
                   </span>
                   <span className="shrink-0 text-right text-sm">
                     {r ? (winSide ? <><b>{sideName(b, winSide, false)}</b> +${Math.abs(r.totalCents) / 100}{b.format !== "single" ? " each" : ""}</> : "Square")
@@ -106,7 +109,8 @@ function BetList({ title, bets, me, empty, highlight }: { title: string; bets: B
 }
 
 /** Every bet in one game, e.g. from the results page. */
-function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[]; me: string }) {
+async function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[]; me: string }) {
+  const u = await getUnits();
   const date = bets[0]?.gameDate;
   const settled = bets.filter((b) => b.settled);
   const moved = settled.reduce((s, b) => s + moneyMoved(b), 0);
@@ -121,7 +125,7 @@ function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[]; me: s
         <h1 className="font-display text-3xl text-forest-900">{date ? formatGameDate(date, "long") : "This game"}</h1>
         {bets.length > 0 && (
           <p className="text-sm text-slate">
-            {bets.length} bet{bets.length === 1 ? "" : "s"}{settled.length ? ` · $${(moved / 100).toLocaleString()} changing hands` : ""}
+            {bets.length} bet{bets.length === 1 ? "" : "s"}{settled.length ? ` · ${u.amount(moved)} ${u.credits ? "won and lost" : "changing hands"}` : ""}
           </p>
         )}
       </header>

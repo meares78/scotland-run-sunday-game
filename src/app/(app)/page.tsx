@@ -1,3 +1,4 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { getLatestResults, getSeries, getUpcomingGames, getViewer, type GameSummary } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
@@ -9,10 +10,10 @@ import { formatOptions, usualFormat, type FormatOption } from "@/lib/formats";
 import { AlertPrompt } from "@/components/AlertPrompt";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
-import { money } from "@/lib/format";
 import { mainSeries } from "@/lib/club";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+  const u = await getUnits();
   const { day } = await searchParams;
   const [{ profile, isAdmin, userId, club }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
@@ -115,7 +116,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Link>
         <Link href={betTotal.count ? "/my-game#bets" : "/bets"} className="card p-4">
           <p className="eyebrow">Bets</p>
-          <p className="mt-1 font-semibold">{betTotal.count ? `${money(betTotal.cents)} all-time` : "Make a bet"}</p>
+          <p className="mt-1 font-semibold">{betTotal.count ? `${u.signed(betTotal.cents)} all-time` : "Make a bet"}</p>
         </Link>
       </section>
     </div>

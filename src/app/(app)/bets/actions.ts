@@ -5,12 +5,14 @@ import { createClient } from "@/lib/supabase/server";
 import { betTerms, getBet, isTeamBet, matchup } from "@/lib/bets";
 import { formatGameDate } from "@/lib/format";
 import { notify } from "@/lib/push";
+import { getUnits } from "@/lib/club";
 
 /** Alert the golfers a bet change concerns (the database works out who). */
 async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "decline") {
   try {
     const bet = await getBet(betId);
     if (!bet) return;
+    const u = await getUnits();
     const players = [bet.proposer, bet.proposerPartner, bet.opponent, bet.opponentPartner].filter(Boolean);
     const by = players.find((p) => p!.id === bet.offeredById)?.first_name ?? bet.proposer.first_name;
     const when = formatGameDate(bet.gameDate);
@@ -18,9 +20,9 @@ async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "d
     const vegas = bet.format === "vegas";
     if (what === "accept" && bet.status !== "accepted") return; // 2v2: wait until everyone is in
     const message =
-      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet)} · ${when}` }
-      : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet)} · ${when}` }
-      : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet)} · ${when}` }
+      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet, u)} · ${when}` }
+      : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet, u)} · ${when}` }
+      : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet, u)} · ${when}` }
       : { title: "Bet declined", body: `${matchup(bet)} · ${when}` };
     await notify({ kind: "bet", betId }, { ...message, url: `/bets/${betId}` });
   } catch (e) {
@@ -36,7 +38,7 @@ const cents = (dollars: number) => Math.round(Math.max(0, Number(dollars) || 0) 
 function check(a: BetAmounts): string | null {
   const all = [a.front, a.back, a.overall, a.birdie];
   if (all.some((x) => !Number.isFinite(Number(x)) || Number(x) < 0)) return "Amounts must be zero or more.";
-  if (all.some((x) => Number(x) > 1000)) return "Keep each amount at $1,000 or less.";
+  if (all.some((x) => Number(x) > 1000)) return "Keep each amount at 1,000 or less.";
   if (all.every((x) => !Number(x))) return "Enter at least one amount.";
   return null;
 }
@@ -104,7 +106,7 @@ export async function proposeTeamBet(gameId: string, partnerId: string, opponent
 
 export async function proposeVegasBet(gameId: string, partnerId: string, opponentIds: [string, string], perPoint: number, note: string): Promise<Result> {
   if (!Number.isFinite(perPoint) || perPoint <= 0) return { ok: false, error: "Enter an amount per point." };
-  if (perPoint > 100) return { ok: false, error: "That's more than $100 a point." };
+  if (perPoint > 100) return { ok: false, error: "That's more than 100 a point." };
   if (!partnerId || !opponentIds[0] || !opponentIds[1]) return { ok: false, error: "Pick your partner and both opponents." };
   const supabase = await client();
   const { data, error } = await supabase.rpc("propose_vegas_bet", {

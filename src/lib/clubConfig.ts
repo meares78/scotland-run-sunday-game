@@ -1,3 +1,4 @@
+import { unitsFor, type Units } from "@/lib/units";
 /**
  * Club settings: what can be set, how it's checked, and how two versions differ.
  * Pure functions, shared by the admin screen and (later) the Claude setup assistant, so both
@@ -115,7 +116,7 @@ function checkRules(r: unknown, errors: string[]): ClubRules | undefined {
     switch (k) {
       case "format": { const f = checkFormatSpec(v, errors); if (f) out.format = f; break; }
       case "feeLowNetCents": case "feeLowGrossCents": case "feeSkinsCents": case "feeTwosCents":
-        if (!intIn(v, 0, 100000) || (v as number) % 100 !== 0) errors.push("Entry fees are whole dollars from $0 to $1,000.");
+        if (!intIn(v, 0, 100000) || (v as number) % 100 !== 0) errors.push("Entry fees are whole amounts from 0 to 1,000.");
         else out[k] = v as number;
         break;
       case "minPlayers": if (!intIn(v, 2, 60)) errors.push("The minimum field must be 2 to 60 golfers."); else out.minPlayers = v as number; break;
@@ -129,7 +130,7 @@ function checkRules(r: unknown, errors: string[]): ClubRules | undefined {
     }
   }
   const f = fullRules(out);
-  if (f.feeLowNetCents + f.feeLowGrossCents + f.feeSkinsCents + f.feeTwosCents <= 0) errors.push("At least one entry fee must be more than $0.");
+  if (f.feeLowNetCents + f.feeLowGrossCents + f.feeSkinsCents + f.feeTwosCents <= 0) errors.push("At least one entry fee must be more than 0.");
   if (f.format.kind !== "stroke" && f.feeLowGrossCents > 0) errors.push("A low gross pot goes with low net only.");
   return out;
 }
@@ -272,7 +273,7 @@ function label(k: string) {
 export interface Change { what: string; from: string; to: string }
 
 /** What changes going from `a` (live) to `b` (draft), in words. */
-export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOption[]): Change[] {
+export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOption[], u: Units = unitsFor("money")): Change[] {
   const out: Change[] = [];
   const push = (what: string, from: string, to: string) => { if (from !== to) out.push({ what, from, to }); };
   const tz = (id: string) => TIME_ZONES.find((z) => z.id === id)?.label ?? id;
@@ -300,7 +301,7 @@ export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOptio
       const before = a.settings.game_days?.find((x) => x.day === d.day);
       if (before) push(`${weekdayName(d.day)} format`, fmtName(a, before.format), fmtName(b, d.format));
     }
-    const $ = (c: number) => `$${(c / 100).toLocaleString("en-US")}`;
+    const $ = u.amount;
     const pct = (x: number) => `${Math.round(x * 100)}%`;
     for (const fb of b.settings.formats) {
       const fa = a.settings.formats?.find((x) => x.key === fb.key);

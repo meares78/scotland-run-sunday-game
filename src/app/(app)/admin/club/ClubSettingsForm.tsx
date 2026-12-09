@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnits } from "@/components/Units";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -17,7 +18,8 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
   const b = c.settings.branding ?? {};
   const setBranding = (k: keyof NonNullable<typeof b>, v: string) => setC({ ...c, settings: { ...c.settings, branding: { ...b, [k]: v } } });
   const check = validateClubConfig(c, series.map((s) => s.id));
-  const changes = useMemo(() => diffClubConfig(base, check.ok ? check.config : c, series), [base, c, check, series]);
+  const u = useUnits();
+  const changes = useMemo(() => diffClubConfig(base, check.ok ? check.config : c, series, u), [base, c, check, series, u]);
   const unsaved = JSON.stringify(c) !== JSON.stringify(initial);
   const days = c.settings.game_days ?? [];
   const setDays = (game_days: typeof days, main_day = c.settings.main_day) => {

@@ -4,6 +4,7 @@ import { fullName } from "@/lib/format";
 import { settleBetterBall, settleNassau, type BetterBallResult, type NassauHole, type NassauResult } from "@/engine/nassau";
 import { settleVegas, type VegasResult } from "@/engine/vegas";
 import { dbFail } from "@/lib/dbError";
+import { unitsFor, type Units } from "@/lib/units";
 
 export type BetStatus = "offered" | "accepted" | "declined" | "cancelled";
 /** Bet formats. Which ones a club offers will become club configuration. */
@@ -63,10 +64,11 @@ type Raw = {
   proposer: PersonLite; opponent: PersonLite; proposer_partner: PersonLite | null; opponent_partner: PersonLite | null;
 };
 
-export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat; pointCents?: number | null }) => {
-  const d = (c: number) => `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat; pointCents?: number | null }, u: Units = unitsFor("money")) => {
+  const d = u.amount;
   if (b.format === "vegas") return `Vegas · ${d(b.pointCents ?? 0)} a point each · gross`;
-  const nassau = `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
+  const n = (c: number) => (c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const nassau = u.credits ? `${n(b.frontCents)}/${n(b.backCents)}/${n(b.overallCents)} credits` : `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
   const team = b.format === "better_ball";
   return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} ${nassau}${b.birdieCents ? ` · birdies ${d(b.birdieCents)}` : ""}${team ? " each" : ""}`;
 };
@@ -186,11 +188,12 @@ export async function getBet(id: string) {
 }
 
 export async function getBetsWaitingOnMe() {
-  const { userId } = await getViewer();
+  const { userId, club } = await getViewer();
+  const u = unitsFor(club.moneyMode);
   const bets = await load((q) => q.eq("status", "offered").or(`awaiting_id.eq.${userId},waiting_on.cs.{${userId}}`));
   return bets.map((b) => {
     const from = betPlayers(b).find((p) => p.id === b.offeredById) ?? b.proposer;
-    return { id: b.id, gameDate: b.gameDate, team: isTeamBet(b), vegas: b.format === "vegas", fromName: fullName(from), matchup: matchup(b), summary: betTerms(b) };
+    return { id: b.id, gameDate: b.gameDate, team: isTeamBet(b), vegas: b.format === "vegas", fromName: fullName(from), matchup: matchup(b), summary: betTerms(b, u) };
   });
 }
 

@@ -1,7 +1,7 @@
+import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { getMyHistory } from "@/lib/gameDay";
-import { formatGameDate, money } from "@/lib/format";
-import { dollars } from "@/engine/money";
+import { formatGameDate } from "@/lib/format";
 import { getViewer } from "@/lib/data";
 import { GolferBets } from "@/components/GolferBets";
 
@@ -10,6 +10,7 @@ export const metadata = { title: "My Game" };
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 export default async function MyGamePage() {
+  const u = await getUnits();
   const [history, { userId }] = await Promise.all([getMyHistory(), getViewer()]);
   const played = history.filter((h) => h.me);
   const winnings = played.reduce((a, h) => a + h.me!.totalWinningsCents, 0);
@@ -31,8 +32,8 @@ export default async function MyGamePage() {
         <>
           <section className="grid grid-cols-2 gap-3">
             <Stat label="Rounds" value={String(played.length)} />
-            <Stat label="Winnings" value={dollars(winnings)} />
-            <Stat label="Net after entry fees" value={money(net)} />
+            <Stat label="Winnings" value={u.amount(winnings)} />
+            <Stat label="Net after entry fees" value={u.signed(net)} />
             <Stat label="Skins · Twos" value={`${skins} · ${twos}`} />
           </section>
           <ul className="space-y-2">
@@ -46,8 +47,8 @@ export default async function MyGamePage() {
                     </span>
                   </span>
                   <span className="text-right">
-                    <span className="block font-bold">{dollars(h.me!.totalWinningsCents)}</span>
-                    <span className="text-xs text-slate">{money(h.me!.netResultCents)}</span>
+                    <span className="block font-bold">{u.amount(h.me!.totalWinningsCents)}</span>
+                    <span className="text-xs text-slate">{u.signed(h.me!.netResultCents)}</span>
                   </span>
                 </Link>
               </li>

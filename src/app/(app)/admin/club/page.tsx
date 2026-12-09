@@ -6,6 +6,7 @@ import { diffClubConfig, gameDaysFromSeries, type ClubConfig } from "@/lib/clubC
 import type { ClubSettings } from "@/lib/club";
 import { ActionButton } from "@/components/ActionButton";
 import { ClubSettingsForm } from "./ClubSettingsForm";
+import { unitsFor } from "@/lib/units";
 import { getSettings } from "@/lib/exchange";
 import { discardClubDraft, publishClubDraft, restoreClubVersion, setClubPreview } from "./actions";
 
@@ -43,7 +44,7 @@ export default async function ClubSettingsPage() {
     // and formats: older versions without them keep whatever is live
     settings: { ...(v.settings.game_days ? v.settings : { ...v.settings, ...fill }), formats: v.settings.formats ?? live.settings.formats },
   });
-  const changes = draft ? diffClubConfig(asConfig(live), asConfig(draft), series) : [];
+  const changes = draft ? diffClubConfig(asConfig(live), asConfig(draft), series, unitsFor(club.moneyMode)) : [];
   const tz = club.timeZone;
 
   return (

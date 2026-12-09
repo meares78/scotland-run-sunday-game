@@ -3,11 +3,10 @@
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getClub } from "@/lib/club";
+import { getClub, getUnits } from "@/lib/club";
 import { getGameDay } from "@/lib/gameDay";
 import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompetition, MIN_GAME_GOLFERS_PER_GROUP, phase, teamKeyFor } from "@/lib/gameModel";
 import { parseHandicapIndex } from "@/engine/handicap";
-import { dollars } from "@/engine/money";
 import { formatGameDate } from "@/lib/format";
 import { notify } from "@/lib/push";
 import { exchangeOn, recordExchangeResults } from "@/lib/exchange";
@@ -503,9 +502,10 @@ export async function setPaidOut(gameId: string, golferId: string, paid: boolean
     if (paid) {
       const day = await getGameDay(gameId);
       const won = day?.official?.players.find((p) => p.id === golferId)?.totalWinningsCents ?? 0;
+      const u = await getUnits();
       await notify({ kind: "paid_out", gameId, golferId }, {
         title: "💵 You've been paid out",
-        body: `${won ? `${dollars(won)} for ` : "Your winnings for "}${day ? formatGameDate(day.game.game_date) : "the game"}. Check your Venmo.`,
+        body: `${won ? `${u.amount(won)} for ` : "Your winnings for "}${day ? formatGameDate(day.game.game_date) : "the game"}. Check your Venmo.`,
         url: `/games/${gameId}/results`,
       });
     }

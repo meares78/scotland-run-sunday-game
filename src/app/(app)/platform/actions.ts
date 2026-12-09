@@ -35,6 +35,15 @@ export async function setClubExchange(clubId: string, on: boolean): Promise<Resu
   return { ok: true, message: on ? "Exchange on." : "Exchange off." };
 }
 
+/** Platform owner: show a club's amounts in dollars (paid between golfers) or play credits. */
+export async function setMoneyMode(clubId: string, mode: "money" | "credits"): Promise<Result> {
+  const supabase = await db();
+  const { error } = await supabase.rpc("platform_set_money_mode", { p_club: clubId, p_mode: mode });
+  if (error) return { ok: false, error: friendly(error.message) };
+  revalidatePath("/", "layout");
+  return { ok: true, message: mode === "credits" ? "Now in play credits." : "Now in dollars." };
+}
+
 /** Look at another of your clubs. */
 export async function switchClub(clubId: string): Promise<void> {
   (await cookies()).set(CLUB_COOKIE, clubId, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 * 24 * 365 });
