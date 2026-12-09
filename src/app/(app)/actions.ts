@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { normalizeGhin, normalizeName, normalizePhone, normalizeVenmo } from "@/lib/normalize";
 import { createClient } from "@/lib/supabase/server";
 import { parseHandicapIndex } from "@/engine/handicap";
 import { notify } from "@/lib/push";
@@ -84,19 +85,20 @@ function profilePatch(form: FormData): { patch: ProfilePatch } | { error: string
       return { error: (e as Error).message };
     }
   }
-  const ghin = String(form.get("ghin_number") ?? "").trim();
+  // tidy what was typed: names out of ALL CAPS / all lowercase, phone formatted, no @ on Venmo
+  const ghin = normalizeGhin(String(form.get("ghin_number") ?? ""));
   if (ghin && !/^\d{5,10}$/.test(ghin)) return { error: "GHIN number should be 5–10 digits." };
-  const venmo = String(form.get("venmo_handle") ?? "").trim().replace(/^@/, "");
+  const venmo = normalizeVenmo(String(form.get("venmo_handle") ?? ""));
   if (venmo && !/^[A-Za-z0-9_-]{5,30}$/.test(venmo)) {
     return { error: "Venmo usernames are 5–30 letters, numbers, dashes or underscores (no @ needed)." };
   }
-  const first = String(form.get("first_name") ?? "").trim(), last = String(form.get("last_name") ?? "").trim();
+  const first = normalizeName(String(form.get("first_name") ?? "")), last = normalizeName(String(form.get("last_name") ?? ""));
   if (!first || !last) return { error: "First and last name are required." };
   return {
     patch: {
       first_name: first,
       last_name: last,
-      phone: String(form.get("phone") ?? "").trim() || null,
+      phone: normalizePhone(String(form.get("phone") ?? "")),
       ghin_number: ghin || null,
       venmo_handle: venmo || null,
       handicap_index,

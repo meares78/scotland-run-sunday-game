@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { notify } from "@/lib/push";
 import { getClub } from "@/lib/club";
+import { normalizeEmail, normalizeName } from "@/lib/normalize";
 
 export type AuthState = { error?: string; message?: string } | null;
 
@@ -23,7 +24,7 @@ const clean = (msg: string) =>
 export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
-    email: String(form.get("email")).trim(),
+    email: normalizeEmail(String(form.get("email"))),
     password: String(form.get("password")),
   });
   if (error) return { error: clean(error.message) };
@@ -35,18 +36,18 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   if (password.length < 8) return { error: "Use at least 8 characters for your password." };
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
-    email: String(form.get("email")).trim(),
+    email: normalizeEmail(String(form.get("email"))),
     password,
     options: {
       emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile`,
       // the new golfer joins the club whose app this is
-      data: { first_name: String(form.get("first_name")).trim(), last_name: String(form.get("last_name")).trim(), club_id: (await getClub()).id },
+      data: { first_name: normalizeName(String(form.get("first_name"))), last_name: normalizeName(String(form.get("last_name"))), club_id: (await getClub()).id },
     },
   });
   if (error) return { error: clean(error.message) };
   if (data.session && data.user) {
     // tell the admins someone joined (uses the new member's own session; never blocks sign-up)
-    const first = String(form.get("first_name")).trim(), last = String(form.get("last_name")).trim();
+    const first = normalizeName(String(form.get("first_name"))), last = normalizeName(String(form.get("last_name")));
     try {
       await notify({ kind: "new_member", userId: data.user.id }, {
         title: `🆕 New sign-up: ${first} ${last}`,
