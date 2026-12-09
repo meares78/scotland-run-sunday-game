@@ -134,7 +134,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
         <section className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="font-semibold">Result</th><th className="pr-4 text-right font-semibold">{u.credits ? "Credits" : "$"}{team ? " each" : ""}</th></tr>
+              <tr><th className="py-2 pl-4 font-semibold">Match</th><th className="font-semibold">Result</th><th className="pr-4 text-right font-semibold">{u.column}{team ? " each" : ""}</th></tr>
             </thead>
             <tbody>
               {r.segments.map((s) => {
@@ -147,7 +147,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
                       {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
                       {early && <span className="block text-xs text-slate">decided on hole {s.decidedOnHole}</span>}
                     </td>
-                    <td className="pr-4 text-right font-semibold">{s.cents ? u.amount(Math.abs(s.cents)) : "–"}</td>
+                    <td className="pr-4 text-right font-semibold">{s.cents ? u.short(Math.abs(s.cents)) : "–"}</td>
                   </tr>
                 );
               })}

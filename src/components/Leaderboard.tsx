@@ -62,7 +62,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           </p>
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Team</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">To par</th><th className="pr-3 text-right font-semibold">$</th></tr>
+              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Team</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">To par</th><th className="pr-3 text-right font-semibold">{u.column}</th></tr>
             </thead>
             <tbody>
               {[...(result.teams ?? [])].sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || b.holesPlayed - a.holesPlayed || a.name.localeCompare(b.name)).map((t) => (
@@ -74,7 +74,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   </td>
                   <td className="text-right">{t.complete ? "F" : t.holesPlayed || "–"}</td>
                   <td className={`text-right font-bold ${t.toPar < 0 ? "text-birdie" : ""}`}>{t.holesPlayed ? toPar(t.toPar) : "–"}</td>
-                  <td className="pr-3 text-right font-semibold">{t.cents ? u.amount(t.cents) : ""}</td>
+                  <td className="pr-3 text-right font-semibold">{t.cents ? u.short(t.cents) : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -91,7 +91,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
         <div className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">$</th></tr>
+              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">{u.column}</th></tr>
             </thead>
             <tbody>
               {result.players.filter((p) => p.status === "active").sort((a, b) => (a.lowGrossPosition ?? 999) - (b.lowGrossPosition ?? 999) || a.name.localeCompare(b.name)).map((p) => (
@@ -100,7 +100,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   <td className="font-semibold">{p.name}</td>
                   <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>
                   <td className={`text-right font-bold ${p.grossToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.grossToPar) : "–"}</td>
-                  <td className="pr-3 text-right font-semibold">{p.lowGrossCents ? u.amount(p.lowGrossCents) : ""}</td>
+                  <td className="pr-3 text-right font-semibold">{p.lowGrossCents ? u.short(p.lowGrossCents) : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -117,7 +117,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
         <div className="card overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-forest-50 text-left text-xs text-slate">
-              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">{fmt.kind === "stableford" ? "Pts" : "Net"}</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">$</th></tr>
+              <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">{fmt.kind === "stableford" ? "Pts" : "Net"}</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">{u.column}</th></tr>
             </thead>
             <tbody>
               {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} points={fmt.kind === "stableford"} href={gameId ? `/games/${gameId}/card?golfer=${p.id}&from=results` : undefined} />)}
@@ -180,9 +180,11 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                     {paid && <span className="block text-xs font-semibold text-forest-700">✓ Paid out</span>}
                   </span>
                   <span className="flex items-center gap-1 text-right">
-                    <span>
-                      <b>{u.amount(p.totalWinningsCents)}</b>
-                      <span className={`ml-2 text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>{u.signed(p.netResultCents)} after {u.amount(p.entryFeeCents)} entry</span>
+                    <span className="py-1.5">
+                      <b className="block">{u.amount(p.totalWinningsCents)}</b>
+                      <span className={`block whitespace-nowrap text-xs ${p.netResultCents > 0 ? "text-forest-700" : "text-slate"}`}>
+                        {u.credits ? `${p.netResultCents > 0 ? "+" : p.netResultCents < 0 ? "−" : ""}${u.short(Math.abs(p.netResultCents))}` : u.signed(p.netResultCents)} after {u.credits ? u.short(p.entryFeeCents) : u.amount(p.entryFeeCents)} entry
+                      </span>
                     </span>
                     {canMarkPaid && !u.credits && gameId && p.totalWinningsCents > 0 && (
                       <PaidCheckbox gameId={gameId} golferId={p.id} name={p.name} kind="payout" checked={paidOut.includes(p.id)} />
@@ -240,7 +242,7 @@ function Row({ p, me, tee, href, points }: { p: PlayerLine; me: boolean; tee?: s
         ? <td className="text-right font-bold">{p.holesPlayed ? p.points ?? 0 : "–"}</td>
         : <td className={`text-right font-bold ${p.netToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.netToPar) : "–"}</td>}
       <td className="text-right">{p.holesPlayed ? p.grossTotal : "–"}</td>
-      <td className="pr-3 text-right font-semibold">{p.lowNetCents ? u.amount(p.lowNetCents) : ""}</td>
+      <td className="pr-3 text-right font-semibold">{p.lowNetCents ? u.short(p.lowNetCents) : ""}</td>
     </tr>
   );
 }

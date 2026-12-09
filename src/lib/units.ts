@@ -5,7 +5,11 @@
  */
 export type MoneyMode = "money" | "credits";
 
-const num = (cents: number) => (Math.abs(cents) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+// whole amounts without decimals ($20); anything with cents shows both digits ($12.50, $0.50)
+const num = (cents: number) => {
+  const c = Math.abs(cents);
+  return (c / 100).toLocaleString("en-US", c % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+};
 
 export interface Units {
   mode: MoneyMode;
@@ -16,6 +20,10 @@ export interface Units {
   signed: (cents: number) => string;
   /** a bare number with the unit, from a whole amount (not cents): "$5" / "5 credits" */
   whole: (n: number, decimals?: number) => string;
+  /** for a table column: "$100" / "100" (the column heading says which: see column) */
+  short: (cents: number) => string;
+  /** a table column heading: "$" / "Credits" */
+  column: string;
   /** for an input: shown before the box ("$") or after it ("credits") */
   prefix: string;
   suffix: string;
@@ -36,6 +44,8 @@ export function unitsFor(mode: MoneyMode | null | undefined): Units {
       const s = n.toLocaleString("en-US", decimals == null ? { maximumFractionDigits: 2 } : { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
       return label(s, n === 1);
     },
+    short: (cents) => (credits ? `${cents < 0 ? "−" : ""}${num(cents)}` : amount(cents)),
+    column: credits ? "Credits" : "$",
     prefix: credits ? "" : "$",
     suffix: credits ? "credits" : "",
     noun: credits ? "credits" : "money",
