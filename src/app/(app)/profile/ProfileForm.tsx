@@ -10,11 +10,16 @@ type SaveAction = (prev: unknown, form: FormData) => Promise<{ ok: boolean; erro
 export function ProfileForm({ profile, tees, save = updateProfile, saveLabel = "Save profile" }: {
   profile: Profile & { handicap_text: string }; tees: string[]; save?: SaveAction; saveLabel?: string;
 }) {
-  const [state, action, pending] = useActionState(save, null);
+  // Each save bumps n, and the form is keyed on it: after a save React resets the form, and a select whose
+  // state didn't change would keep showing "Choose…". Rebuilding the form shows exactly what was saved.
+  const [state, action, pending] = useActionState(
+    async (prev: { n?: number } | null, form: FormData) => ({ ...(await save(prev, form)), n: (prev?.n ?? 0) + 1 }),
+    null,
+  );
   const [hi, setHi] = useState(profile.handicap_text);
   const [tee, setTee] = useState(profile.preferred_tee_name ?? "");
   return (
-    <form action={action} className="card space-y-4 p-5">
+    <form key={state?.n ?? 0} action={action} className="card space-y-4 p-5">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="first_name">First name</label>
