@@ -17,6 +17,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const [{ profile, isAdmin, userId, club }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
   ]);
+  if (series.length === 0) return <NewClub clubName={club.name} isAdmin={isAdmin} firstName={profile.first_name} />;
   // the club's main day (clubs.settings.primary_series_id) unless the golfer picked another
   const main = mainSeries(club, series) ?? series[series.length - 1];
   const home = series.find((s) => s.id === profile.home_series_id) ?? main;
@@ -189,5 +190,30 @@ function DayPlaceholder({ game, short, options, usual, canManage }: { game: Game
         {canManage && <FormatPicker gameId={game.id} options={options} current={null} usual={usual} chosen={game.formatChosen} short={short} />}
       </div>
     </section>
+  );
+}
+
+/** A club with no game days yet: the admin's setup steps, or a note for golfers. */
+function NewClub({ clubName, isAdmin, firstName }: { clubName: string; isAdmin: boolean; firstName: string }) {
+  const steps = [
+    { href: "/admin/courses", title: "Add your course", text: "The 18 holes (par, stroke index) and your tees (rating, slope)." },
+    { href: "/admin/club", title: "Add formats and game days", text: "The games you play and which days you play them. Publishing schedules the games." },
+    { href: "/admin", title: "Invite golfers", text: "Paste their emails. They join when they sign up." },
+  ];
+  return (
+    <div className="space-y-4">
+      <p className="text-slate">Hi {firstName || "there"}.</p>
+      <section className="card space-y-2 p-5">
+        <p className="eyebrow">Welcome</p>
+        <h1 className="font-display text-2xl text-forest-900">{clubName} is almost ready</h1>
+        <p className="text-sm text-slate">{isAdmin ? "Three steps and golfers can start signing up for games." : "Your club hasn't scheduled any games yet. Check back soon."}</p>
+      </section>
+      {isAdmin && steps.map((st, i) => (
+        <Link key={st.href} href={st.href} className="card flex items-center justify-between gap-3 p-4">
+          <span><span className="block font-semibold text-forest-900">{i + 1}. {st.title}</span><span className="block text-sm text-slate">{st.text}</span></span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
+      ))}
+    </div>
   );
 }
