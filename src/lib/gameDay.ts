@@ -3,6 +3,7 @@ import { getViewer, type GameState, closeUnplayedGames } from "@/lib/data";
 import type { CompetitionResult } from "@/engine/competition";
 import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type GroupInfo, type Snapshot, type Tee } from "@/lib/gameModel";
 import { dbFail } from "@/lib/dbError";
+import type { HoleOption } from "@/lib/courseEdit";
 
 const GOLFER = "id, first_name, last_name, email, venmo_handle, handicap_index, preferred_tee_name";
 
@@ -15,7 +16,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   const { supabase, userId, isAdmin, club } = await getViewer();
   const { data: game, error } = await supabase
     .from("games")
-    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, format, format_chosen, game_series ( short_name, day_of_week ), rule_sets ( config, name, format_key )")
+    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, hole_choices, course_versions ( hole_options ), format, format_chosen, game_series ( short_name, day_of_week ), rule_sets ( config, name, format_key )")
     .eq("id", gameId)
     .eq("club_id", club.id)
     .maybeSingle();
@@ -23,7 +24,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   if (!game) return null;
 
   const [holes, tees, org, regs, parts, snaps, groups, cards, results, marks] = await Promise.all([
-    supabase.from("holes").select("hole_number, par, stroke_index_men").eq("course_version_id", game.course_version_id).order("hole_number"),
+    supabase.rpc("game_holes", { p_games: [game.id] }),
     supabase.from("tee_sets").select("id, name, gender, course_rating, slope, par, sort_order").eq("course_version_id", game.course_version_id).order("sort_order"),
     supabase.from("organizer_assignments").select(`user_id, profiles!organizer_assignments_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("active", true).maybeSingle(),
     supabase.from("registrations").select(`user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "registered"),
@@ -78,6 +79,8 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
       formatKey: game.format === "sunday_game" ? (game.rule_sets as unknown as { format_key: string } | null)?.format_key ?? null : null,
       formatName: game.format === "sunday_game" ? (game.rule_sets as unknown as { name: string } | null)?.name ?? null : null,
       formatChosen: Boolean(game.format_chosen),
+      holeOptions: ((game.course_versions as unknown as { hole_options: HoleOption[] } | null)?.hole_options ?? []),
+      holeChoices: (game.hole_choices ?? {}) as Record<string, string>,
       dayOfWeek: (game.game_series as unknown as { day_of_week: number } | null)?.day_of_week ?? 0,
     },
     userId,
@@ -86,7 +89,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     canSeeAll,
     organizer,
     rules,
-    holes: (holes.data ?? []).map((h) => ({ number: h.hole_number, par: h.par, strokeIndex: h.stroke_index_men })),
+    holes: ((holes.data ?? []) as { hole_number: number; par: number; stroke_index: number }[]).map((h) => ({ number: h.hole_number, par: h.par, strokeIndex: h.stroke_index })),
     tees: teeList,
     registered: (regs.data ?? []).map((r) => ({ ...golfer(r.profiles as unknown as Row), ownGroup: r.has_own_group, groupNote: r.group_note })).sort(byName),
     field: (parts.data ?? []).map((p) => {

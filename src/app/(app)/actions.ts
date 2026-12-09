@@ -162,3 +162,12 @@ export async function setGameFormat(gameId: string, format: string | null, follo
   if (error) return { ok: false, error: friendly(error.message) };
   return done();
 }
+
+/** Organizer/admin: how one of the course's changeable holes is set up for this game (e.g. which green on hole 2). */
+export async function setHoleChoice(gameId: string, option: string, choice: string): Promise<ActionResult> {
+  const { supabase } = await viewer();
+  const { error } = await supabase.rpc("set_game_hole_choice", { p_game: gameId, p_option: option, p_choice: choice });
+  if (error) return { ok: false, error: friendly(error.message) };
+  revalidatePath("/", "layout");   // the organizer screen, scorecards and leaderboard all use the holes
+  return { ok: true };
+}

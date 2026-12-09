@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
-import { diffCourse, STATUS_LABEL, type CourseEdit } from "@/lib/courseEdit";
+import { describeChoice, diffCourse, STATUS_LABEL, type CourseEdit, type HoleOption } from "@/lib/courseEdit";
 import { ActionButton } from "@/components/ActionButton";
 import { CourseEditor } from "./CourseEditor";
 import { discardCourseDraft, publishCourseDraft, startCourseDraft } from "../actions";
@@ -10,7 +10,7 @@ import { discardCourseDraft, publishCourseDraft, startCourseDraft } from "../act
 export const metadata = { title: "Course" };
 
 type Version = {
-  id: string; version: number; status: CourseEdit["status"]; is_current: boolean; published_at: string | null;
+  id: string; version: number; status: CourseEdit["status"]; is_current: boolean; published_at: string | null; hole_options: HoleOption[];
   holes: { hole_number: number; par: number; stroke_index_men: number; stroke_index_women: number | null }[];
   tee_sets: { name: string; gender: "M" | "F"; course_rating: number; slope: number; verified: boolean; sort_order: number; total_yards: number | null;
     tee_hole_yardages: { hole_number: number; yards: number }[] }[];
@@ -21,7 +21,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
   const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
   const { data: course, error } = await supabase.from("courses")
-    .select("id, name, city, state, course_versions ( id, version, status, is_current, published_at, holes ( hole_number, par, stroke_index_men, stroke_index_women ), tee_sets ( name, gender, course_rating, slope, verified, sort_order, total_yards, tee_hole_yardages ( hole_number, yards ) ) )")
+    .select("id, name, city, state, course_versions ( id, version, status, is_current, published_at, hole_options, holes ( hole_number, par, stroke_index_men, stroke_index_women ), tee_sets ( name, gender, course_rating, slope, verified, sort_order, total_yards, tee_hole_yardages ( hole_number, yards ) ) )")
     .eq("id", id).eq("club_id", club.id).maybeSingle();
   if (error) dbFail(error);
   if (!course) notFound();
@@ -44,6 +44,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
       name: t.name, gender: t.gender, rating: Number(t.course_rating), slope: Number(t.slope), verified: t.verified,
       yards: [...t.tee_hole_yardages].sort((a, b) => a.hole_number - b.hole_number).map((y) => y.yards),
     })),
+    hole_options: v.hole_options ?? [],
   });
   const liveEdit = live ? toEdit(live) : null;
   const draftEdit = draft ? toEdit(draft) : null;
@@ -64,6 +65,15 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
           <p><span className="pill mr-2 bg-forest-100 text-forest-800">Live</span>Version {live.version} · {STATUS_LABEL[live.status]}</p>
           <p className="text-slate">Played by {days ?? 0} day{days === 1 ? "" : "s"} · used in {games ?? 0} game{games === 1 ? "" : "s"}</p>
           <TeeTable edit={liveEdit!} />
+          {liveEdit!.hole_options.map((o) => (
+            <div key={o.key} className="rounded-xl bg-forest-50 p-3">
+              <p className="font-semibold text-forest-900">{o.name}</p>
+              <ul className="mt-1 space-y-0.5">
+                {o.choices.map((c) => <li key={c.key}><b>{c.name}</b>{c.key === o.default ? " (default)" : ""}: {describeChoice(c)}</li>)}
+              </ul>
+              <p className="mt-1 text-xs text-slate">The organizer picks one for each game.</p>
+            </div>
+          ))}
           {!draft && <ActionButton action={startCourseDraft.bind(null, id)} label="Edit this course" pendingLabel="Starting a draft…" className="btn-primary w-full" />}
         </section>
       )}

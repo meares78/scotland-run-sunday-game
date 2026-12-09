@@ -6,6 +6,7 @@ import { todayEastern } from "@/lib/format";
 import { dbFail, isExpiredSession } from "@/lib/dbError";
 import { getClub } from "@/lib/club";
 import { formatSummary } from "@/lib/gameModel";
+import { choiceFor, type HoleOption } from "@/lib/courseEdit";
 import type { RuleSet } from "@/engine/competition";
 
 export type GameState =
@@ -59,6 +60,8 @@ export interface GameSummary {
   /** The organizer picked this week's format (otherwise it follows the day's usual one). */
   formatChosen: boolean;
   dayOfWeek: number;
+  /** How each changeable hole is set up this week, e.g. "Hole 2 green: Right green". */
+  holeSetup: { option: string; choice: string }[];
 }
 
 export const getViewer = cache(async () => {
@@ -81,6 +84,7 @@ export const getViewer = cache(async () => {
 
 const GAME_SELECT = `
   id, game_date, state, registration_closes_at, is_demo, format, format_chosen, series_id, game_series ( short_name, day_of_week ),
+  hole_choices, course_versions ( hole_options ),
   rule_sets ( min_players, name, format_key, config ),
   registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
@@ -94,6 +98,7 @@ type RawGame = {
   registrations: { status: "registered" | "withdrawn"; user_id: string; has_own_group: boolean; group_note: string | null; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
   groups: { published: boolean }[];
+  hole_choices: Record<string, string> | null; course_versions: { hole_options: HoleOption[] } | null;
 };
 
 function summarize(g: RawGame, userId: string): GameSummary {
@@ -124,6 +129,7 @@ function summarize(g: RawGame, userId: string): GameSummary {
     formatSummary: g.format === "sunday_game" ? formatSummary(g.rule_sets?.config ?? {}) : "",
     formatChosen: g.format_chosen,
     dayOfWeek: g.game_series?.day_of_week ?? 0,
+    holeSetup: (g.course_versions?.hole_options ?? []).map((o) => ({ option: o.name, choice: choiceFor(o, g.hole_choices ?? {}).name })),
   };
 }
 

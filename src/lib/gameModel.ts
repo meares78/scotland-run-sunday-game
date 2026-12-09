@@ -2,6 +2,7 @@
  * Game-day model: the shapes loaded from the database, and the pure glue that turns them
  * into competition-engine input. No server-only imports, so it is unit-testable.
  */
+import type { HoleOption } from "@/lib/courseEdit";
 import { computeCompetition, SUNDAY_GAME_RULES, type CompetitionResult, type Hole, type Participant, type RuleSet } from "@/engine/competition";
 import { calculateHandicaps, strokeAllocation } from "@/engine/handicap";
 import type { GameState } from "@/lib/data";
@@ -77,7 +78,8 @@ export interface GameDay {
   game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null;
     format: "sunday_game" | "day_format"; seriesShort: string;
     /** The club format it's played as, and whether the organizer picked it for this week. */
-    formatKey: string | null; formatName: string | null; formatChosen: boolean; dayOfWeek: number };
+    formatKey: string | null; formatName: string | null; formatChosen: boolean; dayOfWeek: number;
+    holeOptions: HoleOption[]; holeChoices: Record<string, string> };
   userId: string;
   isAdmin: boolean;
   canManage: boolean;

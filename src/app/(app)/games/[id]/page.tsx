@@ -85,6 +85,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
           <p className="text-sm"><span className="font-semibold text-forest-900">{game.formatName}</span>
             {game.formatKey !== usualFormat(club, game.dayOfWeek) && <span className="pill ml-2 bg-gold-500 text-forest-950">this week</span>}</p>
           <p className="text-xs text-slate">{game.formatSummary}</p>
+          {game.holeSetup.length > 0 && <p className="text-xs text-slate">{game.holeSetup.map((h) => `${h.option}: ${h.choice}`).join(" · ")}</p>}
           {canManage && !game.groupsPublished && game.state !== "finalized" && (
             <FormatPicker gameId={game.id} options={formatOptions(club)} current={game.formatKey} usual={usualFormat(club, game.dayOfWeek)} chosen={game.formatChosen} short={game.seriesShort} compact />
           )}

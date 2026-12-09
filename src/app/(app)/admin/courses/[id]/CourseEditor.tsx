@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { courseProblems, STATUS_LABEL, type CourseEdit, type TeeEdit } from "@/lib/courseEdit";
 import { saveCourseDraft } from "../actions";
+import { HoleOptionsEditor } from "./HoleOptionsEditor";
 
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
 const show = (n: number | null) => (n == null || Number.isNaN(n) || n === 0 ? "" : String(n));
@@ -75,6 +76,8 @@ export function CourseEditor({ versionId, initial }: { versionId: string; initia
           ))}
         </div>
       </section>
+
+      <HoleOptionsEditor value={c.hole_options} onChange={(hole_options) => setC((x) => ({ ...x, hole_options }))} />
 
       <section className="space-y-3">
         <h2 className="px-1 font-semibold text-forest-900">Tees</h2>

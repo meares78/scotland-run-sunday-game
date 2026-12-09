@@ -6,6 +6,7 @@ import { formatEastern, formatGameDate } from "@/lib/format";
 import { formatHandicap } from "@/engine/handicap";
 import { ActionButton } from "@/components/ActionButton";
 import { FormatPicker } from "@/components/FormatPicker";
+import { HoleSetupPicker } from "@/components/HoleSetupPicker";
 import { formatOptions, usualFormat } from "@/lib/formats";
 import { getViewer } from "@/lib/data";
 import { formatSummary } from "@/lib/gameModel";
@@ -59,6 +60,14 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
         <p className="mt-1 text-sm"><span className="pill mr-2 bg-forest-100 text-forest-800">{day.game.formatName}</span><span className="text-slate">{formatSummary(day.rules)}</span></p>
         {day.game.is_demo && <span className="pill mt-1 bg-gold-100 text-forest-950">🧪 Test game · doesn&apos;t count</span>}
       </header>
+
+      {day.game.holeOptions.length > 0 && p !== "final" && p !== "cancelled" && (
+        <section className="card space-y-2 p-5">
+          <h2 className="font-display text-xl text-forest-900">Course setup</h2>
+          <p className="text-sm text-slate">How the course is set up today. Stroke holes follow it, including handicaps you&apos;ve already set.</p>
+          <HoleSetupPicker gameId={id} options={day.game.holeOptions} picks={day.game.holeChoices} locked={false} />
+        </section>
+      )}
 
       <ol className="grid grid-cols-4 gap-1 text-center text-[11px] font-semibold">
         {STEPS.map((s, i) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseProblems, diffCourse, type CourseEdit } from "./courseEdit";
+import { applyChoice, choiceFor, courseProblems, describeChoice, diffCourse, type CourseEdit, type HoleOption } from "./courseEdit";
 
 const PARS = [5, 4, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 3, 4, 3, 4, 4, 5];
 const SI = [8, 4, 12, 18, 2, 14, 10, 6, 16, 11, 13, 3, 9, 15, 17, 7, 1, 5];
@@ -8,7 +8,11 @@ const base = (): CourseEdit => ({
   holes: PARS.map((par, i) => ({ hole: i + 1, par, si_men: SI[i], si_women: null })),
   tees: [{ name: "White", gender: "M", rating: 69.5, slope: 131, verified: true, yards: Array(18).fill(340) },
          { name: "Red", gender: "F", rating: 69.4, slope: 122, verified: false, yards: [] }],
+  hole_options: [],
 });
+const GREEN: HoleOption = { key: "hole-2-green", name: "Hole 2 green", default: "right", choices: [
+  { key: "right", name: "Right green", si: { "2": 6, "8": 4 }, yards: { "2": -30 } },
+  { key: "left", name: "Left green", si: {}, yards: {} }] };
 
 describe("course checks", () => {
   it("Scotland Run's course is fine", () => expect(courseProblems(base())).toEqual([]));
@@ -43,4 +47,29 @@ describe("course change list", () => {
     ]);
   });
   it("nothing changed", () => expect(diffCourse(base(), base())).toEqual([]));
+});
+
+describe("hole options", () => {
+  it("Scotland Run's hole 2 greens are fine", () => expect(courseProblems({ ...base(), hole_options: [GREEN] })).toEqual([]));
+  it("right green swaps 2 and 8", () => {
+    const si = applyChoice(base().holes, GREEN.choices[0]);
+    expect([si[1], si[7]]).toEqual([6, 4]);
+    expect(describeChoice(GREEN.choices[0])).toBe("hole 2 is SI 6, hole 8 is SI 4, hole 2 30 yds shorter");
+    expect(describeChoice(GREEN.choices[1])).toBe("as on the scorecard");
+  });
+  it("default unless the game picked one", () => {
+    expect(choiceFor(GREEN, {}).key).toBe("right");
+    expect(choiceFor(GREEN, { "hole-2-green": "left" }).key).toBe("left");
+    expect(choiceFor(GREEN, { "hole-2-green": "gone" }).key).toBe("right");
+  });
+  it("catches a choice that leaves a stroke index twice", () => {
+    const bad = { ...GREEN, choices: [{ ...GREEN.choices[0], si: { "2": 6 } }, GREEN.choices[1]] };
+    expect(courseProblems({ ...base(), hole_options: [bad] })).toContain("Right green: stroke indexes must still be used once each (swap two holes' numbers).");
+  });
+  it("shows up in the change list", () => {
+    const d = diffCourse(base(), { ...base(), hole_options: [GREEN] });
+    expect(d).toHaveLength(1);
+    expect(d[0].what).toBe("Hole options");
+    expect(d[0].to).toContain("Right green (default) — hole 2 is SI 6");
+  });
 });

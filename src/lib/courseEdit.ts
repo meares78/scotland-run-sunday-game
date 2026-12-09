@@ -1,11 +1,35 @@
 /** Course editing: the shape the editor works with, light checks, and a change list in words. */
 export interface HoleEdit { hole: number; par: number; si_men: number; si_women: number | null }
 export interface TeeEdit { name: string; gender: "M" | "F"; rating: number; slope: number; verified: boolean; yards: number[] }
+/** A hole that can be set up more than one way (two greens): each way has its own stroke indexes and yardage. */
+export interface HoleChoice { key: string; name: string; si: Record<string, number>; yards: Record<string, number> }
+export interface HoleOption { key: string; name: string; default: string; choices: HoleChoice[] }
+
 export interface CourseEdit {
   course: { name: string; city: string; state: string };
   status: "unverified" | "partially_verified" | "approved";
   holes: HoleEdit[];
   tees: TeeEdit[];
+  hole_options: HoleOption[];
+}
+
+export const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
+
+/** Men's stroke index for each hole with one choice applied. */
+export function applyChoice(holes: HoleEdit[], c: HoleChoice): number[] {
+  return holes.map((h) => c.si[String(h.hole)] ?? h.si_men);
+}
+
+/** Which choice a game uses for an option: its pick if it still exists, else the default. */
+export function choiceFor(o: HoleOption, picks: Record<string, string>): HoleChoice {
+  return o.choices.find((c) => c.key === picks[o.key]) ?? o.choices.find((c) => c.key === o.default) ?? o.choices[0];
+}
+
+/** One line per choice, e.g. "Right green: hole 2 is SI 6, hole 8 is SI 4, hole 2 30 yds shorter". */
+export function describeChoice(c: HoleChoice): string {
+  const si = Object.entries(c.si).sort((a, b) => +a[0] - +b[0]).map(([h, v]) => `hole ${h} is SI ${v}`);
+  const yd = Object.entries(c.yards).filter(([, v]) => v).sort((a, b) => +a[0] - +b[0]).map(([h, v]) => `hole ${h} ${Math.abs(v)} yds ${v < 0 ? "shorter" : "longer"}`);
+  return [...si, ...yd].join(", ") || "as on the scorecard";
 }
 
 export const STATUS_LABEL: Record<CourseEdit["status"], string> = {
@@ -40,6 +64,30 @@ export function courseProblems(c: CourseEdit): string[] {
       out.push(`${n}: each hole's yardage must be 40 to 800 (all 18 holes, or none).`);
     }
   }
+  const touched = new Set<string>();
+  for (const o of c.hole_options) {
+    const n = o.name.trim() || "A hole option";
+    if (!o.name.trim()) out.push("Each hole option needs a name.");
+    if (o.choices.length < 2) out.push(`${n}: give it at least 2 ways it can be set up.`);
+    if (!o.choices.some((x) => x.key === o.default)) out.push(`${n}: pick which way is the default.`);
+    const keys = new Set<string>();
+    const here = new Set<string>();
+    for (const ch of o.choices) {
+      if (!ch.name.trim()) out.push(`${n}: each way needs a name.`);
+      if (keys.has(ch.key)) out.push(`${n}: two ways have the same name.`);
+      keys.add(ch.key);
+      for (const [h, v] of Object.entries(ch.si)) {
+        if (!(v >= 1 && v <= 18)) out.push(`${ch.name || n}: stroke index must be 1 to 18.`);
+        here.add(h);
+      }
+      for (const v of Object.values(ch.yards)) if (!(Number.isInteger(v) && Math.abs(v) <= 200)) out.push(`${ch.name || n}: a yardage change must be within 200 yards.`);
+      if (c.holes.length === 18) {
+        const si = applyChoice(c.holes, ch);
+        if (new Set(si).size !== 18) out.push(`${ch.name || n}: stroke indexes must still be used once each (swap two holes' numbers).`);
+      }
+    }
+    for (const h of here) { if (touched.has(h)) out.push(`Two hole options change hole ${h}'s stroke index.`); touched.add(h); }
+  }
   return out;
 }
 
@@ -70,6 +118,8 @@ export function diffCourse(live: CourseEdit | null, draft: CourseEdit): Change[]
     if (JSON.stringify(o.yards) !== JSON.stringify(t.yards)) out.push({ what: `${label(t)} yardage`, from: total(o), to: total(t) });
     push(`${label(t)} checked`, o.verified ? "Yes" : "No", t.verified ? "Yes" : "No");
   }
+  const opt = (os: HoleOption[]) => os.map((o) => `${o.name}: ${o.choices.map((x) => `${x.name}${x.key === o.default ? " (default)" : ""} — ${describeChoice(x)}`).join("; ")}`).join(" | ") || "none";
+  push("Hole options", opt(live.hole_options), opt(draft.hole_options));
   for (const o of live.tees) if (!draft.tees.some((t) => key(t) === key(o))) out.push({ what: `Removed tees: ${label(o)}`, from: `${o.rating} / ${o.slope}`, to: "—" });
   return out;
 }
