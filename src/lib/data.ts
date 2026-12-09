@@ -34,7 +34,7 @@ export interface Series { id: string; name: string; short_name: string; day_of_w
 /** sunday_game = the full Sunday Game flow; day_format = that day's own game (coming later). */
 export type GameFormat = "sunday_game" | "day_format";
 
-export interface PersonLite { id: string; first_name: string; last_name: string; email: string; venmo_handle: string | null }
+export interface PersonLite { id: string; first_name: string; last_name: string; email: string; venmo_handle: string | null; is_guest?: boolean; guest_of?: string | null }
 
 export interface GameSummary {
   id: string;
@@ -72,13 +72,14 @@ export const getViewer = cache(async () => {
   const club = await getClub();
   const [{ data: profile, error: pe }, { data: membership }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single(),
-    supabase.from("club_members").select("role").eq("club_id", club.id).eq("user_id", userId).maybeSingle(),
+    supabase.from("club_members").select("role, status").eq("club_id", club.id).eq("user_id", userId).maybeSingle(),
   ]);
   if (!profile) redirect(isExpiredSession(pe) ? "/auth/expired" : "/login");
   return {
     supabase, userId, profile: profile as Profile, club,
-    isMember: Boolean(membership),
-    isAdmin: membership?.role === "admin",
+    isMember: Boolean(membership) && membership?.status !== "suspended",
+    isSuspended: membership?.status === "suspended",
+    isAdmin: membership?.role === "admin" && membership?.status !== "suspended",
   };
 });
 
@@ -86,7 +87,7 @@ const GAME_SELECT = `
   id, game_date, state, registration_closes_at, is_demo, format, format_chosen, series_id, game_series ( short_name, day_of_week ),
   hole_choices, course_versions ( hole_options ),
   rule_sets ( min_players, name, format_key, config ),
-  registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
+  registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle, is_guest, guest_of ) ),
   organizer_assignments ( active, profiles!organizer_assignments_user_id_fkey ( id, first_name, last_name, email, venmo_handle ) ),
   groups ( published )
 `;

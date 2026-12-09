@@ -22,8 +22,12 @@ export async function getSeason(year: number) {
     result: r.result as CompetitionResult,
     game: r.games as unknown as { id: string; game_date: string },
   })).sort((a, b) => a.game.game_date.localeCompare(b.game.game_date));
-  const rows = buildSeason(games, seasonRankBy(club));
-  const paidOut = rows.reduce((s, r) => s + r.winningsCents, 0);
+  const all = buildSeason(games, seasonRankBy(club));
+  const paidOut = all.reduce((s, r) => s + r.winningsCents, 0);
+  // guests play the main game but aren't in the season standings
+  const { data: guests } = await supabase.from("profiles").select("id").eq("is_guest", true).eq("guest_club_id", club.id);
+  const guestIds = new Set((guests ?? []).map((g) => g.id));
+  const rows = all.filter((r) => !guestIds.has(r.id));
   return { rows, games: games.map((g) => g.game), paidOut };
 }
 

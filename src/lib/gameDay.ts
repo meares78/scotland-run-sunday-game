@@ -5,7 +5,7 @@ import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type G
 import { dbFail } from "@/lib/dbError";
 import type { HoleOption } from "@/lib/courseEdit";
 
-const GOLFER = "id, first_name, last_name, email, venmo_handle, handicap_index, preferred_tee_name";
+const GOLFER = "id, first_name, last_name, email, venmo_handle, handicap_index, preferred_tee_name, is_guest";
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => (v == null ? null : Number(v));

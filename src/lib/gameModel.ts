@@ -10,6 +10,8 @@ import { fullName } from "@/lib/format";
 
 export interface Golfer {
   id: string;
+  /** A guest: plays the main game only (no app, no bets). */
+  is_guest?: boolean;
   first_name: string;
   last_name: string;
   email: string;

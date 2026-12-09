@@ -27,7 +27,7 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
     const h = playingHandicapFor(day, r.id);
     return { id: r.id, name: nameOf(r), first: r.first_name, ph: h.ph, estimate: h.estimate };
   };
-  const others = day.registered.filter((r) => r.id !== day.userId).map(pick).sort((a, b) => a.name.localeCompare(b.name));
+  const others = day.registered.filter((r) => r.id !== day.userId && !r.is_guest).map(pick).sort((a, b) => a.name.localeCompare(b.name));
   if (others.length < 3) {
     return <div className="space-y-3">{back}<p className="card p-5 text-slate">A 2v2 bet needs at least four golfers signed up.</p></div>;
   }

@@ -226,7 +226,7 @@ async function SetupSection({ id, day, fallbackTee }: { id: string; day: NonNull
     id: g.id, name: g.name, teeTime: g.tee_time?.slice(0, 5) ?? "", startHole: g.start_hole, keeperId: g.scorekeeperId,
     members: g.members.map((u) => {
       const f = day.field.find((x) => x.golfer.id === u)!;
-      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null, ownGroup: f.ownGroup, team: g.teams[u] ?? null };
+      return { id: u, name: nameOf(f.golfer), ph: day.snapshots[u]?.playing_handicap ?? null, ownGroup: f.ownGroup, team: g.teams[u] ?? null, guest: Boolean(f.golfer.is_guest) };
     }),
   }));
   const ungrouped = active.filter((f) => !grouped.has(f.golfer.id))

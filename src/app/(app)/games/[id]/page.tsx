@@ -11,6 +11,8 @@ import { PlayerRow, type BetOption } from "@/components/PlayerMenu";
 import { FormatPicker } from "@/components/FormatPicker";
 import { formatOptions, usualFormat } from "@/lib/formats";
 import { PaidCheckbox } from "@/components/PaidCheckbox";
+import { BringGuest, RemoveGuest } from "@/components/Guests";
+import { getTeeNames } from "@/lib/data";
 
 export const metadata = { title: "Who's playing" };
 
@@ -25,6 +27,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const [{ userId, isAdmin, supabase, club }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
+  const tees = await getTeeNames();
   const { data: marks } = await supabase.from("payment_marks").select("user_id").eq("game_id", id).not("entry_paid_at", "is", null);
   const entryPaid = new Set((marks ?? []).map((m) => m.user_id));
   const { data: myBets } = await supabase.from("bets").select("id, proposer_id, opponent_id, status")
@@ -35,7 +38,10 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
   const teamOn = betsOn && hasFeature(club, "team_bets");
   const vegasOn = betsOn && hasFeature(club, "vegas");
   const started = !["registration_open", "registration_closed", "groups_published"].includes(game.state);
+  const guests = new Set(game.registered.filter((p) => p.is_guest).map((p) => p.id));
+  const members = game.registered.filter((p) => !p.is_guest);
   const betFor = (golferId: string): BetOption => {
+    if (guests.has(golferId)) return { kind: "unavailable", reason: "Guests play the main game only: no bets." };
     const existing = (myBets ?? []).find((b) => b.proposer_id === golferId || b.opponent_id === golferId);
     if (existing) return { kind: "existing", href: `/bets/${existing.id}`, label: existing.status === "accepted" ? "See your bet" : "See your bet offer" };
     if (!betsOn) return { kind: "unavailable", reason: "Bets aren't turned on for this club." };
@@ -44,9 +50,9 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
     if (started) return { kind: "unavailable", reason: "Bets close once the round starts." };
     return { kind: "bet", href: `/bets/new?game=${id}&opponent=${golferId}` };
   };
-  const betsOpen = betsOn && game.format === "sunday_game" && imIn && !started && game.registered.length >= 2;
-  const teamOpen = betsOpen && game.registered.length >= 4 && (teamOn || vegasOn);
-  const teamHrefs = (golferId: string) => (teamOpen && teamOn
+  const betsOpen = betsOn && game.format === "sunday_game" && imIn && !started && members.length >= 2;
+  const teamOpen = betsOpen && members.length >= 4 && (teamOn || vegasOn);
+  const teamHrefs = (golferId: string) => (teamOpen && teamOn && !guests.has(golferId)
     ? { partner: `/bets/new-team?game=${id}&partner=${golferId}`, against: `/bets/new-team?game=${id}&opponent=${golferId}` } : undefined);
   const canManage = isAdmin || game.organizer?.id === userId;
   const showBoard = game.groupsPublished || game.state === "finalized";
@@ -145,8 +151,9 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}</span>
-                  {p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
+                  <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}{p.is_guest && <span className="ml-2 pill bg-gold-100 text-gold-600">Guest</span>}</span>
+                  {p.is_guest ? <span className="block truncate text-xs text-slate">{p.groupNote}</span>
+                    : p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
                   {(entryPaid.has(p.id) || (canManage && p.venmo_handle)) && (
                     <span className="flex items-center gap-2 text-xs font-semibold text-forest-700">
                       {entryPaid.has(p.id) && "✓ Entry paid"}{canManage && <VenmoLink handle={p.venmo_handle} compact />}
@@ -155,9 +162,13 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
                 </span>
                 {!canManage && <VenmoLink handle={p.venmo_handle} />}
                 {canManage && <PaidCheckbox gameId={id} golferId={p.id} name={fullName(p)} kind="entry" checked={entryPaid.has(p.id)} />}
+                {p.is_guest && (canManage || (p.guest_of === userId && game.registrationOpen)) && game.state !== "finalized" && <RemoveGuest gameId={id} guestId={p.id} name={fullName(p)} />}
               </PlayerRow>
             ))}
           </ol>
+        )}
+        {((imIn && game.registrationOpen) || (canManage && game.state !== "finalized" && game.state !== "cancelled")) && (
+          <BringGuest gameId={id} tees={tees} members={canManage ? members.map((m) => ({ id: m.id, name: fullName(m) })) : null} me={userId} />
         )}
       </section>
     </div>

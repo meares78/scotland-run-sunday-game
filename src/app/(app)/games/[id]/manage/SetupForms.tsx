@@ -133,7 +133,7 @@ export interface GroupEdit {
   teeTime: string;
   startHole: number;
   keeperId: string | null;
-  members: { id: string; name: string; ph: number | null; ownGroup: boolean; team?: number | null }[];
+  members: { id: string; name: string; ph: number | null; ownGroup: boolean; team?: number | null; guest?: boolean }[];
 }
 
 export function GroupsEditor({ gameId, groups, ungrouped, pairs = false }: {
@@ -229,7 +229,7 @@ export function GroupsEditor({ gameId, groups, ungrouped, pairs = false }: {
               <select className="field !min-h-11 mt-1 px-2" value={g.keeperId ?? ""} disabled={pending}
                 onChange={(e) => run(() => updateGroup(gameId, g.id, { scorekeeperId: e.target.value }))}>
                 {!g.keeperId && <option value="">Choose…</option>}
-                {g.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {g.members.filter((m) => !m.guest).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             </label>
           )}

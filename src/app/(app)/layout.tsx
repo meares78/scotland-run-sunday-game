@@ -10,7 +10,7 @@ import { setClubPreview } from "./admin/club/actions";
 import { UnitsProvider } from "@/components/Units";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { profile, club, isMember } = await getViewer();
+  const { profile, club, isMember, isSuspended } = await getViewer();
   const b = branding(club);
   return (
     // App shell: header and tab bar are laid out (not position:fixed) and only the middle scrolls.
@@ -32,7 +32,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       )}
       <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         <main className="mx-auto max-w-xl px-4 pb-10 pt-4">
-          {isMember ? children : (
+          {isMember ? children : isSuspended ? (
+            <div className="card space-y-3 p-5">
+              <h1 className="font-display text-2xl text-forest-900">Your {b.clubName} membership is on hold</h1>
+              <p className="text-sm text-slate">An admin has suspended your access to the app. If you think that&apos;s a mistake, talk to the club.</p>
+              <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
+            </div>
+          ) : (
             // signed in, but not a member of this club
             <div className="card space-y-3 p-5">
               <h1 className="font-display text-2xl text-forest-900">You&apos;re not a member of {b.clubName}</h1>

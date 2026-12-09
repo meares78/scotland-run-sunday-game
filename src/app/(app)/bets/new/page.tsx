@@ -22,7 +22,7 @@ export default async function NewBetPage({ searchParams }: { searchParams: Promi
     return <div className="space-y-3">{back}<p className="card p-5 text-slate">Sign up for this game first, then you can bet other golfers in it.</p></div>;
   }
   if (!opponent) return <PickOpponent gameId={game} day={day} back={back} />;
-  const opp = day.registered.find((r) => r.id === opponent);
+  const opp = day.registered.find((r) => r.id === opponent && !r.is_guest);
   if (!opp || opp.id === day.userId) notFound();
 
   const mine = playingHandicapFor(day, day.userId), theirs = playingHandicapFor(day, opp.id);
@@ -60,7 +60,7 @@ async function PickOpponent({ gameId, day, back }: { gameId: string; day: NonNul
     .eq("game_id", gameId).eq("format", "single").in("status", ["offered", "accepted"])
     .or(`proposer_id.eq.${day.userId},opponent_id.eq.${day.userId}`);
   const existing = new Map((mine ?? []).map((b) => [b.proposer_id === day.userId ? b.opponent_id : b.proposer_id, b.id]));
-  const others = day.registered.filter((r) => r.id !== day.userId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const others = day.registered.filter((r) => r.id !== day.userId && !r.is_guest).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   return (
     <div className="space-y-4">
       {back}

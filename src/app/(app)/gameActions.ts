@@ -195,9 +195,13 @@ export async function makeGroups(gameId: string): Promise<Result> {
       const { error: mErr } = await supabase.from("group_members")
         .insert(members.map((u, pos) => ({ group_id: g.id, game_id: gameId, user_id: u, position: pos, ...(pairs ? { team: Math.floor(pos / 2) + 1 } : {}) })));
       if (mErr) return fail(mErr);
-      const keeper = members.includes(me) ? me : members[0];
-      const { error: kErr } = await supabase.from("scorekeeper_assignments").insert({ group_id: g.id, user_id: keeper });
-      if (kErr) return fail(kErr);
+      // the scorekeeper needs the app: never a guest
+      const guest = (u: string) => day.field.find((f) => f.golfer.id === u)?.golfer.is_guest ?? false;
+      const keeper = members.includes(me) ? me : members.find((u) => !guest(u));
+      if (keeper) {
+        const { error: kErr } = await supabase.from("scorekeeper_assignments").insert({ group_id: g.id, user_id: keeper });
+        if (kErr) return fail(kErr);
+      }
     }
     const single = sizes.includes(1) ? " One golfer is on their own: add them to another group." : "";
     return ok(`${sizes.length} group${sizes.length === 1 ? "" : "s"} made for golfers who needed one.${single}`);
@@ -240,10 +244,11 @@ export async function moveGolfer(gameId: string, userId: string, toGroupId: stri
       .insert({ group_id: toGroupId, game_id: gameId, user_id: userId, position: target.members.length });
     if (error) return fail(error);
     // Keep both groups with a scorekeeper who is actually in the group.
+    const guest = (u: string) => day.field.find((f) => f.golfer.id === u)?.golfer.is_guest ?? false;
     if (from && from.scorekeeperId === userId) {
-      await setKeeper(from.id, from.members.find((m) => m !== userId) ?? null);
+      await setKeeper(from.id, from.members.find((m) => m !== userId && !guest(m)) ?? null);
     }
-    if (!target.scorekeeperId) await setKeeper(toGroupId, userId);
+    if (!target.scorekeeperId && !guest(userId)) await setKeeper(toGroupId, userId);
     return ok();
   }) as Promise<Result>;
 }
