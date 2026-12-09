@@ -13,7 +13,7 @@ export default async function AdminGolferPage({ params }: { params: Promise<{ id
   const { supabase, isAdmin, club, userId } = await getViewer();
   if (!isAdmin) notFound();
   const [{ data }, tees] = await Promise.all([
-    supabase.from("profiles").select("*, club_members!inner ( club_id, role, status, status_note, status_changed_at )").eq("id", id).eq("club_members.club_id", club.id).maybeSingle(),
+    supabase.from("profiles").select("*, club_members!club_members_user_id_fkey!inner ( club_id, role, status, status_note, status_changed_at )").eq("id", id).eq("club_members.club_id", club.id).maybeSingle(),
     getTeeNames(),
   ]);
   if (!data) notFound();

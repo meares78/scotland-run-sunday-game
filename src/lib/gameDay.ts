@@ -108,7 +108,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
 /** All golfers, for adding someone to the field. */
 export async function getAllGolfers(): Promise<Golfer[]> {
   const { supabase, club } = await getViewer();
-  const { data, error } = await supabase.from("profiles").select(`${GOLFER}, club_members!inner ( club_id )`)
+  const { data, error } = await supabase.from("profiles").select(`${GOLFER}, club_members!club_members_user_id_fkey!inner ( club_id )`)
     .eq("club_members.club_id", club.id).eq("is_demo", false).order("last_name");
   if (error) dbFail(error);
   return (data ?? []).map((p) => golfer(p as unknown as Row));
