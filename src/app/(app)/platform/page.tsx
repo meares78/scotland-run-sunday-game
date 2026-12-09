@@ -1,0 +1,59 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getViewer } from "@/lib/data";
+import { dbFail } from "@/lib/dbError";
+import { ActionButton } from "@/components/ActionButton";
+import { CreateClub } from "./CreateClub";
+import { setClubExchange, switchClub } from "./actions";
+
+export const metadata = { title: "Platform" };
+
+type Row = {
+  id: string; slug: string; name: string; time_zone: string; created_at: string; members: number; admins: string[];
+  pending_invites: number; exchange_on: boolean; game_days: number; has_course: boolean; i_am_member: boolean;
+};
+
+export default async function PlatformPage() {
+  const { supabase, userId, club } = await getViewer();
+  const { data: owner } = await supabase.from("platform_owners").select("user_id").eq("user_id", userId).maybeSingle();
+  if (!owner) notFound();
+  const { data, error } = await supabase.rpc("platform_clubs");
+  if (error) dbFail(error);
+  const rows = (data ?? []) as Row[];
+  return (
+    <div className="space-y-4">
+      <Link href="/more" className="text-sm font-semibold text-forest-700">← More</Link>
+      <header>
+        <p className="eyebrow">Platform owner</p>
+        <h1 className="font-display text-3xl text-forest-900">Clubs</h1>
+        <p className="text-sm text-slate">Every club on the app. You see a club&apos;s golfers and games only if you&apos;re a member of it.</p>
+      </header>
+      {rows.map((c) => {
+        const steps = [c.has_course ? "✓ course" : "no course yet", c.game_days ? `✓ ${c.game_days} game day${c.game_days === 1 ? "" : "s"}` : "no game days yet"];
+        return (
+          <section key={c.id} className="card space-y-2 p-4 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-forest-900">{c.name}{c.id === club.id && <span className="pill ml-2 bg-forest-100 text-forest-800">viewing</span>}</h2>
+                <p className="text-slate">{c.slug} · {c.time_zone.replace("_", " ")}</p>
+              </div>
+              {c.i_am_member && c.id !== club.id && (
+                <form action={switchClub.bind(null, c.id)}><button className="btn-outline min-h-10 px-3 text-sm">Open</button></form>
+              )}
+            </div>
+            <p>{c.members} member{c.members === 1 ? "" : "s"}{c.pending_invites ? ` · ${c.pending_invites} invited, not signed up yet` : ""} · {steps.join(" · ")}</p>
+            <p className="text-slate">Admins: {c.admins.length ? c.admins.join(", ") : "none yet"}</p>
+            <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span>Betting Exchange: <b>{c.exchange_on ? "on" : "off"}</b></span>
+              <div className="w-40">
+                <ActionButton action={setClubExchange.bind(null, c.id, !c.exchange_on)} label={c.exchange_on ? "Turn off" : "Turn on"}
+                  className="btn-quiet min-h-10 w-full px-3 text-sm" confirm={c.exchange_on ? `Turn off ${c.name}'s exchange?` : `Turn on ${c.name}'s exchange? Its admin can also switch it.`} />
+              </div>
+            </div>
+          </section>
+        );
+      })}
+      <CreateClub />
+    </div>
+  );
+}

@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { signOut } from "@/app/(auth)/actions";
-import { hasFeature } from "@/lib/club";
+import { getMyClubs, hasFeature } from "@/lib/club";
+import { switchClub } from "@/app/(app)/platform/actions";
 
 export const metadata = { title: "More" };
 
 export default async function MorePage() {
-  const { isAdmin, club } = await getViewer();
+  const { isAdmin, club, supabase, userId } = await getViewer();
+  const [clubs, { data: owner }] = await Promise.all([
+    getMyClubs(), supabase.from("platform_owners").select("user_id").eq("user_id", userId).maybeSingle(),
+  ]);
   const links = [
     { href: "/profile", label: "Profile", ready: true },
     { href: "/games", label: "Who's Playing", ready: true },
@@ -15,7 +19,8 @@ export default async function MorePage() {
     ...(hasFeature(club, "season") ? [{ href: "/season", label: "Season Leaderboard", ready: true }] : []),
     { href: "/notifications", label: "Notifications", ready: true },
     { href: "/organize", label: "Organizer Dashboard", ready: true },
-    ...(isAdmin ? [{ href: "/admin", label: "Administration: edit golfers", ready: true }] : []),
+    ...(isAdmin ? [{ href: "/admin", label: "Administration", ready: true }] : []),
+    ...(owner ? [{ href: "/platform", label: "Platform: all clubs", ready: true }] : []),
   ];
   return (
     <div className="space-y-4">
@@ -31,6 +36,18 @@ export default async function MorePage() {
           </li>
         ))}
       </ul>
+      {clubs.length > 1 && (
+        <section className="card space-y-2 p-4">
+          <h2 className="font-semibold text-forest-900">Your clubs</h2>
+          {clubs.map((c) => c.id === club.id ? (
+            <p key={c.id} className="flex min-h-11 items-center justify-between font-semibold">{c.name}<span className="pill bg-forest-100 text-forest-800">viewing</span></p>
+          ) : (
+            <form key={c.id} action={switchClub.bind(null, c.id)}>
+              <button className="flex min-h-11 w-full items-center justify-between font-semibold text-forest-700">Switch to {c.name}<span aria-hidden>›</span></button>
+            </form>
+          ))}
+        </section>
+      )}
       <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
     </div>
   );

@@ -3,16 +3,18 @@ import { notFound } from "next/navigation";
 import { getViewer, type Profile } from "@/lib/data";
 import { formatHandicap } from "@/engine/handicap";
 import { GolferSearch } from "./GolferSearch";
+import { InviteGolfers } from "./InviteGolfers";
 
 export const metadata = { title: "Administration" };
 
 export default async function AdminPage() {
   const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
-  const [{ data: golfers }, { data: admins }] = await Promise.all([
+  const [{ data: golfers }, { data: admins }, { data: invites }] = await Promise.all([
     supabase.from("profiles").select("id, first_name, last_name, email, handicap_index, preferred_tee_name, venmo_handle, is_demo, club_members!inner ( club_id )")
       .eq("club_members.club_id", club.id).order("last_name"),
     supabase.from("club_members").select("user_id").eq("club_id", club.id).eq("role", "admin"),
+    supabase.from("club_invites").select("id, email, role, created_at").eq("club_id", club.id).is("accepted_at", null).order("created_at", { ascending: false }),
   ]);
   const adminIds = new Set((admins ?? []).map((a) => a.user_id));
   const rows = ((golfers ?? []) as unknown as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
@@ -47,6 +49,7 @@ export default async function AdminPage() {
           <span className="block text-sm text-slate">On/off switch, markets, limits, reviews and audit log</span></span>
         <span aria-hidden className="text-xl text-slate">→</span>
       </Link>
+      <InviteGolfers pending={invites ?? []} clubName={club.name} />
       <header>
         <p className="eyebrow">Administration</p>
         <h1 className="font-display text-2xl text-forest-900">Golfers ({rows.length})</h1>

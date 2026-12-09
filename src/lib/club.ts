@@ -41,12 +41,15 @@ export interface Club {
 }
 
 export const PREVIEW_COOKIE = "club_preview";
+/** Which club a golfer in more than one club is looking at (until each club has its own web address). */
+export const CLUB_COOKIE = "club";
 
 type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null };
 
 /**
- * Which club: the one whose web address this is (clubs.domains), else CLUB_SLUG, else the first club.
- * Club names and settings are public, so this works before sign-in too.
+ * Which club: the one whose web address this is (clubs.domains). Otherwise, for a signed-in golfer, one of
+ * their clubs (the one they switched to, else CLUB_SLUG's, else their first). Otherwise CLUB_SLUG, else the
+ * first club. Club names and settings are public, so this works before sign-in too.
  */
 export const getClub = cache(async (): Promise<Club> => {
   const supabase = await createClient();
@@ -54,9 +57,17 @@ export const getClub = cache(async (): Promise<Club> => {
   const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings").order("created_at");
   if (error) throw new Error(`Couldn't load the club: ${error.message}`);
   const rows = (data ?? []) as Row[];
-  const row = rows.find((c) => (c.domains ?? []).some((d) => d.toLowerCase() === host))
-    ?? rows.find((c) => c.slug === process.env.CLUB_SLUG)
-    ?? rows[0];
+  let row = rows.find((c) => (c.domains ?? []).some((d) => d.toLowerCase() === host));
+  if (!row) {
+    const mine = new Set((await myClubIds()) ?? []);
+    if (mine.size) {
+      const want = (await cookies()).get(CLUB_COOKIE)?.value;
+      row = rows.find((c) => c.id === want && mine.has(c.id))
+        ?? rows.find((c) => c.slug === process.env.CLUB_SLUG && mine.has(c.id))
+        ?? rows.find((c) => mine.has(c.id));
+    }
+  }
+  row ??= rows.find((c) => c.slug === process.env.CLUB_SLUG) ?? rows[0];
   if (!row) throw new Error("No club is set up yet");
   const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {} };
   // Admin preview: show the draft instead. Drafts are readable by club admins only, so for anyone else this finds nothing.
@@ -69,6 +80,25 @@ export const getClub = cache(async (): Promise<Club> => {
     }
   }
   return club;
+});
+
+/** The signed-in golfer's clubs (ids), or null when signed out. */
+const myClubIds = cache(async (): Promise<string[] | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const uid = data?.claims?.sub as string | undefined;
+  if (!uid) return null;
+  const { data: rows } = await supabase.from("club_members").select("club_id").eq("user_id", uid);
+  return (rows ?? []).map((r) => r.club_id as string);
+});
+
+/** The signed-in golfer's clubs with names, for the club switcher. */
+export const getMyClubs = cache(async (): Promise<{ id: string; name: string }[]> => {
+  const ids = await myClubIds();
+  if (!ids?.length) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("clubs").select("id, name").in("id", ids).order("name");
+  return (data ?? []) as { id: string; name: string }[];
 });
 
 export function hasFeature(club: Club, feature: ClubFeature): boolean {
