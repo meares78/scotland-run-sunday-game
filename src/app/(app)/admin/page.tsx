@@ -37,6 +37,11 @@ export default async function AdminPage() {
           <span className="block text-sm text-slate">Names, time zone, main day, which features are on. Draft, preview, publish.</span></span>
         <span aria-hidden className="text-xl text-slate">→</span>
       </Link>
+      <Link href="/admin/courses" className="card flex items-center justify-between p-4">
+        <span><span className="block font-semibold text-forest-900">⛳ Courses</span>
+          <span className="block text-sm text-slate">Holes (par, stroke index) and tees (rating, slope, yardage). Draft, then publish.</span></span>
+        <span aria-hidden className="text-xl text-slate">→</span>
+      </Link>
       <Link href="/admin/exchange" className="card flex items-center justify-between p-4">
         <span><span className="block font-semibold text-forest-900">📈 Betting Exchange controls</span>
           <span className="block text-sm text-slate">On/off switch, markets, limits, reviews and audit log</span></span>

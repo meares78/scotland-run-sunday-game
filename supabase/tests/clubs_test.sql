@@ -40,7 +40,7 @@ update public.club_members set role = 'admin' where user_id = '00000000-0000-000
 create temp table t as select
   (select id from public.games where series_id = (select id from public.game_series where name = 'Sunday Game') and not is_demo
      and state = 'registration_open' and registration_closes_at > now() order by game_date limit 1) as sr_game,
-  (select id from public.games where series_id = '0000000c-0000-4000-8000-0000000000c4' order by game_date limit 1) as pine_game;
+  (select id from public.games where series_id = '0000000c-0000-4000-8000-0000000000c4' and game_date > current_date + 1 order by game_date limit 1) as pine_game;
 grant select on t to authenticated;
 insert into public.registrations (game_id, user_id) select sr_game, u from t,
   unnest(array['00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2','00000000-0000-0000-0000-0000000000a3']::uuid[]) u;
