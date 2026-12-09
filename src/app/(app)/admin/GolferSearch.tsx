@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 
-type Row = { id: string; name: string; email: string; detail: string; admin: boolean; missing: boolean };
+type Row = { id: string; name: string; search?: string; email: string; detail: string; admin: boolean; missing: boolean };
 
 export function GolferSearch({ rows }: { rows: Row[] }) {
   const [q, setQ] = useState("");
-  const shown = rows.filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = rows.filter((r) => `${r.name} ${r.search ?? ""} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="space-y-3">
       <input className="field" type="search" placeholder="Search by name or email" aria-label="Search golfers" value={q} onChange={(e) => setQ(e.target.value)} />

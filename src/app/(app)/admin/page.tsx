@@ -17,9 +17,13 @@ export default async function AdminPage() {
   const adminIds = new Set((admins ?? []).map((a) => a.user_id));
   const rows = ((golfers ?? []) as unknown as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
     .filter((g) => !g.is_demo)
+    // alphabetical by last name (ignoring capitals), then first name; shown "Last, First"
+    .sort((a, b) => (a.last_name || "").localeCompare(b.last_name || "", "en", { sensitivity: "base" })
+      || (a.first_name || "").localeCompare(b.first_name || "", "en", { sensitivity: "base" }))
     .map((g) => ({
       id: g.id,
-      name: `${g.first_name} ${g.last_name}`.trim() || g.email,
+      name: [g.last_name, g.first_name].map((x) => x?.trim()).filter(Boolean).join(", ") || g.email,
+      search: `${g.first_name} ${g.last_name}`,
       email: g.email,
       detail: [g.handicap_index == null ? "No index" : `HI ${formatHandicap(Number(g.handicap_index), 1)}`, g.preferred_tee_name, g.venmo_handle ? `@${g.venmo_handle}` : null].filter(Boolean).join(" · "),
       admin: adminIds.has(g.id),
