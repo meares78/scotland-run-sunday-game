@@ -10,11 +10,12 @@ export const metadata = { title: "Administration" };
 export default async function AdminPage() {
   const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
-  const [{ data: golfers }, { data: admins }, { data: invites }] = await Promise.all([
+  const [{ data: golfers }, { data: admins }, { data: invites }, { count: waiting }] = await Promise.all([
     supabase.from("profiles").select("id, first_name, last_name, email, handicap_index, preferred_tee_name, venmo_handle, is_demo, club_members!club_members_user_id_fkey!inner ( club_id, status )")
       .eq("club_members.club_id", club.id).order("last_name"),
     supabase.from("club_members").select("user_id").eq("club_id", club.id).eq("role", "admin"),
     supabase.from("club_invites").select("id, email, role, created_at").eq("club_id", club.id).is("accepted_at", null).order("created_at", { ascending: false }),
+    supabase.from("join_requests").select("id", { count: "exact", head: true }).eq("club_id", club.id).eq("status", "pending"),
   ]);
   const adminIds = new Set((admins ?? []).map((a) => a.user_id));
   const rows = ((golfers ?? []) as unknown as (Pick<Profile, "id" | "first_name" | "last_name" | "email" | "handicap_index" | "preferred_tee_name" | "venmo_handle"> & { is_demo: boolean })[])
@@ -47,6 +48,11 @@ export default async function AdminPage() {
       <Link href="/admin/exchange" className="card flex items-center justify-between p-4">
         <span><span className="block font-semibold text-forest-900">📈 Betting Exchange controls</span>
           <span className="block text-sm text-slate">On/off switch, markets, limits, reviews and audit log</span></span>
+        <span aria-hidden className="text-xl text-slate">→</span>
+      </Link>
+      <Link href="/admin/members" className={`card flex items-center justify-between p-4 ${waiting ? "border-2 border-gold-500" : ""}`}>
+        <span><span className="block font-semibold text-forest-900">📋 Member list &amp; sign-up{waiting ? <span className="pill ml-2 bg-gold-100 text-gold-600">{waiting} waiting to join</span> : null}</span>
+          <span className="block text-sm text-slate">Upload the club roster, choose members-only sign-up, approve join requests.</span></span>
         <span aria-hidden className="text-xl text-slate">→</span>
       </Link>
       <InviteGolfers pending={invites ?? []} clubName={club.name} />

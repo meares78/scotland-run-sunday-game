@@ -8,6 +8,7 @@ import { signOut } from "@/app/(auth)/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { setClubPreview } from "./admin/club/actions";
 import { UnitsProvider } from "@/components/Units";
+import { NotAMember } from "@/components/NotAMember";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { profile, club, isMember, isSuspended } = await getViewer();
@@ -39,12 +40,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
             </div>
           ) : (
-            // signed in, but not a member of this club
-            <div className="card space-y-3 p-5">
-              <h1 className="font-display text-2xl text-forest-900">You&apos;re not a member of {b.clubName}</h1>
-              <p className="text-sm text-slate">Your account ({profile.email}) isn&apos;t on this club&apos;s list. Ask the club&apos;s organizer to add you, or sign in with a different account.</p>
-              <form action={signOut}><button className="btn-outline w-full">Sign out</button></form>
-            </div>
+            // signed in, but not a member of this club: waiting for approval, or can ask
+            <NotAMember clubName={b.clubName} email={profile.email} />
           )}
         </main>
       </div>
