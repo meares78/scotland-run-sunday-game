@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { cookieDomainFor, hostOf } from "@/lib/hosts";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password"];
@@ -19,6 +20,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       global: { fetch: fetchWithTimeout },
+      cookieOptions: { domain: cookieDomainFor(hostOf(request.headers.get("x-forwarded-host") ?? request.headers.get("host"))) },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (toSet) => {

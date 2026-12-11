@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
-import { safeBranding } from "@/lib/club";
+import { isPlatformHost, safeBranding } from "@/lib/club";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], weight: ["600", "700"] });
@@ -15,6 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: b.appName,
     appleWebApp: { capable: true, title: b.appName, statusBarStyle: "default" },
     icons: { apple: "/icons/apple-touch-icon.png" },
+    // club pages stay out of search engines; only the product site (membersgame.com) is listed
+    robots: (await isPlatformHost()) ? undefined : { index: false, follow: false },
   };
 }
 

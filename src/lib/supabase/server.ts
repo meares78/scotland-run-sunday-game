@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookieDomainFor, hostOf } from "@/lib/hosts";
+import { cookies, headers } from "next/headers";
 
 /** Supabase client for Server Components, Server Actions and Route Handlers. Runs as the signed-in golfer (RLS applies). */
 
@@ -12,11 +13,14 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
 
 export async function createClient() {
   const cookieStore = await cookies();
+  const h = await headers();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       global: { fetch: fetchWithTimeout },
+      // signed in once across membersgame.com and every club address on it
+      cookieOptions: { domain: cookieDomainFor(hostOf(h.get("x-forwarded-host") ?? h.get("host"))) },
       cookies: {
         getAll: () => cookieStore.getAll(),
         setAll: (toSet) => {

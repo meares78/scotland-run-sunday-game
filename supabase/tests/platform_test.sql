@@ -25,6 +25,7 @@ select pg_temp.expect_fail($q$select public.platform_set_exchange('5c07a1d0-5c07
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.expect_fail($q$select public.create_club('Pine Valley', 'Pine Valley!', 'America/Chicago', 'pro@pine.test')$q$, 'bad short name');
 select pg_temp.expect_fail($q$select public.create_club('Pine Valley', 'scotland-run', 'America/Chicago', 'pro@pine.test')$q$, 'short name taken');
+select pg_temp.expect_fail($q$select public.create_club('Scotland Runners', 'scotlandrun', 'America/Chicago', 'pro@pine.test')$q$, 'same web address as Scotland Run');
 select pg_temp.expect_fail($q$select public.create_club('Pine Valley', 'pine-valley', 'Mars/Olympus', 'pro@pine.test')$q$, 'unknown time zone');
 insert into ids select 'pine', public.create_club('Pine Valley', 'pine-valley', 'America/Chicago', 'Pro@Pine.test', true);
 select pg_temp.check((select name from public.clubs where id = (select v from ids where k = 'pine')) = 'Pine Valley', 'club created');

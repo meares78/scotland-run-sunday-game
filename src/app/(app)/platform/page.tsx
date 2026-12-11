@@ -4,6 +4,7 @@ import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
 import { ActionButton } from "@/components/ActionButton";
 import { CreateClub } from "./CreateClub";
+import { clubAddress } from "@/lib/hosts";
 import { setClubExchange, setMoneyMode, switchClub } from "./actions";
 
 export const metadata = { title: "Platform" };
@@ -36,6 +37,7 @@ export default async function PlatformPage() {
               <div>
                 <h2 className="font-semibold text-forest-900">{c.name}{c.id === club.id && <span className="pill ml-2 bg-forest-100 text-forest-800">viewing</span>}</h2>
                 <p className="text-slate">{c.slug} · {c.time_zone.replace("_", " ")}</p>
+                <a href={clubAddress(c.slug)} className="break-all text-sm font-semibold text-forest-700">{clubAddress(c.slug).replace("https://", "")}</a>
               </div>
               {c.i_am_member && c.id !== club.id && (
                 <form action={switchClub.bind(null, c.id)}><button className="btn-outline min-h-10 px-3 text-sm">Open</button></form>

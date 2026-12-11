@@ -8,10 +8,15 @@ import { signOut } from "@/app/(auth)/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { setClubPreview } from "./admin/club/actions";
 import { UnitsProvider } from "@/components/Units";
+import { isPlatformHost } from "@/lib/club";
+import { clubAddress } from "@/lib/hosts";
+import { redirect } from "next/navigation";
 import { NotAMember } from "@/components/NotAMember";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { profile, club, isMember, isSuspended } = await getViewer();
+  // membersgame.com is the product's own site: a signed-in golfer belongs at their club's address
+  if (await isPlatformHost()) redirect(clubAddress(club.slug));
   const b = branding(club);
   return (
     // App shell: header and tab bar are laid out (not position:fixed) and only the middle scrolls.

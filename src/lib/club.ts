@@ -1,6 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { addressName, hostOf, isApex, ROOT_DOMAIN, subdomainOf } from "@/lib/hosts";
 import { createClient } from "@/lib/supabase/server";
 import type { RankBy } from "@/engine/season";
 import type { MoneyMode } from "@/lib/units";
@@ -56,11 +58,17 @@ type Row = { id: string; slug: string; name: string; time_zone: string; domains:
  */
 export const getClub = cache(async (): Promise<Club> => {
   const supabase = await createClient();
-  const host = ((await headers()).get("x-forwarded-host") ?? (await headers()).get("host") ?? "").split(":")[0].toLowerCase();
+  const host = hostOf((await headers()).get("x-forwarded-host") ?? (await headers()).get("host"));
   const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings, money_mode").order("created_at");
   if (error) throw new Error(`Couldn't load the club: ${error.message}`);
   const rows = (data ?? []) as Row[];
   let row = rows.find((c) => (c.domains ?? []).some((d) => d.toLowerCase() === host));
+  // <name>.membersgame.com is that club; an address no club has goes to the product site
+  const sub = subdomainOf(host);
+  if (!row && sub) {
+    row = rows.find((c) => addressName(c.slug) === sub);
+    if (!row) redirect(`https://${ROOT_DOMAIN}`);
+  }
   if (!row) {
     const mine = new Set((await myClubIds()) ?? []);
     if (mine.size) {
@@ -131,22 +139,23 @@ export function seasonRankBy(club: Club): RankBy {
 }
 
 /** Branding for places that must never fail (metadata, manifest). */
-/** The app's own web addresses (not one club's): signed-out pages there say "Members Game", not a club name. */
-const PLATFORM_HOSTS = ["membersgame.com", "www.membersgame.com", ...(process.env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean)];
 export const PLATFORM_BRANDING = {
   clubName: "", appName: "Members Game", fullName: "Members Game",
   description: "Your club's game, members only: sign-ups, groups, live scoring and payouts.",
 };
+/** membersgame.com itself (the product site), not a club's address. */
 export async function isPlatformHost(): Promise<boolean> {
-  const host = ((await headers()).get("x-forwarded-host") ?? (await headers()).get("host") ?? "").split(":")[0].toLowerCase();
-  return PLATFORM_HOSTS.includes(host);
+  return isApex(hostOf((await headers()).get("x-forwarded-host") ?? (await headers()).get("host")));
 }
 
 /** Names for the page title, home-screen icon and sign-in pages: Members Game on the app's own address, else the club's. */
 export async function safeBranding() {
   if (await isPlatformHost()) return PLATFORM_BRANDING;
   try { return branding(await getClub()); }
-  catch { return { clubName: "", appName: "Golf", fullName: "Golf", description: "Sign-ups, groups, live scoring and payouts." }; }
+  catch (e) {
+    unstable_rethrow(e);   // let "no club at this address → membersgame.com" through
+    return { clubName: "", appName: "Golf", fullName: "Golf", description: "Sign-ups, groups, live scoring and payouts." };
+  }
 }
 
 /** How this club shows amounts ("$20" or "20 credits"), for server components. */
