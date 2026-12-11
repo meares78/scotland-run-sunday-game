@@ -78,7 +78,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Link>
       )}
 
-      <AlertPrompt />
+      {/* the demo account is shared: alerts would reach whoever turned them on last */}
+      {!club.isDemo && <AlertPrompt />}
 
       <DayPicker
         selected={current.id}

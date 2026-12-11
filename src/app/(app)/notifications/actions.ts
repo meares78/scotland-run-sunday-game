@@ -1,5 +1,6 @@
 "use server";
 
+import { getClub } from "@/lib/club";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { sendTest } from "@/lib/push";
@@ -16,6 +17,7 @@ async function me() {
 
 export async function saveSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, userAgent: string): Promise<Result> {
   const { supabase } = await me();
+  if ((await getClub()).isDemo) return { ok: false, error: "Alerts are off in the demo." };
   if (!sub?.endpoint?.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) return { ok: false, error: "That device didn't give a usable address." };
   const { error } = await supabase.rpc("save_push_subscription", { p_endpoint: sub.endpoint, p_p256dh: sub.keys.p256dh, p_auth: sub.keys.auth, p_user_agent: userAgent });
   if (error) return { ok: false, error: error.message };
