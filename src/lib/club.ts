@@ -41,6 +41,8 @@ export interface Club {
   settings: ClubSettings;
   /** Dollars (paid between golfers, outside the app) or play credits. Set by the platform owner. */
   moneyMode: MoneyMode;
+  /** The public demo club (Pine Hollow): made-up, shared by every visitor, put back every few hours. */
+  isDemo: boolean;
   /** True when an admin is previewing their unpublished draft (only they see it). */
   preview?: { version: number };
 }
@@ -49,7 +51,7 @@ export const PREVIEW_COOKIE = "club_preview";
 /** Which club a golfer in more than one club is looking at (until each club has its own web address). */
 export const CLUB_COOKIE = "club";
 
-type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null; money_mode: MoneyMode | null };
+type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null; money_mode: MoneyMode | null; is_demo?: boolean | null };
 
 /**
  * Which club: the one whose web address this is (clubs.domains). Otherwise, for a signed-in golfer, one of
@@ -59,7 +61,7 @@ type Row = { id: string; slug: string; name: string; time_zone: string; domains:
 export const getClub = cache(async (): Promise<Club> => {
   const supabase = await createClient();
   const host = hostOf((await headers()).get("x-forwarded-host") ?? (await headers()).get("host"));
-  const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings, money_mode").order("created_at");
+  const { data, error } = await supabase.from("clubs").select("id, slug, name, time_zone, domains, settings, money_mode, is_demo").order("created_at");
   if (error) throw new Error(`Couldn't load the club: ${error.message}`);
   const rows = (data ?? []) as Row[];
   let row = rows.find((c) => (c.domains ?? []).some((d) => d.toLowerCase() === host));
@@ -80,7 +82,7 @@ export const getClub = cache(async (): Promise<Club> => {
   }
   row ??= rows.find((c) => c.slug === process.env.CLUB_SLUG) ?? rows[0];
   if (!row) throw new Error("No club is set up yet");
-  const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {}, moneyMode: row.money_mode ?? "money" };
+  const club: Club = { id: row.id, slug: row.slug, name: row.name, timeZone: row.time_zone, settings: row.settings ?? {}, moneyMode: row.money_mode ?? "money", isDemo: Boolean(row.is_demo) };
   // Admin preview: show the draft instead. Drafts are readable by club admins only, so for anyone else this finds nothing.
   if ((await cookies()).get(PREVIEW_COOKIE)?.value === club.id) {
     const { data: d } = await supabase.from("club_config_versions").select("version, time_zone, settings")

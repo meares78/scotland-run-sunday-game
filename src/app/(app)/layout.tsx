@@ -9,7 +9,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { setClubPreview } from "./admin/club/actions";
 import { UnitsProvider } from "@/components/Units";
 import { isPlatformHost } from "@/lib/club";
-import { clubAddress } from "@/lib/hosts";
+import { ROOT_DOMAIN, clubAddress } from "@/lib/hosts";
 import { redirect } from "next/navigation";
 import { NotAMember } from "@/components/NotAMember";
 
@@ -34,6 +34,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div role="note" className="mx-auto flex w-full max-w-xl shrink-0 items-center justify-between gap-3 bg-gold-500 px-4 py-2 text-sm font-semibold text-forest-950">
           <Link href="/admin/club" className="underline">👀 Previewing draft version {club.preview.version}. Only you see this.</Link>
           <div className="w-20 shrink-0"><ActionButton action={setClubPreview.bind(null, false)} label="Exit" className="min-h-9 w-full rounded-lg bg-forest-900 px-2 text-xs text-white" /></div>
+        </div>
+      )}
+      {club.isDemo && (
+        <div role="note" className="mx-auto w-full max-w-xl shrink-0 bg-gold-100 px-4 py-2 text-sm text-forest-950">
+          <b>You&apos;re in the Pine Hollow demo.</b> It&apos;s a made-up club, so change anything you like: it puts itself back every few hours.{" "}
+          <a href={`https://${ROOT_DOMAIN}/#enquire`} className="font-semibold underline">Bring it to your club</a>
         </div>
       )}
       <div id="app-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">

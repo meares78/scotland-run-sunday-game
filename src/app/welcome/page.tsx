@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isPlatformHost } from "@/lib/club";
+import { TryDemo } from "@/components/TryDemo";
 import { EnquiryForm } from "./EnquiryForm";
 
 export const metadata: Metadata = {
@@ -36,10 +37,11 @@ const GATE = [
   { title: "Score, not money", text: "The app keeps score and shows who's owed what. It never holds or moves money." },
 ];
 
-export default async function Welcome() {
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   if (!(await isPlatformHost())) redirect("/");
   // never name or link a real club here: members sign in, and the sign-in page sends them on to their own club
   const signIn = { href: "/login", label: "Member sign-in" };
+  const demoDown = (await searchParams).demo === "unavailable";
 
   return (
     <div className="bg-white text-charcoal">
@@ -60,8 +62,11 @@ export default async function Welcome() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a href="#enquire" className="min-h-12 rounded-lg bg-gold-500 px-6 py-3 font-semibold text-forest-950 hover:bg-gold-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Bring it to your club</a>
-              <Link href={signIn.href} className="min-h-12 rounded-lg border border-forest-600 px-6 py-3 font-semibold text-white hover:bg-forest-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500">{signIn.label}</Link>
+              <TryDemo className="min-h-12 rounded-lg border border-forest-600 px-6 py-3 font-semibold text-white hover:bg-forest-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500 disabled:opacity-70" />
             </div>
+            <p className="mt-4 max-w-md text-sm text-forest-100">
+              {demoDown ? "The demo isn't available right now. Try again in a few minutes." : "The demo opens Pine Hollow, a made-up club with a finished game and one open for sign-ups. Tap around and keep score: it puts itself back every few hours."}
+            </p>
           </div>
           <ScorecardHero />
         </div>

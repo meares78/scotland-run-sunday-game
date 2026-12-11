@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "./LoginForm";
+import { TryDemo } from "@/components/TryDemo";
 import { getClub, isPlatformHost } from "@/lib/club";
 import { clubAddress } from "@/lib/hosts";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,16 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     const { data } = await (await createClient()).auth.getClaims();
     const club = data?.claims?.sub ? await getClub().catch(() => null) : null;
     if (club) redirect(clubAddress(club.slug));
+  }
+  // the demo club's own sign-in page offers the one-tap demo instead of accounts
+  if (!apex && (await getClub().catch(() => null))?.isDemo) {
+    return (
+      <div className="card space-y-4 p-6 text-center">
+        <h1 className="font-display text-2xl text-forest-900">Pine Hollow is the demo club</h1>
+        <p className="text-sm text-slate">It&apos;s made up, and anyone can look around. No account needed.</p>
+        <TryDemo className="btn-primary w-full" label="Open the demo" />
+      </div>
+    );
   }
   return <LoginForm linkError={message} canSignUp={!apex} />;
 }

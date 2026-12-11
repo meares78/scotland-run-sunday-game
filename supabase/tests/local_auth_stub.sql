@@ -1,6 +1,8 @@
 do $r$ begin if not exists (select 1 from pg_roles where rolname=$q$anon$q$) then create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; end if; end $r$;
 create schema auth;
-create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', encrypted_password text, email_change text, email_change_token_new text, email_change_token_current text, phone_change text, banned_until timestamptz, deleted_at timestamptz, email_confirmed_at timestamptz, instance_id uuid, aud text, role text, raw_app_meta_data jsonb, created_at timestamptz, updated_at timestamptz, confirmation_token text, recovery_token text);
+create table auth.identities (provider_id text, user_id uuid references auth.users on delete cascade, identity_data jsonb, provider text, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
+create schema if not exists extensions; create extension if not exists pgcrypto schema extensions;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub','')::uuid $$;
 grant usage on schema auth to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
 grant usage on schema public to anon, authenticated, service_role;
