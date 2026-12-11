@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getClub, isPlatformHost } from "@/lib/club";
-import { clubAddress } from "@/lib/hosts";
-import { createClient } from "@/lib/supabase/server";
+import { isPlatformHost } from "@/lib/club";
 import { EnquiryForm } from "./EnquiryForm";
 
 export const metadata: Metadata = {
@@ -40,10 +38,8 @@ const GATE = [
 
 export default async function Welcome() {
   if (!(await isPlatformHost())) redirect("/");
-  // signed in already (sign-ins are shared across membersgame.com): offer the way back to their club
-  const { data } = await (await createClient()).auth.getClaims();
-  const club = data?.claims?.sub ? await getClub().catch(() => null) : null;
-  const signIn = club ? { href: clubAddress(club.slug), label: `Go to ${club.name}` } : { href: "/login", label: "Member sign-in" };
+  // never name or link a real club here: members sign in, and the sign-in page sends them on to their own club
+  const signIn = { href: "/login", label: "Member sign-in" };
 
   return (
     <div className="bg-white text-charcoal">
