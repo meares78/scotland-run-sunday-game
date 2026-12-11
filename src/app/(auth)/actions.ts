@@ -40,8 +40,9 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     password,
     options: {
       emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile`,
-      // the new golfer joins the club whose app this is
-      data: { first_name: normalizeName(String(form.get("first_name"))), last_name: normalizeName(String(form.get("last_name"))), club_id: (await getClub()).id },
+      // the new golfer joins the club they picked (on the app's own address), else the club whose app this is
+      data: { first_name: normalizeName(String(form.get("first_name"))), last_name: normalizeName(String(form.get("last_name"))),
+              club_id: /^[0-9a-f-]{36}$/.test(String(form.get("club") ?? "")) ? String(form.get("club")) : (await getClub()).id },
     },
   });
   if (error) return { error: clean(error.message) };

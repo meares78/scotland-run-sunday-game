@@ -131,7 +131,20 @@ export function seasonRankBy(club: Club): RankBy {
 }
 
 /** Branding for places that must never fail (metadata, manifest). */
+/** The app's own web addresses (not one club's): signed-out pages there say "Members Game", not a club name. */
+const PLATFORM_HOSTS = ["membersgame.com", "www.membersgame.com", ...(process.env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean)];
+export const PLATFORM_BRANDING = {
+  clubName: "", appName: "Members Game", fullName: "Members Game",
+  description: "Your club's game, members only: sign-ups, groups, live scoring and payouts.",
+};
+export async function isPlatformHost(): Promise<boolean> {
+  const host = ((await headers()).get("x-forwarded-host") ?? (await headers()).get("host") ?? "").split(":")[0].toLowerCase();
+  return PLATFORM_HOSTS.includes(host);
+}
+
+/** Names for the page title, home-screen icon and sign-in pages: Members Game on the app's own address, else the club's. */
 export async function safeBranding() {
+  if (await isPlatformHost()) return PLATFORM_BRANDING;
   try { return branding(await getClub()); }
   catch { return { clubName: "", appName: "Golf", fullName: "Golf", description: "Sign-ups, groups, live scoring and payouts." }; }
 }

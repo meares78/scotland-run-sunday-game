@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { signIn, signUp } from "../actions";
 
-export function LoginForm({ linkError }: { linkError?: string }) {
+export function LoginForm({ linkError, clubs = [] }: { linkError?: string; clubs?: { id: string; name: string }[] }) {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [inState, inAction, inPending] = useActionState(signIn, null);
   const [upState, upAction, upPending] = useActionState(signUp, null);
@@ -27,6 +27,13 @@ export function LoginForm({ linkError }: { linkError?: string }) {
             <div><label className="label" htmlFor="first_name">First name</label><input className="field" id="first_name" name="first_name" required autoComplete="given-name" /></div>
             <div><label className="label" htmlFor="last_name">Last name</label><input className="field" id="last_name" name="last_name" required autoComplete="family-name" /></div>
           </div>
+        )}
+        {mode === "up" && clubs.length > 1 && (
+          <div><label className="label" htmlFor="club">Your club</label>
+            <select className="field" id="club" name="club" required defaultValue="">
+              <option value="" disabled>Choose your club…</option>
+              {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></div>
         )}
         <div><label className="label" htmlFor="email">Email</label><input className="field" id="email" name="email" type="email" required autoComplete="email" /></div>
         <div>
