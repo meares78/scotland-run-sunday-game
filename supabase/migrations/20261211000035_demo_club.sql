@@ -54,14 +54,14 @@ begin
   if not (private.is_platform_owner() or session_user = 'postgres') then raise exception 'Only the platform owner can do this'; end if;
   select * into m from private.demo_meta;
   if not found then raise exception 'No demo club yet'; end if;
-  delete from private.demo_rows;
+  delete from private.demo_rows where true;
   for t in select * from private.demo_tables() loop
     execute format('insert into private.demo_rows (tbl, ord, row) select %L, 0, to_jsonb(x) from public.%I x where club_id = $1', t, t) using m.club_id;
     get diagnostics k = row_count; n := n + k;
   end loop;
   insert into private.demo_rows (tbl, ord, row) select 'profiles', 0, to_jsonb(p) from public.profiles p where p.id in (select private.demo_profiles(m.club_id));
   insert into private.demo_rows (tbl, ord, row) select 'clubs', 0, to_jsonb(c) - 'id' - 'slug' - 'is_demo' - 'created_at' from public.clubs c where c.id = m.club_id;
-  update private.demo_meta set base_date = (now() at time zone (select time_zone from public.clubs where id = m.club_id))::date + 7 * coalesce(p_weeks_ahead, 0), last_reset = now();
+  update private.demo_meta set base_date = (now() at time zone (select time_zone from public.clubs where id = m.club_id))::date + 7 * coalesce(p_weeks_ahead, 0), last_reset = now() where only_row;
   return n;
 end $$;
 
@@ -122,7 +122,7 @@ begin
     from (select * from jsonb_populate_record(null::public.clubs, (select row from private.demo_rows where tbl = 'clubs'))) x
    where c.id = m.club_id;
   set local session_replication_role = origin;
-  update private.demo_meta set last_reset = now();
+  update private.demo_meta set last_reset = now() where only_row;
   return true;
 end $$;
 
