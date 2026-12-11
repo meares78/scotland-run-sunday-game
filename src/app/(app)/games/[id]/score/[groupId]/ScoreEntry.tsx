@@ -14,6 +14,8 @@ export interface ScorePlayer {
   status: "active" | "withdrawn" | "dnf" | "dq";
   scores: ({ gross: number; version: number } | null)[];
   tee: string;
+  /** Hole handicaps for this golfer's tees, index 0 = hole 1. */
+  si?: number[];
   cardStatus: "in_progress" | "submitted";
   signed: boolean;
   disputeNote: string | null;
@@ -144,7 +146,11 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
             <p className="eyebrow !text-gold-500">Hole {holeNo}</p>
             <p className="font-display text-3xl">Par {hole.par}</p>
           </div>
-          <p className="text-sm text-forest-100">Stroke index {hole.strokeIndex}</p>
+          {(() => {
+            // golfers on tees with their own hole handicaps can differ on a hole: show it only when the group agrees
+            const sis = new Set(players.map((p) => p.si?.[holeNo - 1] ?? hole.strokeIndex));
+            return sis.size === 1 ? <p className="text-sm text-forest-100">Stroke index {[...sis][0]}</p> : <p className="text-sm text-forest-100">Stroke index by tee</p>;
+          })()}
         </div>
         <ul className="divide-y divide-line">
           {players.map((p) => {

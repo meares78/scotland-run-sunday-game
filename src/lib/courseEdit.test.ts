@@ -16,6 +16,14 @@ const GREEN: HoleOption = { key: "hole-2-green", name: "Hole 2 green", default: 
 
 describe("course checks", () => {
   it("Scotland Run's course is fine", () => expect(courseProblems(base())).toEqual([]));
+  it("a tee's own hole handicaps: 18 numbers, 1 to 18 once each", () => {
+    const ok = base(); ok.tees[0].si = [3, 15, 9, 5, 13, 7, 17, 11, 1, 4, 14, 10, 6, 16, 8, 18, 12, 2];
+    expect(courseProblems(ok)).toEqual([]);
+    const bad = base(); bad.tees[0].si = [1, 1, ...Array.from({ length: 16 }, (_, i) => i + 3)];
+    expect(courseProblems(bad)).toEqual(["White: hole handicaps must be 1 to 18, each once (all 18 holes, or none)."]);
+    const d = base(); d.tees[0].si = ok.tees[0].si;
+    expect(diffCourse(base(), d).map((x) => x.what)).toContain("White (men) hole handicaps");
+  });
   it("finds what the database would refuse", () => {
     const c = base();
     c.holes[1].si_men = 8; c.holes[0].par = 7; c.holes[2].si_women = 3;

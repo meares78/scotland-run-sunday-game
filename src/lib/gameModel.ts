@@ -29,6 +29,13 @@ export interface Tee {
   par: number;
   /** Same label the profile form uses: "White", "Red (W)". */
   label: string;
+  /** This tee's own hole handicaps (index 0 = hole 1), when the scorecard prints one per tee. Else the course's row. */
+  strokeIndexes?: number[] | null;
+}
+
+/** The hole handicaps a golfer on these tees plays to: the tee's own row, else the holes' (course) row. */
+export function strokeIndexesFor(tee: Tee | null | undefined, holes: Hole[]): number[] {
+  return tee?.strokeIndexes?.length === holes.length ? tee.strokeIndexes : holes.map((x) => x.strokeIndex);
 }
 
 export interface Snapshot {
@@ -116,7 +123,7 @@ export function buildSnapshot(index: number, tee: Tee, holes: Hole[], allowanceP
     handicap_index: index,
     course_handicap: h.courseHandicap,
     playing_handicap: h.playingHandicap,
-    strokes: strokeAllocation(h.playingHandicap, holes.map((x) => x.strokeIndex)),
+    strokes: strokeAllocation(h.playingHandicap, strokeIndexesFor(tee, holes)),
   };
 }
 
@@ -136,6 +143,7 @@ export function competitionInput(day: GameDay): Participant[] {
       playingHandicap: day.snapshots[f.golfer.id].playing_handicap,
       gross: day.holes.map((h) => day.cards[f.golfer.id]?.scores[h.number - 1]?.gross ?? null),
       team: teamKeyFor(day, f.golfer.id),
+      strokeIndexes: strokeIndexesFor(day.tees.find((t) => t.id === day.snapshots[f.golfer.id].tee_set_id), day.holes),
     }));
 }
 

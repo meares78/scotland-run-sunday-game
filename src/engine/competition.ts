@@ -40,6 +40,8 @@ export interface Participant {
   gross: (number | null)[];
   /** Team key for better-ball formats (golfers with the same key are a team). */
   team?: string | null;
+  /** Hole handicaps for this golfer's tees, index 0 = hole 1, when their tees have their own row. Else the holes' row. */
+  strokeIndexes?: number[] | null;
 }
 
 /** How the main pot is decided. */
@@ -205,7 +207,7 @@ export function computeCompetition(
 
   // ---- per-player scoring ----
   const lines: PlayerLine[] = participants.map((p) => {
-    const strokes = strokeAllocation(p.playingHandicap, strokeIndexes);
+    const strokes = strokeAllocation(p.playingHandicap, p.strokeIndexes?.length === H ? p.strokeIndexes : strokeIndexes);
     const net = p.gross.map((g, i) => (g == null ? null : g - strokes[i]));
     let holesPlayed = 0, grossTotal = 0, netTotal = 0, parPlayed = 0;
     p.gross.forEach((g, i) => {

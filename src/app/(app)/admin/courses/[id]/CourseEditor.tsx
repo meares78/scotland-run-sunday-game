@@ -14,6 +14,7 @@ export function CourseEditor({ versionId, initial }: { versionId: string; initia
   const [c, setC] = useState<CourseEdit>(initial);
   const [women, setWomen] = useState(initial.holes.some((h) => h.si_women != null));
   const [openYards, setOpenYards] = useState<number | null>(null);
+  const [openSi, setOpenSi] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -123,6 +124,31 @@ export function CourseEditor({ versionId, initial }: { versionId: string; initia
                 )}
               </div>
             )}
+            <button type="button" className="block text-sm font-semibold text-forest-700" onClick={() => setOpenSi(openSi === i ? null : i)}>
+              Hole handicaps: {t.si?.length ? "own row for these tees" : "same as the course"} {openSi === i ? "▲" : "▼"}
+            </button>
+            {openSi === i && (
+              <div className="space-y-2">
+                {!t.si?.length ? (
+                  <>
+                    <p className="text-sm text-slate">Only if the scorecard prints a different handicap row for these tees. Golfers on these tees get their strokes by this row.</p>
+                    <button type="button" className="btn-outline w-full" onClick={() => setTee(i, { si: Array(18).fill(NaN) })}>Enter hole handicaps for these tees</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-6 gap-1.5 text-center text-xs text-slate">
+                      {t.si.map((v, h) => (
+                        <label key={h}>{h + 1}
+                          <input aria-label={`${t.name} hole ${h + 1} handicap`} className={small} inputMode="numeric" value={show(v)}
+                            onChange={(e) => setTee(i, { si: t.si!.map((x, k) => (k === h ? num(e.target.value) : x)) })} />
+                        </label>
+                      ))}
+                    </div>
+                    <button type="button" className="text-sm text-slate underline" onClick={() => setTee(i, { si: [] })}>Use the course's row instead</button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="flex gap-2 border-t border-line pt-3 text-sm">
               <button type="button" className="btn-quiet min-h-10 px-3" disabled={i === 0} onClick={() => moveTee(i, -1)} aria-label="Move up">↑</button>
               <button type="button" className="btn-quiet min-h-10 px-3" disabled={i === c.tees.length - 1} onClick={() => moveTee(i, 1)} aria-label="Move down">↓</button>
@@ -131,7 +157,7 @@ export function CourseEditor({ versionId, initial }: { versionId: string; initia
           </div>
         ))}
         <button type="button" className="btn-outline w-full"
-          onClick={() => setC({ ...c, tees: [...c.tees, { name: "", gender: "M", rating: NaN, slope: NaN, verified: false, yards: [] }] })}>
+          onClick={() => setC({ ...c, tees: [...c.tees, { name: "", gender: "M", rating: NaN, slope: NaN, verified: false, yards: [], si: [] }] })}>
           + Add a set of tees
         </button>
       </section>

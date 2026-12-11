@@ -13,7 +13,7 @@ type Version = {
   id: string; version: number; status: CourseEdit["status"]; is_current: boolean; published_at: string | null; hole_options: HoleOption[];
   holes: { hole_number: number; par: number; stroke_index_men: number; stroke_index_women: number | null }[];
   tee_sets: { name: string; gender: "M" | "F"; course_rating: number; slope: number; verified: boolean; sort_order: number; total_yards: number | null;
-    tee_hole_yardages: { hole_number: number; yards: number }[] }[];
+    tee_hole_yardages: { hole_number: number; yards: number }[]; tee_hole_stroke_indexes: { hole_number: number; stroke_index: number }[] }[];
 };
 
 export default async function CoursePage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +21,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
   const { supabase, isAdmin, club } = await getViewer();
   if (!isAdmin) notFound();
   const { data: course, error } = await supabase.from("courses")
-    .select("id, name, city, state, course_versions ( id, version, status, is_current, published_at, hole_options, holes ( hole_number, par, stroke_index_men, stroke_index_women ), tee_sets ( name, gender, course_rating, slope, verified, sort_order, total_yards, tee_hole_yardages ( hole_number, yards ) ) )")
+    .select("id, name, city, state, course_versions ( id, version, status, is_current, published_at, hole_options, holes ( hole_number, par, stroke_index_men, stroke_index_women ), tee_sets ( name, gender, course_rating, slope, verified, sort_order, total_yards, tee_hole_yardages ( hole_number, yards ), tee_hole_stroke_indexes ( hole_number, stroke_index ) ) )")
     .eq("id", id).eq("club_id", club.id).maybeSingle();
   if (error) dbFail(error);
   if (!course) notFound();
@@ -43,6 +43,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
     tees: [...v.tee_sets].sort((a, b) => a.sort_order - b.sort_order).map((t) => ({
       name: t.name, gender: t.gender, rating: Number(t.course_rating), slope: Number(t.slope), verified: t.verified,
       yards: [...t.tee_hole_yardages].sort((a, b) => a.hole_number - b.hole_number).map((y) => y.yards),
+      si: [...(t.tee_hole_stroke_indexes ?? [])].sort((a, b) => a.hole_number - b.hole_number).map((y) => y.stroke_index),
     })),
     hole_options: v.hole_options ?? [],
   });

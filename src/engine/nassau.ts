@@ -16,7 +16,13 @@ import { strokeAllocation } from "./handicap";
 export type BetKind = "gross" | "net";
 export interface NassauTerms { kind: BetKind; frontCents: number; backCents: number; overallCents: number; birdieCents: number }
 export interface NassauHole { number: number; par: number; strokeIndex: number }
-export interface NassauGolfer { gross: (number | null)[]; playingHandicap: number }
+export interface NassauGolfer {
+  gross: (number | null)[];
+  playingHandicap: number;
+  /** Hole handicaps for this golfer's tees, when their tees have their own row. Else the holes' row. */
+  strokeIndexes?: number[] | null;
+}
+const siFor = (holes: NassauHole[], g: NassauGolfer) => (g.strokeIndexes?.length === holes.length ? g.strokeIndexes : holes.map((h) => h.strokeIndex));
 
 export type SegmentOutcome = "a" | "b" | "push" | "void";
 export interface SegmentResult {
@@ -117,7 +123,7 @@ function playNassau(holes: NassauHole[], terms: NassauTerms, score: (side: "a" |
 export function settleNassau(holes: NassauHole[], terms: NassauTerms, a: NassauGolfer, b: NassauGolfer): NassauResult {
   const diff = Math.abs(a.playingHandicap - b.playingHandicap);
   const receiver: "a" | "b" | null = terms.kind === "net" && diff > 0 ? (a.playingHandicap > b.playingHandicap ? "a" : "b") : null;
-  const perHole = receiver ? strokeAllocation(diff, holes.map((h) => h.strokeIndex)) : holes.map(() => 0);
+  const perHole = receiver ? strokeAllocation(diff, siFor(holes, receiver === "a" ? a : b)) : holes.map(() => 0);
   const score = (who: "a" | "b", i: number) => {
     const g = (who === "a" ? a : b).gross[i];
     if (g == null) return null;
@@ -182,8 +188,7 @@ export function settleBetterBall(holes: NassauHole[], terms: NassauTerms, a: [Na
   const players = [...a, ...b];
   const low = Math.min(...players.map((p) => p.playingHandicap));
   const counts = players.map((p) => (terms.kind === "net" ? p.playingHandicap - low : 0));
-  const sis = holes.map((h) => h.strokeIndex);
-  const alloc = counts.map((c) => (c > 0 ? strokeAllocation(c, sis) : holes.map(() => 0)));
+  const alloc = counts.map((c, p) => (c > 0 ? strokeAllocation(c, siFor(holes, players[p])) : holes.map(() => 0)));
   const net = (p: number, i: number) => {
     const g = players[p].gross[i];
     return g == null ? null : g - alloc[p][i];

@@ -1,6 +1,10 @@
 /** Course editing: the shape the editor works with, light checks, and a change list in words. */
 export interface HoleEdit { hole: number; par: number; si_men: number; si_women: number | null }
-export interface TeeEdit { name: string; gender: "M" | "F"; rating: number; slope: number; verified: boolean; yards: number[] }
+export interface TeeEdit {
+  name: string; gender: "M" | "F"; rating: number; slope: number; verified: boolean; yards: number[];
+  /** This tee's own hole handicaps, when the scorecard prints one per tee: 18 numbers, or [] = use the course's row. */
+  si?: number[];
+}
 /** A hole that can be set up more than one way (two greens): each way has its own stroke indexes and yardage. */
 export interface HoleChoice { key: string; name: string; si: Record<string, number>; yards: Record<string, number> }
 export interface HoleOption { key: string; name: string; default: string; choices: HoleChoice[] }
@@ -63,6 +67,10 @@ export function courseProblems(c: CourseEdit): string[] {
     if (t.yards.length && (t.yards.length !== 18 || t.yards.some((y) => !(Number.isInteger(y) && y >= 40 && y <= 800)))) {
       out.push(`${n}: each hole's yardage must be 40 to 800 (all 18 holes, or none).`);
     }
+    const tsi = t.si ?? [];
+    if (tsi.length && (tsi.length !== 18 || tsi.some((x) => !(Number.isInteger(x) && x >= 1 && x <= 18)) || new Set(tsi).size !== 18)) {
+      out.push(`${n}: hole handicaps must be 1 to 18, each once (all 18 holes, or none).`);
+    }
   }
   const touched = new Set<string>();
   for (const o of c.hole_options) {
@@ -116,6 +124,8 @@ export function diffCourse(live: CourseEdit | null, draft: CourseEdit): Change[]
     if (!o) { out.push({ what: `New tees: ${label(t)}`, from: "—", to: `${t.rating} / ${t.slope}` }); continue; }
     push(`${label(t)} rating / slope`, `${o.rating} / ${o.slope}`, `${t.rating} / ${t.slope}`);
     if (JSON.stringify(o.yards) !== JSON.stringify(t.yards)) out.push({ what: `${label(t)} yardage`, from: total(o), to: total(t) });
+    const siText = (x: TeeEdit) => (x.si?.length ? x.si.join(" ") : "course row");
+    push(`${label(t)} hole handicaps`, siText(o), siText(t));
     push(`${label(t)} checked`, o.verified ? "Yes" : "No", t.verified ? "Yes" : "No");
   }
   const opt = (os: HoleOption[]) => os.map((o) => `${o.name}: ${o.choices.map((x) => `${x.name}${x.key === o.default ? " (default)" : ""} — ${describeChoice(x)}`).join("; ")}`).join(" | ") || "none";

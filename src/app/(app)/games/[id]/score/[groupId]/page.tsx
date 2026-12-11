@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
-import { isSigned, nameOf, phase, playingOrder } from "@/lib/gameModel";
+import { isSigned, nameOf, phase, playingOrder, strokeIndexesFor } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { ScoreEntry, type ScorePlayer } from "./ScoreEntry";
@@ -30,7 +30,7 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
     if (!f || !card || !snap) return [];
     return [{
       id: u, name: nameOf(f.golfer), ph: snap.playing_handicap, strokes: snap.strokes, cardId: card.id, status: f.status, scores: card.scores,
-      tee: day.tees.find((t) => t.id === snap.tee_set_id)?.label ?? "", cardStatus: card.status, signed: isSigned(card), disputeNote: card.disputeNote,
+      tee: day.tees.find((t) => t.id === snap.tee_set_id)?.label ?? "", si: strokeIndexesFor(day.tees.find((t) => t.id === snap.tee_set_id), day.holes), cardStatus: card.status, signed: isSigned(card), disputeNote: card.disputeNote,
     }];
   });
   const submitted = players.length > 0 && players.every((p) => p.cardStatus === "submitted");

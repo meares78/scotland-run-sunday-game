@@ -86,14 +86,18 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   const userIds = [...new Set(finals.flatMap((r) => [r.proposer, r.opponent, r.proposer_partner, r.opponent_partner].filter(Boolean).map((p) => p!.id)))];
   const holesBy = new Map<string, NassauHole[]>();
   const snaps = new Map<string, number>();
+  const sis = new Map<string, number[]>();
   const gross = new Map<string, (number | null)[]>();
   if (finals.length) {
-    const [h, s, c] = await Promise.all([
+    const [h, s, c, si] = await Promise.all([
       supabase.rpc("game_holes", { p_games: gameIds }),
       supabase.from("handicap_snapshots").select("game_id, user_id, playing_handicap").in("game_id", gameIds).in("user_id", userIds),
       supabase.from("scorecards").select("game_id, user_id, hole_scores ( hole_number, gross )").in("game_id", gameIds).in("user_id", userIds),
+      supabase.rpc("golfer_stroke_indexes", { p_games: gameIds }),
     ]);
-    for (const r of [h, s, c]) if (r.error) dbFail(r.error);
+    for (const r of [h, s, c, si]) if (r.error) dbFail(r.error);
+    for (const x of (si.data ?? []) as { game_id: string; user_id: string; stroke_indexes: number[] | null }[])
+      if (x.stroke_indexes) sis.set(`${x.game_id}:${x.user_id}`, x.stroke_indexes);
     for (const x of (h.data ?? []) as { game_id: string; hole_number: number; par: number; stroke_index: number }[]) {
       const list = holesBy.get(x.game_id) ?? [];
       list.push({ number: x.hole_number, par: x.par, strokeIndex: x.stroke_index });
@@ -114,6 +118,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
       const side = (u: string) => ({
         gross: gross.get(`${r.game_id}:${u}`) ?? Array(18).fill(null),
         playingHandicap: snaps.get(`${r.game_id}:${u}`) ?? 0,
+        strokeIndexes: sis.get(`${r.game_id}:${u}`) ?? null,
       });
       const terms = { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents };
       if (holes.length && r.format === "vegas" && r.proposer_partner && r.opponent_partner) {
