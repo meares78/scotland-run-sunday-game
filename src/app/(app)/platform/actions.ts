@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { clubAddress } from "@/lib/hosts";
 import { createClient } from "@/lib/supabase/server";
 import { CLUB_COOKIE, getClub } from "@/lib/club";
 
@@ -48,6 +49,12 @@ export async function setMoneyMode(clubId: string, mode: "money" | "credits"): P
 export async function switchClub(clubId: string): Promise<void> {
   (await cookies()).set(CLUB_COOKIE, clubId, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/", "layout");
+  // A club's own address always shows that club, whatever the cookie says, so open the chosen club at its address.
+  // (The test site and local copies have no club addresses: there the cookie picks the club.)
+  if (process.env.VERCEL_ENV === "production") {
+    const { data } = await (await db()).from("clubs").select("slug").eq("id", clubId).maybeSingle();
+    if (data?.slug) redirect(`${clubAddress(data.slug)}/`);
+  }
   redirect("/");
 }
 
