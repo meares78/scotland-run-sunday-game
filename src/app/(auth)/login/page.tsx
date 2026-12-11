@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "./LoginForm";
+import { ChooseClub } from "./ChooseClub";
 import { TryDemo } from "@/components/TryDemo";
 import { getClub, isPlatformHost } from "@/lib/club";
 import { clubAddress } from "@/lib/hosts";
@@ -11,16 +12,18 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { error } = await searchParams;
   const message = error === "link" ? "That link has expired or was already used. Sign in or request a new one."
     : error === "expired" ? "Your sign-in expired. Please sign in again." : undefined;
-  // membersgame.com never lists or names clubs. Members already signed in go straight to their own club;
-  // new golfers join from their club's own address (the link their club sends them).
-  const apex = await isPlatformHost();
-  if (apex) {
-    const { data } = await (await createClient()).auth.getClaims();
-    const club = data?.claims?.sub ? await getClub().catch(() => null) : null;
-    if (club) redirect(clubAddress(club.slug));
+  // membersgame.com: members already signed in go straight to their own club (the shared demo golfer doesn't
+  // count); everyone else picks their club and signs in at its own address. The demo club is never listed.
+  if (await isPlatformHost()) {
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    const mine = data?.claims?.sub ? await getClub().catch(() => null) : null;
+    if (mine && !mine.isDemo) redirect(clubAddress(mine.slug));
+    const { data: clubs } = await supabase.from("clubs").select("slug, name").eq("is_demo", false).order("name");
+    return <ChooseClub clubs={(clubs ?? []).map((c) => ({ name: c.name as string, href: `${clubAddress(c.slug as string)}/login` }))} />;
   }
   // the demo club's own sign-in page offers the one-tap demo instead of accounts
-  if (!apex && (await getClub().catch(() => null))?.isDemo) {
+  if ((await getClub().catch(() => null))?.isDemo) {
     return (
       <div className="card space-y-4 p-6 text-center">
         <h1 className="font-display text-2xl text-forest-900">Pine Hollow is the demo club</h1>
@@ -29,5 +32,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </div>
     );
   }
-  return <LoginForm linkError={message} canSignUp={!apex} />;
+  return <LoginForm linkError={message} />;
 }
