@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
-import { cookieDomainFor, hostOf } from "@/lib/hosts";
+import { cookieDomainFor, hostOf, isApex } from "@/lib/hosts";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password"];
+const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password", "/welcome"];
 
 /** Refreshes the auth session cookie on every request and sends signed-out visitors to /login. */
 
@@ -14,6 +14,13 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
 };
 
 export async function updateSession(request: NextRequest) {
+  const host = hostOf(request.headers.get("x-forwarded-host") ?? request.headers.get("host"));
+  // membersgame.com's front page is the product site, open to everyone
+  if (isApex(host) && request.nextUrl.pathname === "/") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/welcome";
+    return NextResponse.rewrite(url);
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

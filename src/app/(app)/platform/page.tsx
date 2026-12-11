@@ -5,7 +5,7 @@ import { dbFail } from "@/lib/dbError";
 import { ActionButton } from "@/components/ActionButton";
 import { CreateClub } from "./CreateClub";
 import { clubAddress } from "@/lib/hosts";
-import { setClubExchange, setMoneyMode, switchClub } from "./actions";
+import { markEnquiryHandled, setClubExchange, setMoneyMode, switchClub } from "./actions";
 
 export const metadata = { title: "Platform" };
 
@@ -21,6 +21,8 @@ export default async function PlatformPage() {
   const { data, error } = await supabase.rpc("platform_clubs");
   if (error) dbFail(error);
   const rows = (data ?? []) as Row[];
+  const { data: enquiries } = await supabase.from("club_enquiries").select("*").order("created_at", { ascending: false }).limit(30);
+  const open = (enquiries ?? []).filter((e) => !e.handled);
   return (
     <div className="space-y-4">
       <Link href="/more" className="text-sm font-semibold text-forest-700">← More</Link>
@@ -29,6 +31,22 @@ export default async function PlatformPage() {
         <h1 className="font-display text-3xl text-forest-900">Clubs</h1>
         <p className="text-sm text-slate">Every club on the app. You see a club&apos;s golfers and games only if you&apos;re a member of it.</p>
       </header>
+      <section className={`card space-y-3 p-4 ${open.length ? "border-2 border-gold-500" : ""}`}>
+        <h2 className="font-semibold text-forest-900">✉️ Club enquiries{open.length ? ` (${open.length} new)` : ""}</h2>
+        {!(enquiries ?? []).length && <p className="text-sm text-slate">None yet. They come from the form on membersgame.com.</p>}
+        <ul className="space-y-3">
+          {(enquiries ?? []).map((e) => (
+            <li key={e.id} className={`space-y-1 rounded-xl p-3 text-sm ${e.handled ? "bg-white ring-1 ring-line" : "bg-forest-50"}`}>
+              <p className="font-semibold text-forest-900">{e.club}{e.location ? `, ${e.location}` : ""}</p>
+              <p>{e.name} · <a href={`mailto:${e.email}`} className="text-forest-700 underline">{e.email}</a>{e.phone ? <> · <a href={`tel:${e.phone}`} className="text-forest-700 underline">{e.phone}</a></> : null}</p>
+              {e.players && <p className="text-slate">Players in a typical game: {e.players}</p>}
+              {e.message && <p className="whitespace-pre-line">{e.message}</p>}
+              <p className="text-xs text-slate">{new Date(e.created_at).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{e.emailed ? " · emailed to you" : ""}</p>
+              {!e.handled && <div className="w-40"><ActionButton action={markEnquiryHandled.bind(null, e.id)} label="Mark handled" className="btn-quiet min-h-10 w-full px-3 text-sm" /></div>}
+            </li>
+          ))}
+        </ul>
+      </section>
       {rows.map((c) => {
         const steps = [c.has_course ? "✓ course" : "no course yet", c.game_days ? `✓ ${c.game_days} game day${c.game_days === 1 ? "" : "s"}` : "no game days yet"];
         return (

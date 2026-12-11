@@ -76,3 +76,11 @@ export async function cancelInvite(id: string): Promise<Result> {
   revalidatePath("/admin");
   return { ok: true, message: "Invite cancelled." };
 }
+
+export async function markEnquiryHandled(id: string): Promise<Result> {
+  const supabase = await db();
+  const { error } = await supabase.from("club_enquiries").update({ handled: true }).eq("id", id);
+  if (error) return { ok: false, error: friendly(error.message) };
+  revalidatePath("/platform");
+  return { ok: true, message: "Marked handled." };
+}
