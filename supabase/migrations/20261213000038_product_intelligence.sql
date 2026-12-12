@@ -306,7 +306,9 @@ begin
   v_quality := case when cardinality(v_reasons) > 0 then 'unreliable'
                     when v_track > w0::timestamp or coalesce((cur ->> 'active_users')::int, 0) < v_min then 'limited' else 'ok' end;
   if v_quality = 'limited' then
-    v_reasons := array_append(v_reasons, case when v_track > w0::timestamp then 'app tracking started part-way through this week ('
+    v_reasons := array_append(v_reasons, case when v_track >= w1::timestamp then 'app tracking began after this week ('
+                                   || to_char(v_track at time zone 'America/New_York', 'Mon DD') || '): games, scores, bets and accounts come from records; feature use and screens aren''t covered'
+                                 when v_track > w0::timestamp then 'app tracking started part-way through this week ('
                                    || to_char(v_track at time zone 'America/New_York', 'Dy Mon DD') || '); behaviour numbers cover only part of it' else 'fewer than '
                                    || v_min || ' active people: weekly changes are noise, 4-week views are used' end);
   end if;

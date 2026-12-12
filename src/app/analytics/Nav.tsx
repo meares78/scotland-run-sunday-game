@@ -46,6 +46,7 @@ export function Filters({ clubs }: { clubs: { id: string; name: string }[] }) {
     router.push(`${path}?${q}`);
   };
   const range = sp.get("range") ?? "30d";
+  if (path.startsWith("/analytics/intelligence")) return null;   // weekly review has its own fixed Mon–Mon weeks
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-paper p-3 text-sm">
       <label className="flex flex-col gap-1"><span className="text-xs font-semibold text-slate">Period</span>
