@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { formatHandicap } from "@/engine/handicap";
 import type { Hole } from "@/engine/competition";
 import { saveScores, submitGroupCards, type ScoreWrite } from "../../../../gameActions";
+import { analytics } from "@/lib/analytics/client";
 
 export interface ScorePlayer {
   id: string;
@@ -76,8 +77,11 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
       if (writes.length) {
         let out;
         try {
+          const t0 = performance.now();
           out = await saveScores(writes);
+          analytics.track("score_save_timed", { latency_ms: performance.now() - t0, holes: writes.length });
         } catch {
+          analytics.track("api_request_failed", { action: "save_scores" });
           setMsg({ ok: false, text: "Couldn't reach the server. Your scores are still here. Check your signal and tap Save again." });
           return;
         }

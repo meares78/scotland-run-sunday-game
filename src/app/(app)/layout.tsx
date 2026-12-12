@@ -8,6 +8,7 @@ import { signOut } from "@/app/(auth)/actions";
 import { ActionButton } from "@/components/ActionButton";
 import { setClubPreview } from "./admin/club/actions";
 import { UnitsProvider } from "@/components/Units";
+import { AnalyticsClub } from "@/components/analytics/AnalyticsProvider";
 import { isPlatformHost } from "@/lib/club";
 import { ROOT_DOMAIN, clubAddress } from "@/lib/hosts";
 import { redirect } from "next/navigation";
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // App shell: header and tab bar are laid out (not position:fixed) and only the middle scrolls.
     // iPhone home-screen apps can shift fixed bars mid-screen and hide the bottom of a page.
     <UnitsProvider mode={club.moneyMode}>
+      <AnalyticsClub id={club.id} />
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="z-30 mx-auto flex w-full max-w-xl shrink-0 items-center justify-between bg-forest-900 px-5 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] text-white">
         <Link href="/" className="leading-tight">

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
+import { AnalyticsProvider } from "@/components/analytics/AnalyticsProvider";
 import { isPlatformHost, safeBranding } from "@/lib/club";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -41,6 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         )}
         {children}
+        <AnalyticsProvider />
       </body>
     </html>
   );

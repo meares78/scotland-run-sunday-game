@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { notify } from "@/lib/push";
 import { getClub } from "@/lib/club";
@@ -28,6 +28,8 @@ export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
     password: String(form.get("password")),
   });
   if (error) return { error: clean(error.message) };
+  // one-time marker so the app can record a confirmed sign-in (read and cleared by the analytics collector)
+  (await cookies()).set("mg_li", "1", { maxAge: 300, path: "/", sameSite: "lax" });
   redirect("/");
 }
 

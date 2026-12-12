@@ -48,7 +48,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
       )}
       <div role="tablist" className="grid gap-1 rounded-xl bg-line p-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map((t) => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} data-analytics={`${final ? "game_results" : "live_leaderboard"}:tab_${t.key}`}
             className={`min-h-10 rounded-lg px-1 text-sm font-semibold ${tab === t.key ? "bg-paper text-forest-900 shadow-sm" : "text-slate"}`}>
             {t.label}
           </button>

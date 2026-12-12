@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { analytics } from "@/lib/analytics/client";
+import { loginFailureReason } from "@/lib/analytics/registry";
 import { signIn, signUp } from "../actions";
 
 export function LoginForm({ linkError, canSignUp = true }: { linkError?: string; canSignUp?: boolean }) {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [inState, inAction, inPending] = useActionState(signIn, null);
   const [upState, upAction, upPending] = useActionState(signUp, null);
+  useEffect(() => { if (inState?.error) analytics.track("login_failed", { reason: loginFailureReason(inState.error) }); }, [inState]);
   const state = mode === "in" ? inState : upState;
   const pending = mode === "in" ? inPending : upPending;
 
