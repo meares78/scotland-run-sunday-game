@@ -31,6 +31,10 @@ export default async function PlatformPage() {
         <h1 className="font-display text-3xl text-forest-900">Clubs</h1>
         <p className="text-sm text-slate">Every club on the app. You see a club&apos;s golfers and games only if you&apos;re a member of it.</p>
       </header>
+      <a href="/analytics" className="card flex items-center justify-between p-4">
+        <span><span className="block font-semibold text-forest-900">📊 Analytics</span><span className="text-sm text-slate">Usage, features, retention and health across every club</span></span>
+        <span aria-hidden className="text-gold-600">›</span>
+      </a>
       <section className={`card space-y-3 p-4 ${open.length ? "border-2 border-gold-500" : ""}`}>
         <h2 className="font-semibold text-forest-900">✉️ Club enquiries{open.length ? ` (${open.length} new)` : ""}</h2>
         {!(enquiries ?? []).length && <p className="text-sm text-slate">None yet. They come from the form on membersgame.com.</p>}
