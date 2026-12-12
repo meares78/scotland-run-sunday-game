@@ -865,3 +865,24 @@ grant execute on function public.pi_decide(uuid, text, text, text, date), public
   public.pi_rebuild(date), public.pi_set_cron_key(), public.pi_save_settings(jsonb), public.pi_overview() to authenticated;
 revoke all on function public.pi_cron(text), public.pi_notified(text, date, text), public.pi_agent(text, text, jsonb) from public;
 grant execute on function public.pi_cron(text), public.pi_notified(text, date, text), public.pi_agent(text, text, jsonb) to anon, authenticated;
+
+-- what the weekly email needs, and nothing more (no names, no raw analytics)
+create or replace function public.pi_notify_payload(p_key text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r analytics.pi_reports; s jsonb := (select pi from analytics.settings);
+begin
+  if encode(extensions.digest(coalesce(p_key, ''), 'sha256'), 'hex') is distinct from (select pi_cron_key_hash from analytics.settings) then raise exception 'Not authorized'; end if;
+  select * into r from analytics.pi_reports where status = 'ready' order by week_start desc limit 1;
+  if not found then return jsonb_build_object('ready', false); end if;
+  return jsonb_build_object('ready', true, 'week_start', r.week_start, 'notified', r.notified_at is not null,
+    'enabled', coalesce((s ->> 'notify_email')::boolean, false), 'to', s ->> 'notify_to',
+    -- wait for the written summary, but never more than 45 minutes
+    'due', r.ai_status in ('done', 'skipped', 'failed') or r.generated_at < now() - interval '45 minutes',
+    'quality', r.quality, 'summary', r.narrative ->> 'summary', 'highlights', coalesce(r.narrative -> 'priorities', '[]'),
+    'scorecard', jsonb_build_object('golfers', r.data -> 'scorecard' -> 'current' -> 'golfers_completing', 'golfers_prev', r.data -> 'scorecard' -> 'previous' -> 'golfers_completing',
+                                    'games', r.data -> 'scorecard' -> 'current' -> 'games_completed', 'wau', r.data -> 'scorecard' -> 'current' -> 'active_users'),
+    'awaiting', (select count(*) from analytics.recommendations where status in ('proposed', 'info_requested')),
+    'ready_for_release', (select count(*) from analytics.pi_tasks where status = 'ready'));
+end $$;
+revoke all on function public.pi_notify_payload(text) from public;
+grant execute on function public.pi_notify_payload(text) to anon, authenticated;

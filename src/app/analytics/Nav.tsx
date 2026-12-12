@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RANGES } from "@/lib/analytics/period";
 
 const TABS = [
-  ["/analytics", "Overview"], ["/analytics/features", "Feature usage"], ["/analytics/journeys", "Journeys"], ["/analytics/retention", "Retention"],
+  ["/analytics", "Overview"], ["/analytics/intelligence", "Product Intelligence"], ["/analytics/features", "Feature usage"], ["/analytics/journeys", "Journeys"], ["/analytics/retention", "Retention"],
   ["/analytics/health", "Product health"], ["/analytics/clubs", "Clubs"], ["/analytics/users", "User explorer"], ["/analytics/insights", "Insights"],
   ["/analytics/quality", "Data quality"], ["/analytics/manage", "Manage"],
 ] as const;

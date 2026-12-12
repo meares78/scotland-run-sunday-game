@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookieDomainFor, hostOf, isApex } from "@/lib/hosts";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password", "/welcome", "/api/analytics"];
+const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password", "/welcome", "/api/analytics", "/api/pi"];
 
 /** Refreshes the auth session cookie on every request and sends signed-out visitors to /login. */
 
