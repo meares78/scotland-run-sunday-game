@@ -104,7 +104,7 @@ function Review({ r, o, awaiting }: { r: Report; o: Overview; awaiting: Rec[] })
               );
             })}
             <tr className="border-t border-line"><td className="py-1.5">New accounts</td><td className="px-2 text-right font-semibold">{sc.registrations}</td><td className="px-2 text-right">{sc.registrations_prev}</td><td /><td /></tr>
-            <tr className="border-t border-line"><td className="py-1.5">Games held / scheduled</td><td className="px-2 text-right font-semibold">{d.games.completed}/{d.games.scheduled}</td><td colSpan={3} className="px-2 text-xs text-slate">{d.games.cancelled} cancelled{d.games.median_hours_to_final != null ? ` · results ${Math.round(d.games.median_hours_to_final)}h after the game day (median)` : ""}</td></tr>
+            <tr className="border-t border-line"><td className="py-1.5">Games held / scheduled</td><td className="px-2 text-right font-semibold">{d.games.completed}/{d.games.scheduled}</td><td colSpan={3} className="px-2 text-xs text-slate">{d.games.cancelled} cancelled{d.games.median_hours_to_final != null ? (d.games.median_hours_to_final <= 0 ? " · results final on game day (median)" : ` · results final ${Math.round(d.games.median_hours_to_final)}h after game day (median)`) : ""}</td></tr>
           </tbody></table></div>
         <p className="mt-1 text-xs text-slate">Active people this week: {sc.current.active_users ?? 0}. Changes on fewer than {d.min_sample} aren&apos;t called out.</p>
       </section>

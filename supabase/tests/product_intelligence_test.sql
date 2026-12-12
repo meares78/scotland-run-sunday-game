@@ -137,6 +137,16 @@ select pg_temp.as_user(null);
 select pg_temp.check((public.pi_agent((select v from ids where k = 'ak'), 'pi_propose', '{"fingerprint":"stalled_games","title":"dup"}') ->> 'ok') = 'false', 'agent can''t re-propose an open problem');
 reset role;
 
+-- ---------- feature rules need a fair look; numbers never repeat
+select pg_temp.check(not exists (select 1 from analytics.recommendations where rule in ('discoverability', 'tried_not_kept')),
+  'no feature recommendations without 4 weeks of app tracking and 3 completed games');
+delete from analytics.recommendations where code = (select min(code) from analytics.recommendations where status = 'proposed' and code ~ '^PI-[0-9]+-[0-9]+$'
+  and not exists (select 1 from analytics.pi_tasks t where t.recommendation_id = recommendations.id) and not exists (select 1 from analytics.pi_evaluations e where e.recommendation_id = recommendations.id)
+  and not exists (select 1 from analytics.recommendations c where c.parent_id = recommendations.id));
+insert into ids select 'newrec', analytics.pi_add_recommendation(jsonb_build_object('fingerprint', 'numbering-check', 'title', 'n'), 'rules', null)::text;
+select pg_temp.check((select count(*) = 1 from analytics.recommendations where code = (select code from analytics.recommendations where id = (select v from ids where k = 'newrec')::uuid)),
+  'a new recommendation never reuses a number');
+
 -- ---------- the owner overview
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
