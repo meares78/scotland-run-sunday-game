@@ -38,7 +38,7 @@ export default async function Overview({ searchParams }: { searchParams: Search 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <Card title="Active users" question="How many people use the app each day?">
-            <LineChart title="Daily active users" labels={d.daily_active.map((x) => x.day.slice(5))} series={[{ name: "Active users", values: d.daily_active.map((x) => x.users) }]} />
+            <LineChart title="Daily active users" labels={d.daily_active.map((x) => x.day.slice(5, 10))} series={[{ name: "Active users", values: d.daily_active.map((x) => x.users) }]} />
           </Card>
         </div>
         <Card title="What changed" question="Biggest moves against the previous period">

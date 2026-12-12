@@ -34,8 +34,8 @@ export default async function Quality({ searchParams }: { searchParams: Search }
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Records vs events" question="Does every real record have its event?">
-          <table className="w-full text-sm"><thead><tr className="text-left text-xs text-slate"><th>Check</th><th className="text-right">Records</th><th className="text-right">Events</th><th className="text-right">Match</th></tr></thead>
-            <tbody>{d.reconciliation.map((r) => <tr key={r.check} className="border-t border-line"><td className="py-1.5">{r.check}</td><td className="text-right">{r.records}</td><td className="text-right">{r.events}</td>
+          <table className="w-full text-sm"><thead><tr className="text-left text-xs text-slate"><th className="py-1">Check</th><th className="px-2 text-right">Records</th><th className="px-2 text-right">Events</th><th className="pl-2 text-right">Match</th></tr></thead>
+            <tbody>{d.reconciliation.map((r) => <tr key={r.check} className="border-t border-line"><td className="py-1.5">{r.check}</td><td className="px-2 text-right">{r.records}</td><td className="px-2 text-right">{r.events}</td>
               <td className="text-right">{r.records === r.events ? "✓ yes" : <b className="text-birdie">✗ {r.events - r.records > 0 ? "+" : ""}{r.events - r.records}</b>}</td></tr>)}</tbody></table>
           <p className="mt-2 text-xs text-slate">Differences are expected for records deleted after their event, and for the demo (its records are reset, its events kept but never reported).</p>
         </Card>

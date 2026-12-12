@@ -23,6 +23,8 @@ Source of truth: ANALYTICS.md. Tick items as they land on `dev`. Nothing goes li
 - [x] ANALYTICS.md, AGENTS.md/CLAUDE.md requirement, privacy notes
 
 ## Verification
-- [ ] Dev SQL run; pages checked on the test site at desktop and phone width
-- [ ] Collection checked end to end on the test site (debugger, Data Quality)
+- [x] Dev SQL run; pages checked on the test site at desktop and phone width
+- [x] Collection checked end to end on the test site (debugger, Data Quality)
 - [ ] LIVE SQL (environment = production) and release — only on "push it live"
+
+Test-site results (Dec 12): 35/35 end-to-end checks (browsing, analytics endpoint down, member refused, 11 pages at desktop and phone, API keys); records vs events all match; zero duplicate sends after the page-close fix.

@@ -42,6 +42,7 @@ class Analytics {
   private failures = 0;
   private nextTry = 0;
   private sending = false;
+  private inflight: QueuedEvent[] = [];
   private offlineSince: number | null = null;
   private heldOffline = 0;
   private started = false;
@@ -171,16 +172,25 @@ class Analytics {
   /** Send the next batch. `beacon` is for page close: fire and forget, the queue stays until a later confirmed send. */
   private send(beacon = false) {
     try {
+      if (beacon && this.inflight.length) {
+        // a send already on its way uses keepalive, which the browser finishes after the page closes:
+        // count it as delivered so the next page doesn't send it again
+        this.queue = acknowledge(this.queue, this.inflight); save(Q_KEY, this.queue); this.inflight = [];
+      }
       if (!this.queue.length || !navigator.onLine) return;
       const batch = nextBatch(this.queue);
       const body = JSON.stringify({ events: batch, ctx: this.context() });
       if (beacon) {
-        // the server drops duplicates by event id, so a later normal send of the same events is harmless
-        try { navigator.sendBeacon?.(ENDPOINT, new Blob([body], { type: "application/json" })); } catch { /* ignore */ }
+        // The browser promises to deliver a beacon it accepts, so those events leave the queue. If it refuses, they
+        // stay and go with the next normal send (the server would drop any repeat by event id anyway).
+        let accepted = false;
+        try { accepted = navigator.sendBeacon?.(ENDPOINT, new Blob([body], { type: "application/json" })) ?? false; } catch { /* ignore */ }
+        if (accepted) { this.queue = acknowledge(this.queue, batch); save(Q_KEY, this.queue); }
         return;
       }
       if (this.sending || Date.now() < this.nextTry) return;
       this.sending = true;
+      this.inflight = batch;
       fetch(ENDPOINT, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: body.length < 60000 })
         .then((r) => {
           if (!r.ok && r.status >= 500) throw new Error(String(r.status));
@@ -194,7 +204,7 @@ class Analytics {
           }
         })
         .catch(() => { this.failures++; this.nextTry = Date.now() + backoffMs(this.failures); })
-        .finally(() => { this.sending = false; if (this.queue.length && this.failures === 0) setTimeout(() => this.send(), 250); });
+        .finally(() => { this.sending = false; this.inflight = []; if (this.queue.length && this.failures === 0) setTimeout(() => this.send(), 250); });
     } catch { this.sending = false; }
   }
 }

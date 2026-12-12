@@ -38,14 +38,14 @@ export default async function AnalyticsLayout({ children }: { children: ReactNod
         </div>
         <Suspense><AnalyticsNav /></Suspense>
       </header>
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-16">
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-4 pb-16">
         <Suspense><Filters clubs={s.clubs} /></Suspense>
         <p className="text-xs text-slate">
           Updated {fmt(s.last_refresh)} · last event {fmt(s.last_event)} · app tracking since {fmt(s.tracking_started_at)}
           {s.backfilled_at ? ` · games, scores and bets from before that were filled in from records` : " · history not filled in yet (Manage → Fill in history)"}
         </p>
         {children}
-      </div>
+      </main>
     </div>
   );
 }
