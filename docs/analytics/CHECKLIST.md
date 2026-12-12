@@ -9,15 +9,20 @@ Source of truth: ANALYTICS.md. Tick items as they land on `dev`. Nothing goes li
 - [x] History backfill (idempotent, same ids as triggers)
 - [x] Daily summaries + incremental refresh, metric definitions, KPI functions (migration 37)
 - [x] Owner-only dashboard functions; DB tests (supabase/tests/analytics_test.sql)
-- [ ] Client collector: queue, batching, retry, offline, sessions, active time, screens, errors, performance
-- [ ] Collection endpoint /api/analytics (server-derived context)
-- [ ] Instrumentation: login, score save timing, failed actions, rage taps, feature taps
-- [ ] Analytics section: Overview, Feature Usage (+ detail), Data Quality
-- [ ] Dev-only event debugger
+- [x] Client collector: queue, batching, retry, offline, sessions, active time, screens, errors, performance
+- [x] Collection endpoint /api/analytics (server-derived context)
+- [x] Instrumentation: login, score save timing, failed actions, rage taps, feature taps
+- [x] Analytics section: Overview, Feature Usage (+ detail), Data Quality
+- [x] Dev-only event debugger
 ## Priority 2
-- [ ] Journeys (funnels + paths), Retention (cohorts, lifecycle), Product Health
+- [x] Journeys (funnels + paths), Retention (cohorts, lifecycle), Product Health
 ## Priority 3
-- [ ] Clubs (health score), User Explorer (audited), Insights engine, Releases
-- [ ] Machine API /api/analytics/v1 (tokens), recommendations log UI
+- [x] Clubs (health score), User Explorer (audited), Insights engine, Releases
+- [x] Machine API /api/analytics/v1 (tokens), recommendations log UI
 ## Docs
-- [ ] ANALYTICS.md, AGENTS.md/CLAUDE.md requirement, privacy notes
+- [x] ANALYTICS.md, AGENTS.md/CLAUDE.md requirement, privacy notes
+
+## Verification
+- [ ] Dev SQL run; pages checked on the test site at desktop and phone width
+- [ ] Collection checked end to end on the test site (debugger, Data Quality)
+- [ ] LIVE SQL (environment = production) and release — only on "push it live"
