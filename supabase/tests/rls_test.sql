@@ -91,8 +91,30 @@ select pg_temp.expect_fail($q$update public.tee_sets set slope = 140 where name 
 
 -- 11. finalized game blocks score entry, even for organizer
 reset role;
+reset role;
+do $$ declare u uuid; bad int; begin
+  for u in select id from auth.users loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    select count(*) into bad from public.scorecards c
+     where private.can_see_card(c.id) is distinct from (c.id = any (private.my_visible_card_ids()))
+        or private.is_member(c.club_id) is distinct from (c.club_id = any (private.my_club_ids()));
+    if bad > 0 then raise exception 'FAIL: fast card visibility differs for % on % card(s)', u, bad; end if;
+  end loop;
+  raise notice 'PASS: fast card visibility matches the per-card rule for every user (%)', 'during the game';
+end $$;
 update public.games set state = 'finalized' where id = (select id from t_game);
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select pg_temp.expect_fail($q$select public.save_hole_score((select card_d from t_ids), 3::smallint, 4::smallint, 0, gen_random_uuid())$q$, 'score entry after finalization');
+reset role;
+do $$ declare u uuid; bad int; begin
+  for u in select id from auth.users loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    select count(*) into bad from public.scorecards c
+     where private.can_see_card(c.id) is distinct from (c.id = any (private.my_visible_card_ids()))
+        or private.is_member(c.club_id) is distinct from (c.club_id = any (private.my_club_ids()));
+    if bad > 0 then raise exception 'FAIL: fast card visibility differs for % on % card(s)', u, bad; end if;
+  end loop;
+  raise notice 'PASS: fast card visibility matches the per-card rule for every user (%)', 'after finalizing';
+end $$;
 rollback;
