@@ -8,10 +8,10 @@ path from recommendation → development → release → measured result. Owner 
 | When (NY) | What | Who / permission |
 |---|---|---|
 | Mon 6:30 | Deterministic report for the previous Mon 00:00 → Mon 00:00 week: scorecard vs last week, 4- and 8-week averages, prior year, features, health, journeys, data quality, rule-based recommendations, due impact checks | Vercel Cron → `/api/pi/cron` (`CRON_SECRET`) → `pi_cron`. Database only, no AI, no code access |
-| Mon ~6:45 | Plain-English summary, evidence-based recommendations (capped), answers to the owner's questions, revisions the owner asked for | Analysis agent (Claude Code scheduled task), key scope `reports:write` |
+| Mon 8:47 | Plain-English summary, evidence-based recommendations (capped), answers to the owner's questions, revisions the owner asked for | Analysis agent (Claude Code scheduled task), key scope `reports:write` |
 | Mon after summary (or 45 min after the report) | Email "Member Game \| Weekly Product Intelligence \| [date]" (off by default) | `notifyIfDue` via Resend; counts and headlines only, no names, no approve links |
 | Any time | Approve / Reject / Modify / Defer / Ask, bound to the exact version reviewed | Owner, signed in (`pi_decide` checks the scope hash) |
-| 9:20 / 15:20 | Build one approved task on branch `pi/<code>`, tests, preview, compare link; ship release-approved commits | Development agent, key scope `dev:tasks` |
+| 8:23 / 15:23 daily | Build one approved task on branch `pi/<code>`, tests, preview, compare link; ship release-approved commits | Development agent, key scope `dev:tasks` |
 | After review | Approve release for one commit SHA | Owner (`pi_release_decide`). Any new commit needs new approval |
 | Day 7 / 14 / 30 | Compare the success and guardrail metrics with the frozen baseline; verdict + suggested outcome | `pi_evaluate_due` inside the Monday build. Never reverts anything |
 
