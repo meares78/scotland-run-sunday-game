@@ -51,9 +51,12 @@ export function Tokens({ tokens }: { tokens: { id: string; name: string; scopes:
         const f = new FormData(e.currentTarget);
         start(async () => { const r = await createToken(String(f.get("name")), f.getAll("scope").map(String)); if (r.ok) setMade(JSON.parse(r.value!)); router.refresh(); });
       }}>
-        <input name="name" required placeholder="Key name, e.g. weekly report" className="rounded-lg border border-line px-3 py-2" />
-        <label className="flex items-center gap-1"><input type="checkbox" name="scope" value="analytics:read" defaultChecked />read reports</label>
-        <label className="flex items-center gap-1"><input type="checkbox" name="scope" value="recommendations:propose" />propose recommendations</label>
+        <input name="name" required placeholder="Key name, e.g. Analysis" className="rounded-lg border border-line px-3 py-2" />
+        <fieldset className="flex flex-wrap gap-x-4 gap-y-1"><legend className="sr-only">What the key can do</legend>
+          <label className="flex items-center gap-1"><input type="radio" name="scope" value="reports:write" defaultChecked />Weekly analysis agent</label>
+          <label className="flex items-center gap-1"><input type="radio" name="scope" value="dev:tasks" />Development agent</label>
+          <label className="flex items-center gap-1"><input type="radio" name="scope" value="analytics:read" />Read reports only</label>
+        </fieldset>
         <button disabled={pending} className="rounded-lg bg-forest-700 px-4 py-2 font-semibold text-white">Create key</button>
       </form>
       <ul className="divide-y divide-line">{tokens.map((t) => (
@@ -61,7 +64,7 @@ export function Tokens({ tokens }: { tokens: { id: string; name: string; scopes:
           <span><b>{t.name}</b> · {t.scopes.join(", ")} · made {t.created_at.slice(0, 10)}{t.last_used_at ? ` · used ${t.last_used_at.slice(0, 10)}` : ""}{t.revoked_at ? " · revoked" : ""}</span>
           {!t.revoked_at && <button className="text-xs font-semibold text-birdie underline" onClick={() => start(async () => { await revokeToken(t.id); router.refresh(); })}>Revoke</button>}
         </li>))}</ul>
-      <p className="text-xs text-slate">Use: <code>GET /api/analytics/v1/weekly_report</code> with header <code>Authorization: Bearer &lt;key&gt;</code>. See ANALYTICS.md for every resource.</p>
+      <p className="text-xs text-slate">One job per key. The analysis key goes in the &ldquo;Members Game weekly analysis&rdquo; scheduled task, the development key in &ldquo;Members Game development agent&rdquo;. Neither key can approve anything.</p>
     </div>
   );
 }

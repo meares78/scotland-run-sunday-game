@@ -1,7 +1,7 @@
 import { Card } from "@/components/analytics/charts";
 import { rpc } from "@/lib/analytics/server";
 import { saveRelease } from "./actions";
-import { Backfill, Decide, Tokens } from "./Forms";
+import { Backfill, Tokens } from "./Forms";
 
 interface Lists {
   tokens: { id: string; name: string; scopes: string[]; created_at: string; last_used_at: string | null; revoked_at: string | null }[];
@@ -45,20 +45,10 @@ export default async function Manage() {
           {d.releases.length > 0 && <ul className="mt-3 text-sm">{d.releases.map((r) => <li key={r.id}>{r.released_on}: <b>{r.name}</b>{r.target ? ` · target ${r.target}` : ""}</li>)}</ul>}
         </Card>
       </div>
-      <Card title="Recommendations" question="Product ideas (yours or, later, an AI agent's), your decision and why, and what happened">
-        {d.recommendations.length === 0 ? <p className="text-sm text-slate">None yet. A future weekly routine can propose them through the API; only you can approve, reject, modify or defer.</p> : (
-          <ul className="divide-y divide-line">{d.recommendations.map((r) => (
-            <li key={r.id} className="py-3 text-sm">
-              <p className="text-xs text-slate">{r.created_at.slice(0, 10)} · from {r.source} · <b>{r.status}</b>{r.success_metric ? ` · success: ${r.success_metric}` : ""}</p>
-              <p className="font-semibold">{r.title}</p>
-              {r.problem && <p>{r.problem}</p>}
-              {r.proposed_change && <p className="text-slate">Proposed: {r.proposed_change}</p>}
-              {r.decision_reason && <p className="text-slate">Decision: {r.decision_reason}{r.branch ? ` · branch ${r.branch}` : ""}{r.pull_request ? ` · ${r.pull_request}` : ""}</p>}
-              <Decide id={r.id} />
-            </li>))}</ul>
-        )}
+      <Card title="Recommendations" question="Product ideas, your decisions and what happened">
+        <p className="text-sm">Recommendations are reviewed in <a href="/analytics/intelligence?view=awaiting" className="font-semibold text-forest-700 underline">Product Intelligence</a>.</p>
       </Card>
-      <Card title="API access" question="Read-only keys for scheduled reports and a future AI agent. Never database access.">
+      <Card title="API access" question="Keys for the scheduled agents. Never database access.">
         <Tokens tokens={d.tokens} />
       </Card>
     </div>
