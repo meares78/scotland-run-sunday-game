@@ -41,15 +41,17 @@ export function Decide({ id }: { id: string }) {
 
 export function Tokens({ tokens }: { tokens: { id: string; name: string; scopes: string[]; created_at: string; last_used_at: string | null; revoked_at: string | null }[] }) {
   const [made, setMade] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
   return (
     <div className="space-y-3 text-sm">
+      {err && <p className="text-birdie" role="alert">{err}</p>}
       {made && <div className="rounded-lg border border-gold-500 bg-gold-100 p-3"><p className="font-semibold">Copy this key now. It won&apos;t be shown again.</p><code className="break-all">{made}</code></div>}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        start(async () => { const r = await createToken(String(f.get("name")), f.getAll("scope").map(String)); if (r.ok) setMade(JSON.parse(r.value!)); router.refresh(); });
+        start(async () => { const r = await createToken(String(f.get("name")), f.getAll("scope").map(String)); if (r.ok) { setErr(null); setMade(r.value?.startsWith("\"") ? JSON.parse(r.value) : r.value ?? null); } else setErr(r.error); router.refresh(); });
       }}>
         <input name="name" required placeholder="Key name, e.g. Analysis" className="rounded-lg border border-line px-3 py-2" />
         <fieldset className="flex flex-wrap gap-x-4 gap-y-1"><legend className="sr-only">What the key can do</legend>
