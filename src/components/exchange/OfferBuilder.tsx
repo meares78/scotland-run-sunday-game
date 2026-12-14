@@ -3,30 +3,37 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createOffer } from "@/app/(app)/exchange/actions";
-import { fmtCredits, fmtOdds, oddsError, quote, stakeError } from "@/engine/odds";
+import { fmtCredits, fmtOdds, quote, stakeError } from "@/engine/odds";
 
 type Market = "front" | "back" | "overall";
 
-/** Make an offer: market, side, stake and odds, with the exact play-credit outcomes, then a confirm step. */
-export function OfferBuilder({ betId, matchLabel, sides, markets, limits, rules }: {
+export type Lines = Partial<Record<Market, { a: number; b: number }>>;
+
+/** Make an offer: market, side and stake at the app's odds, with the exact play-credit outcomes, then a confirm step. */
+export function OfferBuilder({ betId, matchLabel, sides, markets, limits, rules, lines, explain }: {
   betId: string; matchLabel: string; sides: { a: string; b: string };
   markets: { key: Market; label: string; definition: string }[];
   limits: { maxStake: number; minOdds: number; maxOdds: number };
   rules: string[];
+  /** The app's odds for each side of each market. */
+  lines: Lines;
+  /** How the odds were set, shown under the picker. */
+  explain: React.ReactNode;
 }) {
   const router = useRouter();
   const [market, setMarket] = useState<Market>(markets[0]?.key ?? "overall");
   const [pick, setPick] = useState<"a" | "b" | null>(null);
-  const [sign, setSign] = useState<1 | -1>(1);
-  const [oddsAbs, setOddsAbs] = useState("110");
   const [stakeText, setStakeText] = useState("20");
   const [confirming, setConfirming] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const odds = sign * Number(oddsAbs);
+  const line = lines[market];
+  const odds = pick && line ? line[pick] : 0;
+  const offLimits = (o: number) => o < limits.minOdds || o > limits.maxOdds;
   const stake = Number(stakeText);
-  let problem = !pick ? "Pick who you think will win." : oddsError(odds, { min: limits.minOdds, max: limits.maxOdds }) ?? stakeError(stake, limits.maxStake);
+  let problem = !pick ? "Pick who you think will win." : !line ? "No odds for this market." : offLimits(odds)
+    ? "This match is too one-sided for the exchange." : stakeError(stake, limits.maxStake);
   let q = null;
   if (!problem) {
     try { q = quote(stake, odds); if (q.takerRisk > limits.maxStake) problem = `The other side would risk ${q.takerRisk} credits; the most per side is ${limits.maxStake}. Lower your stake or odds.`; }
@@ -90,27 +97,20 @@ export function OfferBuilder({ betId, matchLabel, sides, markets, limits, rules 
         <span className="label">Who wins?</span>
         <div className="grid grid-cols-2 gap-2">
           {(["a", "b"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={pick === s} onClick={() => setPick(s)}
-              className={`min-h-14 rounded-xl border-2 px-2 font-semibold ${pick === s ? "border-forest-700 bg-forest-50 text-forest-900" : "border-line"}`}>{sides[s]}</button>
+            <button key={s} type="button" aria-pressed={pick === s} onClick={() => setPick(s)} disabled={!line || offLimits(line[s])}
+              className={`min-h-14 rounded-xl border-2 px-2 font-semibold disabled:opacity-40 ${pick === s ? "border-forest-700 bg-forest-50 text-forest-900" : "border-line"}`}>
+              <span className="block">{sides[s]}</span>
+              <span className="block text-sm text-forest-700">{line ? fmtOdds(line[s]) : "–"}</span>
+            </button>
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block">
-          <span className="label">Your stake (credits)</span>
-          <input className="field" type="number" inputMode="numeric" min={1} max={limits.maxStake} step={1} value={stakeText} onChange={(e) => setStakeText(e.target.value)} aria-label="Stake in play credits" />
-          <span className="text-xs text-slate">Up to {limits.maxStake}</span>
-        </label>
-        <div>
-          <span className="label">Your odds</span>
-          <div className="flex gap-1">
-            <button type="button" aria-label={sign > 0 ? "Plus odds (switch to minus)" : "Minus odds (switch to plus)"} onClick={() => setSign(sign > 0 ? -1 : 1)}
-              className="w-12 shrink-0 rounded-xl border-2 border-line text-lg font-bold">{sign > 0 ? "+" : "−"}</button>
-            <input className="field" type="number" inputMode="numeric" min={100} step={5} value={oddsAbs} onChange={(e) => setOddsAbs(e.target.value)} aria-label="Odds" />
-          </div>
-          <span className="text-xs text-slate">{sign > 0 ? `+${oddsAbs || "…"}: risk 100 to win ${oddsAbs || "…"}` : `−${oddsAbs || "…"}: risk ${oddsAbs || "…"} to win 100`}</span>
-        </div>
-      </div>
+      <div className="text-xs text-slate">{explain}</div>
+      <label className="block">
+        <span className="label">Your stake (credits)</span>
+        <input className="field" type="number" inputMode="numeric" min={1} max={limits.maxStake} step={1} value={stakeText} onChange={(e) => setStakeText(e.target.value)} aria-label="Stake in play credits" />
+        <span className="text-xs text-slate">Up to {limits.maxStake}{pick && line ? ` · at ${fmtOdds(odds)}` : ""}</span>
+      </label>
       {q ? (
         <div className="space-y-2 rounded-xl bg-cream p-3">
           <p className="text-sm">You risk <b>{fmtCredits(q.stake)}</b> to win <b>{fmtCredits(q.creatorProfit)}</b>.</p>

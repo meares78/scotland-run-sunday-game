@@ -12,7 +12,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000000c3','x3@x.test','{"first_name":"Xu","last_name":"Three"}');
 update public.club_members set role = 'admin' where user_id = '00000000-0000-0000-0000-0000000000a1';  -- club admin
 select public.ensure_upcoming_games();
-create temp table t_g as select id from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') order by game_date limit 1;
+create temp table t_g as select id from public.games where not is_demo and series_id = (select id from public.game_series where name = 'Sunday Game') and game_date > current_date order by game_date limit 1;
 grant select on t_g to authenticated;
 insert into public.registrations (game_id, user_id) select id, u from t_g,
   unnest(array['00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000b2','00000000-0000-0000-0000-0000000000b3','00000000-0000-0000-0000-0000000000b4']::uuid[]) u;
@@ -54,24 +54,23 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
 select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('team'), 'overall', 'b', 150, 60)$q$, 'teammate offers on own 2v2');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'front', 'a', 150, 60)$q$, 'market that is switched off');
-select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 600, 10)$q$, 'odds outside the limits');
-select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 50, 10)$q$, 'odds between -100 and +100');
-select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 150, 101)$q$, 'stake over the per-offer limit');
-select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 200, 60)$q$, 'taker would risk over the limit');
-insert into t_ids select 'o1', public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 150, 60);   -- risks 60 to win 90
-insert into t_ids select 'o2', public.create_exchange_offer(pg_temp.id('single'), 'overall', 'b', -120, 60);  -- second offer, same match: risks 60 to win 50
-select pg_temp.check((select taker_risk from public.exchange_offers where id = pg_temp.id('o1')) = 90 and (select taker_risk from public.exchange_offers where id = pg_temp.id('o2')) = 50, 'odds math stored exactly (+150 -> 90, -120 -> 50)');
+select pg_temp.check((public.exchange_line(pg_temp.id('single')) -> 'markets' -> 'overall' ->> 'a')::int = 100, 'no rounds yet, net match: the app''s line is even (+100)');
+select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 150, 10)$q$, 'odds other than the app''s line');
+select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 100, 101)$q$, 'stake over the per-offer limit');
+insert into t_ids select 'o1', public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 100, 60);   -- risks 60 to win 60
+insert into t_ids select 'o2', public.create_exchange_offer(pg_temp.id('single'), 'overall', 'b', 100, 60);  -- second offer, same match: risks 60 to win 60
+select pg_temp.check((select odds from public.exchange_offers where id = pg_temp.id('o1')) = 100 and (select taker_risk from public.exchange_offers where id = pg_temp.id('o1')) = 60 and (select taker_risk from public.exchange_offers where id = pg_temp.id('o2')) = 60, 'stored at the app''s odds (+100: 60 to win 60)');
 
 -- acceptance
-select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 150, 60, 90)$q$, 'accept own offer');
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 100, 60, 60)$q$, 'accept own offer');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b2');
-select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 150, 60, 90)$q$, 'player takes an offer on own match');
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 100, 60, 60)$q$, 'player takes an offer on own match');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
-select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 150, 60, 80)$q$, 'accept with terms that do not match');
-select public.accept_exchange_offer(pg_temp.id('o1'), 150, 60, 90);
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 100, 60, 50)$q$, 'accept with terms that do not match');
+select public.accept_exchange_offer(pg_temp.id('o1'), 100, 60, 60);
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
-select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 150, 60, 90)$q$, 'second taker on the same offer');
-select public.accept_exchange_offer(pg_temp.id('o2'), -120, 60, 50);
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o1'), 100, 60, 60)$q$, 'second taker on the same offer');
+select public.accept_exchange_offer(pg_temp.id('o2'), 100, 60, 60);
 
 -- terms are frozen, even for the database owner
 reset role;
@@ -93,7 +92,7 @@ select pg_temp.expect_fail($q$select public.cancel_exchange_offer(pg_temp.id('o1
 select public.cancel_exchange_offer(pg_temp.id('o4'));
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o4')) = 'cancelled', 'creator cancels an open offer');
 -- exposure: c1 has 60 + 60 + 50 = 170 at risk; another 100 ok, then over 300 blocked
-insert into t_ids select 'o5', public.create_exchange_offer(pg_temp.id('team'), 'overall', 'a', -200, 100);
+insert into t_ids select 'o5', public.create_exchange_offer(pg_temp.id('team'), 'overall', 'a', 100, 100);
 select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('team'), 'overall', 'a', 100, 40)$q$, 'more than 300 credits at risk at once');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
 select public.accept_exchange_offer(pg_temp.id('o3'), 100, 50, 50);
@@ -116,7 +115,7 @@ update public.games set state = 'in_progress' where id = (select id from t_g);
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select pg_temp.expect_fail($q$select public.create_exchange_offer(pg_temp.id('single'), 'overall', 'a', 100, 10)$q$, 'new offer after the match starts');
-select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o5'), -200, 100, 50)$q$, 'accept after the match starts');
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(pg_temp.id('o5'), 100, 100, 100)$q$, 'accept after the match starts');
 select count(*) from public.exchange_refresh();
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o5')) = 'expired', 'open offer expires at the start');
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o1')) = 'locked', 'accepted offer locks at the start');
@@ -131,7 +130,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select count(*) from public.record_bet_results((select id from t_g), jsonb_build_array(
   jsonb_build_object('bet_id', pg_temp.id('single'), 'front', 'a', 'back', 'b', 'overall', 'a'),
   jsonb_build_object('bet_id', pg_temp.id('team'), 'front', 'b', 'back', 'a', 'overall', 'push')));
-select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o1')) = 90 and (select taker_result from public.exchange_offers where id = pg_temp.id('o1')) = -90, 'o1 settles: creator +90, taker -90');
+select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o1')) = 60 and (select taker_result from public.exchange_offers where id = pg_temp.id('o1')) = -60, 'o1 settles: creator +60, taker -60');
 select pg_temp.check((select creator_result from public.exchange_offers where id = pg_temp.id('o2')) = -60 and (select taker_result from public.exchange_offers where id = pg_temp.id('o2')) = 60, 'o2 settles: creator -60, taker +60');
 select pg_temp.check((select status from public.exchange_offers where id = pg_temp.id('o3')) = 'voided', 'tie voids the offer');
 -- a halved match corrected to a win: the tie-voided offer goes under review, then re-settles
