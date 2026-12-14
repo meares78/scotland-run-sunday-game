@@ -51,7 +51,7 @@ export function CancelOfferButton({ offerId }: { offerId: string }) {
         const r = await cancelOffer(offerId);
         if (!r.ok) setErr(r.error); else router.refresh();
       })}>{pending ? "Cancelling…" : "Cancel this offer"}</button>
-      <p className="text-center text-xs text-slate">Want different odds or stake? Cancel it and make a new one.</p>
+      <p className="text-center text-xs text-slate">Want a different stake? Cancel it and make a new one.</p>
       {err && <p role="alert" className="text-sm font-semibold text-bogey">{err}</p>}
     </div>
   );
