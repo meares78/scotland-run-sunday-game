@@ -23,8 +23,9 @@ const STATE_LABEL: Record<string, string> = {
   finalized: "Final results", cancelled: "Cancelled",
 };
 
-export default async function WhosPlayingPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function WhosPlayingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sort?: string }> }) {
   const { id } = await params;
+  const bySignup = (await searchParams).sort === "signup";
   const [{ userId, isAdmin, supabase, club }, game] = await Promise.all([getViewer(), getGame(id)]);
   if (!game) notFound();
   const tees = await getTeeNames();
@@ -145,13 +146,22 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
         {game.registered.length === 0 ? (
           <p className="card p-4 text-slate">No one yet. Be the first.</p>
         ) : (
+          <>
+          <nav aria-label="Sort golfers" className="mb-2 flex items-center gap-2 text-xs">
+            <span className="text-slate">Sort by</span>
+            <Link href={`/games/${id}`} replace scroll={false} aria-current={!bySignup ? "true" : undefined}
+              className={`pill min-h-8 px-3 ${!bySignup ? "bg-forest-700 text-white" : "bg-paper text-forest-900 ring-1 ring-line"}`}>Last name</Link>
+            <Link href={`/games/${id}?sort=signup`} replace scroll={false} aria-current={bySignup ? "true" : undefined}
+              className={`pill min-h-8 px-3 ${bySignup ? "bg-forest-700 text-white" : "bg-paper text-forest-900 ring-1 ring-line"}`}>Sign-up time</Link>
+          </nav>
           <ol className="card divide-y divide-line">
-            {game.registered.map((p, i) => (
+            {(bySignup ? [...game.registered].sort((a, b) => a.registeredAt.localeCompare(b.registeredAt)) : game.registered).map((p, i) => (
               <PlayerRow key={p.id} name={fullName(p)} isMe={p.id === userId} bet={betFor(p.id)} team={teamHrefs(p.id)} betsHref={`/bets/golfer/${p.id}`} highlight={entryPaid.has(p.id)}>
                 <span className="w-6 text-right text-sm text-slate">{i + 1}</span>
                 <Avatar p={p} size={34} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{fullName(p)}{p.id === userId && <span className="ml-2 pill bg-forest-100 text-forest-800">You</span>}{p.is_guest && <span className="ml-2 pill bg-gold-100 text-gold-600">Guest</span>}</span>
+                  <span className="block text-xs text-slate">Signed up {new Date(p.registeredAt).toLocaleString("en-US", { timeZone: club.timeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                   {p.is_guest ? <span className="block truncate text-xs text-slate">{p.groupNote}</span>
                     : p.ownGroup && <span className="block truncate text-xs text-slate">Own group{p.groupNote ? `: ${p.groupNote}` : ""}</span>}
                   {(entryPaid.has(p.id) || (canManage && p.venmo_handle)) && (
@@ -166,6 +176,7 @@ export default async function WhosPlayingPage({ params }: { params: Promise<{ id
               </PlayerRow>
             ))}
           </ol>
+          </>
         )}
         {((imIn && game.registrationOpen) || (canManage && game.state !== "finalized" && game.state !== "cancelled")) && (
           <BringGuest gameId={id} tees={tees} members={canManage ? members.map((m) => ({ id: m.id, name: fullName(m) })) : null} me={userId} />
