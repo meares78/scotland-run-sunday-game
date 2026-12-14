@@ -13,6 +13,7 @@ export const METRIC_HELP = {
   completion_rate: "Of the games dated in the period that had sign-ups and are over (finalized, cancelled, or past their date), the share made official.",
   adoption: "Eligible active people who used the feature (not just looked at it), out of active people who were allowed to use it: their role, their club's switches, and after its release date.",
   repeat: "Feature users who used it on two or more different days in the period.",
+  hours_to_final: "Median hours from the start of play to results being made official, over games made official. Start of play is the first hole score saved in the game; if no score was saved in the app, the earliest published tee time in the club's time zone. Games with neither show as not available; it is never negative.",
 } as const;
 
 export const fmtPct = (v: number | null | undefined, digits = 0) => (v == null || !Number.isFinite(v) ? "–" : `${v.toFixed(digits)}%`);

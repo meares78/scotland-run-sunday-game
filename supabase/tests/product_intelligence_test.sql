@@ -147,6 +147,35 @@ insert into ids select 'newrec', analytics.pi_add_recommendation(jsonb_build_obj
 select pg_temp.check((select count(*) = 1 from analytics.recommendations where code = (select code from analytics.recommendations where id = (select v from ids where k = 'newrec')::uuid)),
   'a new recommendation never reuses a number');
 
+-- ---------- hours to final (PI-2026-002): start of play to results official, never negative
+create temp table htf as select g.id as game, g.game_date, c.time_zone as tz from public.games g join public.clubs c on c.id = g.club_id
+  where not g.is_demo and not c.is_demo order by g.game_date limit 1;
+select pg_temp.check(analytics.game_play_started_at((select game from htf)) is null, 'no score and no tee time: start of play unknown');
+select pg_temp.check(analytics.hours_to_final(null, now()) is null, 'unknown start: hours to final not available (null, not negative)');
+insert into public.participants (game_id, user_id) select game, u from htf, unnest(array['00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2']::uuid[]) u;
+insert into public.groups (game_id, name, published, tee_time) select game, 'Group 1', true, '08:00' from htf;
+insert into public.groups (game_id, name, published, tee_time) select game, 'Draft group', false, '07:00' from htf;
+select pg_temp.check(analytics.game_play_started_at((select game from htf)) = (select (game_date + time '08:00') at time zone tz from htf),
+  'no score saved: start = first published tee time, in the club''s time zone (unpublished groups ignored)');
+-- finalized the same afternoon: 12:40 PM club time
+select pg_temp.check(analytics.hours_to_final(analytics.game_play_started_at((select game from htf)), (select (game_date + time '12:40') at time zone tz from htf)) = 4.67,
+  'tee time 8:00, results official 12:40 the same afternoon = 4.67 hours');
+select pg_temp.check((select extract(epoch from ((game_date + time '12:40') at time zone tz) - (game_date + 1)::timestamp) / 3600 < 0 from htf),
+  '(the old formula, from midnight after the game date, made the same game negative)');
+-- the first hole score saved wins over the tee time
+insert into public.group_members (group_id, game_id, user_id) select gr.id, gr.game_id, p.user_id from public.groups gr join public.participants p on p.game_id = gr.game_id
+  where gr.game_id = (select game from htf) and gr.name = 'Group 1';
+insert into public.scorecards (game_id, user_id, group_id) select game_id, user_id, group_id from public.group_members where game_id = (select game from htf);
+insert into public.score_mutations (mutation_id, scorecard_id, hole_number, result, created_at)
+  select gen_random_uuid(), sc.id, 1, r, (h.game_date + t) at time zone h.tz from htf h join public.scorecards sc on sc.game_id = h.game,
+  (values ('conflict', time '08:02'), ('applied', time '08:11'), ('applied', time '09:30')) v(r, t);
+select pg_temp.check(analytics.game_play_started_at((select game from htf)) = (select (game_date + time '08:11') at time zone tz from htf),
+  'start = first hole score saved (refused saves ignored)');
+select pg_temp.check(analytics.hours_to_final((select (game_date + time '13:00') at time zone tz from htf), (select (game_date + time '12:40') at time zone tz from htf)) = 0,
+  'a start recorded after the results went official counts as 0, never negative');
+select pg_temp.check(exists (select 1 from analytics.metric_definitions where key = 'hours_to_final' and numerator ilike '%first hole score saved%' and numerator ilike '%tee time%'),
+  'start of play is written in the metric definitions');
+
 -- ---------- the owner overview
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
