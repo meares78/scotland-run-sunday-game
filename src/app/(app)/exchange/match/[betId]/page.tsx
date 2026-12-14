@@ -8,6 +8,8 @@ import { OfferList, PlayCreditsNote, Rules } from "@/components/exchange/OfferCa
 
 export const metadata = { title: "Exchange match" };
 
+const lockLabel = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+
 export default async function ExchangeMatchPage({ params }: { params: Promise<{ betId: string }> }) {
   const { betId } = await params;
   const [{ userId }, settings] = await Promise.all([getViewer(), getSettings()]);
@@ -32,7 +34,7 @@ export default async function ExchangeMatchPage({ params }: { params: Promise<{ 
         <p><b>{sidePlayers(bet, "a").map(fullName).join(" & ")}</b> vs <b>{sidePlayers(bet, "b").map(fullName).join(" & ")}</b></p>
         <p>{bet.format === "vegas" ? "Vegas (2v2, gross) · points per hole" : `${bet.kind === "net" ? "Net" : "Gross"} · ${isTeamBet(bet) ? "2v2 better ball" : "1v1"} · Nassau match play`}</p>
         <p>Status: <b>{status}</b></p>
-        <p>{locked ? "Offers closed" : <>Offers close <b>{lockAt ? formatEastern(lockAt, true) : "—"}</b></>} <span className="text-slate">(first score, their tee time or 7:00 AM, whichever is first)</span></p>
+        <p>{locked ? "Offers closed" : <>Offers close <b>{lockAt ? formatEastern(lockAt, true) : "—"}</b></>} <span className="text-slate">(first score, their tee time or {lockLabel(settings.lock_time)}, whichever is first)</span></p>
       </section>
       <PlayCreditsNote />
       <section className="space-y-2">
