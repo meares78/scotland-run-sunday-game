@@ -226,6 +226,13 @@ export function phase(day: GameDay): "signups" | "setup" | "playing" | "signing"
 }
 
 /** Tee each golfer is playing, by golfer id ("White", "Red (W)"). */
+/** Venmo handles for everyone in the game (registered or in the field), for paying out. */
+export function venmoByGolfer(day: GameDay): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const g of [...day.registered, ...day.field.map((f) => f.golfer)]) if (g.venmo_handle) out[g.id] = g.venmo_handle;
+  return out;
+}
+
 export function teesByGolfer(day: GameDay): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [u, s] of Object.entries(day.snapshots)) {

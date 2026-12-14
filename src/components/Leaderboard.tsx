@@ -7,17 +7,20 @@ import { formatHandicap } from "@/engine/handicap";
 import { useUnits } from "./Units";
 import { PAID_BETWEEN_GOLFERS } from "@/lib/units";
 import { PaidCheckbox } from "./PaidCheckbox";
+import { VenmoLink } from "./VenmoLink";
 
 type Tab = "Main" | "Low gross" | "Skins" | "Twos" | "Money";
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 
 /** gameId: when given, each golfer's name links to their hole-by-hole scorecard. */
-export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = [], canMarkPaid = false }: {
+export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = [], canMarkPaid = false, venmo = {} }: {
   result: CompetitionResult; final: boolean; meId: string; tees?: Record<string, string>; gameId?: string;
   /** Golfers the organizer has marked as paid out (shaded green for everyone). */
   paidOut?: string[];
   /** Organizer on a final game: show the paid-out checkboxes. */
   canMarkPaid?: boolean;
+  /** Venmo handles by golfer, for paying out from the Money tab. */
+  venmo?: Record<string, string>;
 }) {
   const u = useUnits();
   // tabs follow the game's format and pots (results stored before formats = low net, skins and twos)
@@ -178,6 +181,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
                   <span className="min-w-0">
                     <span className={`block truncate font-semibold ${paid ? "text-forest-800" : ""}`}>{p.name}</span>
                     {paid && <span className="block text-xs font-semibold text-forest-700">✓ Paid out</span>}
+                    {final && !u.credits && p.totalWinningsCents > 0 && p.id !== meId && venmo[p.id] && <span className="mt-1 block"><VenmoLink handle={venmo[p.id]} compact /></span>}
                   </span>
                   <span className="flex items-center gap-1 text-right">
                     <span className="py-1.5">

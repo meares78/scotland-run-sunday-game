@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
-import { liveCompetition, phase, teesByGolfer } from "@/lib/gameModel";
+import { liveCompetition, phase, teesByGolfer, venmoByGolfer } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { Leaderboard } from "@/components/Leaderboard";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -29,7 +29,7 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
       </header>
       {!final && result && <AutoRefresh seconds={30} />}
       {result ? (
-        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} gameId={id}
+        <Leaderboard result={result} final={Boolean(final)} meId={day.userId} tees={teesByGolfer(day)} gameId={id} venmo={venmoByGolfer(day)}
           paidOut={Object.entries(day.payments).filter(([, m]) => m.paidOut).map(([u]) => u)} canMarkPaid={Boolean(final) && day.canManage} />
       ) : underway ? (
         <LeaderboardLocked day={day} />
