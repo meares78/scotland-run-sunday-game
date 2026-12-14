@@ -1,9 +1,11 @@
 import { getUnits } from "@/lib/club";
 import Link from "next/link";
-import { againstLabel, betTerms, getGolferBets, isTeamBet, netFor, sidePlayers, sideOf, waitingOn } from "@/lib/bets";
+import { againstLabel, betTerms, getGolferBets, netFor, waitingOn } from "@/lib/bets";
+import { balancesFor, type Balance } from "@/lib/settle";
+import { VenmoLink } from "@/components/VenmoLink";
 import { formatGameDate, fullName } from "@/lib/format";
 
-/** Running total, record, open offers, upcoming bets, results by opponent and week-by-week history. */
+/** Running total, record, open offers, upcoming bets, who pays whom (all time and week by week) and the bets behind it. */
 export async function GolferBets({ golferId, me }: { golferId: string; me: boolean }) {
   const u = await getUnits();
   const bets = await getGolferBets(golferId);
@@ -16,15 +18,25 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
   const open = bets.filter((b) => !b.settled && b.status === "accepted");
   const offers = bets.filter((b) => b.status === "offered");
 
-  // by opponent (or opposing team)
-  const vs = new Map<string, { name: string; cents: number; n: number }>();
-  for (const b of settled) {
-    const them = sidePlayers(b, sideOf(b, golferId) === "a" ? "b" : "a");
-    const key = them.map((p) => p.id).sort().join("+");
-    const v = vs.get(key) ?? { name: isTeamBet(b) ? `${them.map((p) => fullName(p)).join(" & ")} (${b.format === "vegas" ? "Vegas" : "2v2"})` : fullName(them[0]), cents: 0, n: 0 };
-    v.cents += netFor(b, golferId); v.n += 1;
-    vs.set(key, v);
-  }
+  // what is owed between this golfer and each person, all time
+  const running = balancesFor(settled, golferId);
+  const first = settled.find((b) => [b.proposer, b.opponent, b.proposerPartner, b.opponentPartner].some((p) => p?.id === golferId));
+  const myName = me ? "you" : ([first?.proposer, first?.opponent, first?.proposerPartner, first?.opponentPartner].find((p) => p?.id === golferId)?.first_name ?? "they");
+  const pay = u.credits ? "give" : "pay";
+  const Line = ({ v }: { v: Balance }) => (
+    <li className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
+      <span className="min-w-0">
+        {v.cents < 0
+          ? <>{me ? `You ${pay}` : `${myName} ${pay}s`} <b>{fullName(v.person)}</b></>
+          : <><b>{fullName(v.person)}</b> {pay}s {me ? "you" : myName}</>}
+        <span className="text-slate"> · {v.bets} bet{v.bets === 1 ? "" : "s"}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <span className={`font-bold ${v.cents > 0 ? "text-forest-700" : "text-birdie"}`}>{u.amount(Math.abs(v.cents))}</span>
+        {me && v.cents < 0 && <VenmoLink handle={v.person.venmo_handle} compact />}
+      </span>
+    </li>
+  );
   // by week
   const weeks = new Map<string, typeof settled>();
   for (const b of settled) weeks.set(b.gameDate, [...(weeks.get(b.gameDate) ?? []), b]);
@@ -71,22 +83,16 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
         </section>
       )}
 
-      {vs.size > 0 && (
+      {running.length > 0 && (
         <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Against each golfer</h2>
-          <ul className="card divide-y divide-line">
-            {[...vs.entries()].sort((a, b) => b[1].cents - a[1].cents).map(([id, v]) => (
-              <li key={id} className="flex min-h-12 items-center justify-between px-4 text-sm">
-                <span><b>{v.name}</b> <span className="text-slate">· {v.n} bet{v.n === 1 ? "" : "s"}</span></span>
-                <span className={`font-bold ${v.cents > 0 ? "text-forest-700" : v.cents < 0 ? "text-birdie" : ""}`}>{u.signed(v.cents)}</span>
-              </li>
-            ))}
-          </ul>
+          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wider text-slate">Running total by golfer</h2>
+          <p className="mb-2 text-xs text-slate">Every settled bet, netted into one amount per person. In a 2v2 or Vegas you only pay (or collect from) your counterpart, as shown on each bet.</p>
+          <ul className="card divide-y divide-line">{running.map((v) => <Line key={v.person.id} v={v} />)}</ul>
         </section>
       )}
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">History</h2>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Week by week</h2>
         {weeks.size === 0 ? <p className="card p-4 text-sm text-slate">No settled bets yet. Results appear here after each game is made official.</p> : (
           <div className="space-y-3">
             {[...weeks.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([date, list]) => {
@@ -97,7 +103,12 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
                     <span className="font-semibold">{formatGameDate(date, "long")}</span>
                     <span className="font-bold">{u.signed(wk)}</span>
                   </div>
-                  <ul className="divide-y divide-line">
+                  {(() => { const bal = balancesFor(list, golferId); return bal.length ? (
+                    <ul className="divide-y divide-line border-b border-line">{bal.map((v) => <Line key={v.person.id} v={v} />)}</ul>
+                  ) : <p className="border-b border-line px-4 py-3 text-sm text-slate">All square: nobody owes anything this week.</p>; })()}
+                  <details>
+                  <summary className="cursor-pointer px-4 py-2 text-xs font-semibold text-forest-700">The {list.length} bet{list.length === 1 ? "" : "s"}</summary>
+                  <ul className="divide-y divide-line border-t border-line">
                     {list.map((b) => (
                       <li key={b.id}><Link href={`/bets/${b.id}`} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
                         <span className="min-w-0 truncate">vs <b>{againstLabel(b, golferId)}</b> <span className="text-slate">· {betTerms(b, u)}</span></span>
@@ -105,6 +116,7 @@ export async function GolferBets({ golferId, me }: { golferId: string; me: boole
                       </Link></li>
                     ))}
                   </ul>
+                  </details>
                 </div>
               );
             })}
