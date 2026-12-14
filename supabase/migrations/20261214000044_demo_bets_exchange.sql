@@ -44,12 +44,12 @@ begin
     select g_done.id, p_club, 'single', demo, (select id from _dg where k = 'brian.walsh'), 'net', 500, 500, 500, 100,
            'accepted', demo, 'Usual Nassau', g_done.game_date - 3 + time '19:00', g_done.game_date - 3 + time '20:15'
      where exists (select 1 from _dg where k = 'brian.walsh');
-    -- settled 2v2 Vegas: Okafor & Russo vs Vargas & Bennett, $1 a point
+    -- settled 2v2 Vegas: Okafor & Russo vs Vargas & Bennett, 25 cents a point
     insert into public.bets (game_id, club_id, format, proposer_id, proposer_partner_id, opponent_id, opponent_partner_id, kind,
                              front_cents, back_cents, overall_cents, birdie_cents, point_cents, status, offered_by, created_at, accepted_at)
     select g_done.id, p_club, 'vegas', (select id from _dg where k = 'jim.okafor'), (select id from _dg where k = 'tony.russo'),
            (select id from _dg where k = 'eddie.vargas'), (select id from _dg where k = 'rob.bennett'), 'gross',
-           0, 0, 0, 0, 100, 'accepted', (select id from _dg where k = 'jim.okafor'), g_done.game_date - 2 + time '18:00', g_done.game_date - 2 + time '21:30'
+           0, 0, 0, 0, 25, 'accepted', (select id from _dg where k = 'jim.okafor'), g_done.game_date - 2 + time '18:00', g_done.game_date - 2 + time '21:30'
      where (select count(*) from _dg where k in ('jim.okafor', 'tony.russo', 'eddie.vargas', 'rob.bennett')) = 4
     returning id into b_vegas;
   end if;
