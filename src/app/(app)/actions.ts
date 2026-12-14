@@ -37,6 +37,15 @@ export async function registerForGame(gameId: string): Promise<ActionResult> {
         .eq("id", existing.id).select("id").single()
     : await supabase.from("registrations").insert({ game_id: gameId, user_id: userId }).select("id").single();
   if (error) return { ok: false, error: friendly(error.message) };
+  // weekly 1v1 bets the database just put on for this game: let the other golfer know
+  const { data: weekly } = await supabase.from("bets")
+    .select("id, proposer:profiles!bets_proposer_id_fkey ( id, first_name ), opponent:profiles!bets_opponent_id_fkey ( id, first_name )")
+    .eq("game_id", gameId).eq("status", "accepted").not("standing_bet_id", "is", null)
+    .or(`proposer_id.eq.${userId},opponent_id.eq.${userId}`).gte("created_at", new Date(Date.now() - 120_000).toISOString());
+  for (const b of (weekly ?? []) as unknown as { id: string; proposer: { id: string; first_name: string }; opponent: { id: string; first_name: string } }[]) {
+    const me = b.proposer.id === userId ? b.proposer : b.opponent;
+    await notify({ kind: "bet", betId: b.id }, { title: `🔁 Your weekly bet with ${me.first_name} is on`, body: "You're both signed up, so this week's bet is set.", url: `/bets/${b.id}` }, supabase);
+  }
   return done();
 }
 

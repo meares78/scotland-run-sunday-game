@@ -35,6 +35,9 @@ export interface BetView {
   offeredById: string | null;
   counters: number;
   note: string | null;
+  /** 1v1 offered or agreed as "every week we both play". */
+  recurring: boolean;
+  standingBetId: string | null;
   proposer: PersonLite;
   opponent: PersonLite;
   /** 2v2 only: the proposer's partner and the opponent's partner. */
@@ -49,7 +52,7 @@ export interface BetView {
 }
 
 const SELECT = `
-  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, point_cents, status, awaiting_id, offered_by, counters, note,
+  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, point_cents, status, awaiting_id, offered_by, counters, note, recurring, standing_bet_id,
   games ( game_date, state, is_demo, course_version_id ),
   proposer:profiles!bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
   opponent:profiles!bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle ),
@@ -59,7 +62,7 @@ const SELECT = `
 
 type Raw = {
   id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; point_cents: number | null;
-  status: BetStatus; awaiting_id: string | null; offered_by: string | null; counters: number; note: string | null;
+  status: BetStatus; awaiting_id: string | null; offered_by: string | null; counters: number; note: string | null; recurring: boolean | null; standing_bet_id: string | null;
   games: { game_date: string; state: GameState; is_demo: boolean; course_version_id: string };
   proposer: PersonLite; opponent: PersonLite; proposer_partner: PersonLite | null; opponent_partner: PersonLite | null;
 };
@@ -133,7 +136,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
       id: r.id, gameId: r.game_id, gameDate: r.games.game_date, gameState: r.games.state, isDemo: r.games.is_demo,
       format: r.format ?? "single", proposerPartner: r.proposer_partner, opponentPartner: r.opponent_partner, waitingOn: r.waiting_on ?? [],
       kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pointCents: r.point_cents,
-      status: r.status, awaitingId: r.awaiting_id, offeredById: r.offered_by, counters: r.counters, note: r.note,
+      status: r.status, awaitingId: r.awaiting_id, offeredById: r.offered_by, counters: r.counters, note: r.note, recurring: Boolean(r.recurring), standingBetId: r.standing_bet_id,
       proposer: r.proposer, opponent: r.opponent, result, settled: Boolean(result),
     };
   });
@@ -235,4 +238,24 @@ export async function getUpcomingAcceptedBets() {
 /** Accepted bets in one game (for recording results). */
 export async function getAcceptedBetsForGame(gameId: string) {
   return load((q) => q.eq("game_id", gameId).eq("status", "accepted"));
+}
+
+export type StandingBet = {
+  id: string; kind: "gross" | "net"; frontCents: number; backCents: number; overallCents: number; birdieCents: number;
+  other: PersonLite; createdAt: string;
+};
+/** A golfer's active recurring 1v1 bets (every week both play). */
+export async function getStandingBets(golferId: string): Promise<StandingBet[]> {
+  const { supabase } = await getViewer();
+  const { data } = await supabase.from("standing_bets")
+    .select(`id, kind, front_cents, back_cents, overall_cents, birdie_cents, created_at, proposer_id,
+      proposer:profiles!standing_bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
+      opponent:profiles!standing_bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle )`)
+    .eq("status", "active").or(`proposer_id.eq.${golferId},opponent_id.eq.${golferId}`).order("created_at");
+  type Row = { id: string; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; created_at: string;
+    proposer_id: string; proposer: PersonLite; opponent: PersonLite };
+  return ((data ?? []) as unknown as Row[]).map((r) => ({
+    id: r.id, kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents,
+    other: r.proposer_id === golferId ? r.opponent : r.proposer, createdAt: r.created_at,
+  }));
 }

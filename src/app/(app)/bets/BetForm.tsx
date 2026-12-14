@@ -21,6 +21,7 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, stroke
   const router = useRouter();
   const [a, setA] = useState<BetAmounts>(initial ?? { kind: "net", front: 5, back: 5, overall: 5, birdie: 1 });
   const [note, setNote] = useState("");
+  const [weekly, setWeekly] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const u = useUnits();
@@ -41,7 +42,7 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, stroke
       setErr(null);
       const r = mode === "counter" ? await counterBet(betId!, a)
         : team ? await proposeTeamBet(gameId!, team.partnerId, team.opponentIds, a, note)
-        : await proposeBet(gameId!, opponentId!, a, note);
+        : await proposeBet(gameId!, opponentId!, a, note, weekly);
       if (!r.ok) setErr(r.error);
       else router.push(`/bets/${r.id ?? betId}`);
     });
@@ -70,12 +71,23 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, stroke
           <input className="field" maxLength={200} placeholder="e.g. Loser buys lunch too" value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       )}
+      {mode === "offer" && !team && (
+        <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 ${weekly ? "border-forest-700 bg-forest-50" : "border-line bg-paper"}`}>
+          <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-forest-700" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} />
+          <span>
+            <span className="block font-semibold text-forest-900">🔁 Every week we both play</span>
+            <span className="block text-xs text-slate">
+              {opponentFirst} accepts once. After that the same bet is on automatically every week you&apos;re both signed up{a.kind === "net" ? ", with that week's strokes" : ""}. Either of you can stop it any time.
+            </span>
+          </span>
+        </label>
+      )}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
         Most you can win or lose on the Nassau: <b className="text-charcoal">{u.whole(max)}</b>{team ? " each" : ""}{a.birdie ? `, plus ${u.whole(a.birdie)} a birdie` : ""}. Each match is won on holes; a halved match pushes.
         {team && ` Amounts are per person: each player on the losing side ${u.credits ? "gives" : "pays"} one player on the winning side.`}
       </p>
       <button className="btn-primary min-h-14 w-full text-lg" disabled={pending || (team && (!team.partnerId || !team.opponentIds[0] || !team.opponentIds[1]))} onClick={submit}>
-        {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 bet` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}
+        {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 bet` : weekly ? `Bet ${opponentFirst} every week` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}
       </button>
       {err && <p role="alert" className="text-sm font-semibold text-birdie">{err}</p>}
     </div>

@@ -20,7 +20,7 @@ async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "d
     const vegas = bet.format === "vegas";
     if (what === "accept" && bet.status !== "accepted") return; // 2v2: wait until everyone is in
     const message =
-      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet, u)} · ${when}` }
+      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : bet.recurring ? "🔁" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : bet.recurring ? "weekly " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet, u)} · ${when}` }
       : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet, u)} · ${when}` }
       : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet, u)} · ${when}` }
       : { title: "Bet declined", body: `${matchup(bet)} · ${when}` };
@@ -56,13 +56,13 @@ const done = (id?: string): Result => {
   return { ok: true, id };
 };
 
-export async function proposeBet(gameId: string, opponentId: string, a: BetAmounts, note: string): Promise<Result> {
+export async function proposeBet(gameId: string, opponentId: string, a: BetAmounts, note: string, recurring = false): Promise<Result> {
   const bad = check(a);
   if (bad) return { ok: false, error: bad };
   const supabase = await client();
   const { data, error } = await supabase.rpc("propose_bet", {
     p_game: gameId, p_opponent: opponentId, p_kind: a.kind,
-    p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note,
+    p_front: cents(a.front), p_back: cents(a.back), p_overall: cents(a.overall), p_birdie: cents(a.birdie), p_note: note, p_recurring: recurring,
   });
   if (error) return { ok: false, error: /jwt expired/i.test(error.message) ? "Your sign-in expired. Reload the page and sign in again." : error.message };
   await betAlert(data as string, "offer");
@@ -124,4 +124,13 @@ export async function counterVegas(betId: string, perPoint: number): Promise<Res
   if (error) return { ok: false, error: error.message };
   await betAlert(betId, "counter");
   return done(betId);
+}
+
+/** Stop a recurring 1v1 bet: future weeks only; a bet already on this week stands. */
+export async function stopRecurringBet(standingId: string): Promise<Result> {
+  const supabase = await client();
+  const { error } = await supabase.rpc("stop_standing_bet", { p_id: standingId });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

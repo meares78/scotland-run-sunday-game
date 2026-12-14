@@ -2,8 +2,9 @@ import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { getViewer } from "@/lib/data";
 import { exchangeOn } from "@/lib/exchange";
-import { betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
+import { getStandingBets, betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
 import { formatGameDate, fullName } from "@/lib/format";
+import { StopRecurring } from "@/components/StopRecurring";
 
 export const metadata = { title: "Bets" };
 
@@ -11,7 +12,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
   const u = await getUnits();
   const { game } = await searchParams;
   const { userId } = await getViewer();
-  const [all, mine] = await Promise.all([getAllBets(), getGolferBets(userId)]);
+  const [all, mine, weekly] = await Promise.all([getAllBets(), getGolferBets(userId), getStandingBets(userId)]);
   if (game) return <GameBets gameId={game} bets={all.filter((b) => b.gameId === game)} me={userId} />;
   const exchange = await exchangeOn();
   const waiting = mine.filter((b) => waitingOn(b, userId));
@@ -54,6 +55,22 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
 
       {waiting.length > 0 && <BetList title="Waiting on you" bets={waiting} me={userId} highlight />}
       {sent.length > 0 && <BetList title="Your offers" bets={sent} me={userId} />}
+      {weekly.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate">Your weekly bets</h2>
+          <ul className="card divide-y divide-line">
+            {weekly.map((w) => (
+              <li key={w.id} className="space-y-1 px-4 py-3 text-sm">
+                <span className="flex items-center justify-between gap-2">
+                  <span>🔁 vs <b>{fullName(w.other)}</b></span>
+                  <StopRecurring standingId={w.id} otherFirst={w.other.first_name} compact />
+                </span>
+                <span className="block text-slate">{w.kind === "net" ? "Net" : "Gross"} {[w.frontCents, w.backCents, w.overallCents].map((c) => u.short(c)).join("/")}{w.birdieCents ? ` · birdies ${u.short(w.birdieCents)}` : ""} · on every week you&apos;re both signed up</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <BetList title="This week" bets={upcoming} me={userId} empty="No bets on yet for the coming games." />
 
       {standings.length > 0 && (

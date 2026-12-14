@@ -10,6 +10,8 @@ import { formatHandicap } from "@/engine/handicap";
 import { VenmoLink } from "@/components/VenmoLink";
 import { PAID_BETWEEN_GOLFERS } from "@/lib/units";
 import { BetActions } from "./BetActions";
+import { StopRecurring } from "@/components/StopRecurring";
+import { createClient } from "@/lib/supabase/server";
 import { BetScorecard } from "./BetScorecard";
 import { TeamScorecard } from "./TeamScorecard";
 import { VegasScorecard } from "./VegasScorecard";
@@ -27,6 +29,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
   if (!day) notFound();
   const me = day.userId;
   const team = isTeamBet(bet);
+  const standing = bet.standingBetId
+    ? (await (await createClient()).from("standing_bets").select("id, status").eq("id", bet.standingBetId).maybeSingle()).data as { id: string; status: string } | null
+    : null;
   const players = betPlayers(bet);
   const mySide = sideOf(bet, me);
   const mine = mySide != null;
@@ -73,6 +78,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
             {r ? "Settled" : STATUS[bet.status]}
           </span>
           {bet.counters > 0 && bet.status === "offered" && <span className="ml-2 text-xs text-slate">Counter-offer #{bet.counters}</span>}
+          {bet.recurring && <span className="pill ml-2 bg-gold-100 text-forest-950">🔁 Weekly</span>}
         </p>
       </header>
 
@@ -88,6 +94,19 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
         {bet.kind === "net" && <p className="text-sm font-semibold text-forest-800">{strokeLine}</p>}
         {known && !vegas && <p className="text-xs text-slate">{phs.map((x) => `${x.p.first_name} ${formatHandicap(x.ph!)}`).join(" · ")}</p>}
         {bet.note && <p className="rounded-xl bg-cream p-3 text-sm">“{bet.note}”</p>}
+        {bet.recurring && bet.status === "offered" && (
+          <p className="rounded-xl bg-gold-100 p-3 text-sm">🔁 <b>Weekly bet.</b> Accepting puts these terms on automatically every week you&apos;re both signed up. Either of you can stop it any time.</p>
+        )}
+        {standing && (
+          <div className="space-y-2 rounded-xl bg-cream p-3 text-sm">
+            <p>{standing.status === "active"
+              ? <>🔁 <b>Weekly bet:</b> on automatically every week {bet.proposer.first_name} and {bet.opponent.first_name} are both signed up.</>
+              : <>🔁 This weekly bet has been stopped. Bets already on still stand; no new weeks are set up.</>}</p>
+            {standing.status === "active" && (me === bet.proposer.id || me === bet.opponent.id) && (
+              <StopRecurring standingId={standing.id} otherFirst={(me === bet.proposer.id ? bet.opponent : bet.proposer).first_name} />
+            )}
+          </div>
+        )}
         {bet.status === "offered" && !team && (
           <p className="text-sm text-slate">
             {myTurn ? `${offeredBy.first_name} ${bet.offeredById === bet.proposer.id ? "offered" : "suggested"} these amounts. Your move.` : `Waiting for ${bet.awaitingId === bet.proposer.id ? bet.proposer.first_name : bet.opponent.first_name} to answer.`}
