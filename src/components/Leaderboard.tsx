@@ -147,11 +147,14 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
           <p className="px-4 py-2 text-xs text-slate">Gross skins: the lowest score on a hole wins it outright; a tie means no skin.{final ? "" : " Values change as more skins are won."}</p>
           {result.skins.filter((s) => s.status !== "no_scores").length === 0 && <p className="p-4 text-slate">No scores yet.</p>}
           {result.skins.filter((s) => s.status !== "no_scores").map((s) => (
-            <div key={s.hole} className="flex min-h-12 items-center justify-between gap-2 px-4 text-sm">
+            <div key={s.hole} className="flex min-h-12 items-start justify-between gap-2 px-4 py-3 text-sm">
               <span className="w-14 shrink-0 font-semibold text-slate">Hole {s.hole}</span>
-              <span className="min-w-0 flex-1 truncate">
-                {s.status === "won" ? <><b>{name(s.winnerId)}</b> · {s.winningGross}</> : s.status === "tied" ? `Tied at ${s.lowScore}` : "No qualifying score"}
+              <span className="min-w-0 flex-1">
+                {s.status === "won" ? <><b>{name(s.winnerId)}</b> · {s.winningGross}</> : s.status === "tied" ? `Tied at ${s.lowScore}${s.lowIds ? ` · ${s.lowIds.length} golfers` : ""}` : "No qualifying score"}
                 {!s.confirmed && <span className="ml-1 text-xs text-slate">({s.scoresIn}/{s.scoresExpected} in)</span>}
+                {s.status === "tied" && s.lowIds && (
+                  <span className="mt-0.5 block text-xs leading-snug text-slate">{s.lowIds.map((id) => name(id)).sort((a, b) => a.localeCompare(b)).join(", ")}</span>
+                )}
               </span>
               <span className="font-semibold">{s.status === "won" && s.valueCents ? u.amount(s.valueCents) : ""}</span>
             </div>

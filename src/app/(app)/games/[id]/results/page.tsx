@@ -17,7 +17,12 @@ export default async function ResultsPage({ params }: { params: Promise<{ id: st
   const p = phase(day);
   const final = p === "final" && day.official;
   const underway = p === "playing" || p === "signing" || p === "review";
-  const result = final ? day.official : underway && day.canSeeAll ? liveCompetition(day) : null;
+  let result = final ? day.official : underway && day.canSeeAll ? liveCompetition(day) : null;
+  // results made official before skins recorded who tied: fill that in from the same scores (display only)
+  if (final && result && result.skins.some((s) => s.status === "tied" && !s.lowIds)) {
+    const again = liveCompetition(day);
+    if (again) result = { ...result, skins: result.skins.map((s) => ({ ...s, lowIds: s.lowIds ?? again.skins.find((x) => x.hole === s.hole)?.lowIds })) };
+  }
 
   return (
     <div className="space-y-4">

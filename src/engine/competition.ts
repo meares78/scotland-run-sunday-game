@@ -137,6 +137,8 @@ export interface SkinHole {
   scoresIn: number;
   scoresExpected: number;
   valueCents: number;
+  /** Everyone with the low score on the hole (the winner, or the golfers who tied and cut the skin). Missing on results stored before Dec 14, 2026. */
+  lowIds?: string[];
 }
 
 export interface TwoRecord {
@@ -259,6 +261,7 @@ export function computeCompetition(
     const low = Math.min(...scored.map(score));
     const atLow = scored.filter((s) => score(s) === low);
     base.lowScore = low;
+    base.lowIds = atLow.map((s) => s.l.id);
     if (rules.skinsMaxToPar != null && low - hole.par > rules.skinsMaxToPar) return { ...base, status: "no_qualifier" };
     if (atLow.length > 1) return { ...base, status: "tied" };
     return { ...base, status: "won", winnerId: atLow[0].l.id, winningGross: atLow[0].gross, winningNet: atLow[0].net };

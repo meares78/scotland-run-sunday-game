@@ -148,6 +148,8 @@ describe("Skins (gross)", () => {
     const won = res.skins.filter((s) => s.status === "won").map((s) => s.hole);
     expect(won).toEqual([1, 3, 4]);
     expect(res.skins[1].status).toBe("tied");
+    expect(res.skins[1].lowIds).toEqual(["B", "C"]);   // who cut the skin
+    expect(res.skins[0].lowIds).toEqual(["A"]);
     // skins pool $100 / 3 skins -> $34, $33, $33 (extra dollar to earliest hole)
     expect(res.skins.filter((s) => s.status === "won").map((s) => s.valueCents)).toEqual([3400, 3300, 3300]);
     expectReconciles(res);
