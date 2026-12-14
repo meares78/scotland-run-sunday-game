@@ -9,7 +9,7 @@ import { buildSnapshot, ENGINE_VERSION, groupSizes, inputFingerprint, liveCompet
 import { parseHandicapIndex } from "@/engine/handicap";
 import { formatGameDate } from "@/lib/format";
 import { notify } from "@/lib/push";
-import { exchangeOn, recordExchangeResults } from "@/lib/exchange";
+import { recordExchangeResults } from "@/lib/exchange";
 import { dbFail } from "@/lib/dbError";
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -467,8 +467,8 @@ export async function finalizeGame(gameId: string): Promise<Result> {
       p_game: gameId, p_result: result, p_input_hash: inputFingerprint(day), p_engine_version: ENGINE_VERSION,
     });
     if (error) return fail(error);
-    // Settle any play-credit exchange offers from the bets' official results (never blocks finalizing).
-    try { if (await exchangeOn()) await recordExchangeResults(gameId); } catch (e) { console.error("exchange results", (e as Error).message); }
+    // Record each bet's official result (and settle any play-credit exchange offers). Never blocks finalizing.
+    try { await recordExchangeResults(gameId); } catch (e) { console.error("bet results", (e as Error).message); }
     return ok("Results are final.");
   }) as Promise<Result>;
 }

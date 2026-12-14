@@ -199,12 +199,11 @@ export async function refreshExchange(gameId?: string) {
 }
 
 /**
- * Record each accepted bet's front/back/overall outcome from the EXISTING Nassau engine (the authoritative result),
- * which settles exchange offers. Only works for the organizer/admin and only once results are official.
+ * Record each accepted bet's front/back/overall outcome from the EXISTING Nassau engine (the authoritative result).
+ * This is the bet's official settlement record (measured as bet_settled) and it settles any exchange offers.
+ * Runs at every finalization, exchange or not. Only works for the organizer/admin and only once results are official.
  */
 export async function recordExchangeResults(gameId: string): Promise<{ recorded: number; changed: number }> {
-  const settings = await getSettings();
-  if (!settings) return { recorded: 0, changed: 0 };
   const bets = await getAcceptedBetsForGame(gameId);
   const results = bets.map((b) => {
     if (b.result?.format === "vegas") {

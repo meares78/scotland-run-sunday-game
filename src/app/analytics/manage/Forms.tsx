@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createToken, decide, revokeToken, runBackfill } from "./actions";
+import { createToken, decide, recordPastBetResults, revokeToken, runBackfill } from "./actions";
 
 export function Backfill() {
   const [msg, setMsg] = useState<string | null>(null);
@@ -12,6 +12,13 @@ export function Backfill() {
       <button disabled={pending} className="rounded-lg bg-forest-700 px-4 py-2 text-sm font-semibold text-white"
         onClick={() => start(async () => { const r = await runBackfill(); setMsg(r.ok ? `Done: ${JSON.parse(r.value ?? "{}").added ?? 0} records added.` : r.error); })}>
         {pending ? "Filling in…" : "Fill in history"}</button>
+      <button disabled={pending} className="ml-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold"
+        onClick={() => start(async () => {
+          const r = await recordPastBetResults();
+          if (!r.ok) { setMsg(r.error); return; }
+          const v = JSON.parse(r.value ?? "{}");
+          setMsg(v.games ? `Recorded ${v.recorded} bet results from ${v.games} game${v.games === 1 ? "" : "s"}${v.failed ? `; ${v.failed} game(s) failed: ${v.error}` : ""}.` : "Every finished bet already has its result recorded.");
+        })}>{pending ? "Working…" : "Record past bet results"}</button>
       {msg && <p className="mt-1 text-sm" role="status">{msg}</p>}
     </div>
   );
