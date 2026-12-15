@@ -43,7 +43,7 @@ export function ProfileForm({ profile, tees, save = updateProfile, saveLabel = "
         <div className="relative">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate">@</span>
           <input className="field pl-8" id="venmo_handle" name="venmo_handle" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            placeholder="Chris-Meares" defaultValue={profile.venmo_handle ?? ""} />
+            placeholder="your-venmo-name" defaultValue={profile.venmo_handle ?? ""} />
         </div>
         <p className="mt-1 text-xs text-slate">Makes paying in and paying out easy. Only golfers signed in to the app can see it.</p>
       </div>
