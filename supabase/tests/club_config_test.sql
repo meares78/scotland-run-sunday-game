@@ -81,7 +81,7 @@ select pg_temp.check(not exists (select 1 from public.club_config_versions where
 
 -- ---------------- game days: any day of the week
 reset role;
-select pg_temp.check((select settings -> 'game_days' from public.clubs where slug = 'scotland-run')
+select pg_temp.check((select jsonb_agg(gd - 'closes' order by o) from public.clubs, jsonb_array_elements(settings -> 'game_days') with ordinality x(gd, o) where slug = 'scotland-run')
   = '[{"day": 2, "name": "Tuesday Game", "format": null}, {"day": 5, "name": "Friday Game", "format": null}, {"day": 6, "name": "Saturday Game", "format": null}, {"day": 0, "name": "Sunday Game", "format": "sunday-game"}]'::jsonb
   and (select settings ->> 'main_day' from public.clubs where slug = 'scotland-run') = '0', 'Scotland Run''s four days and main day are in its settings');
 select public.ensure_upcoming_games();

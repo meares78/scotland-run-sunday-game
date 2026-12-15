@@ -4,7 +4,7 @@ import { useUnits } from "@/components/Units";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
+import { FEATURES, RANK_BY, TIME_ZONES, WEEKDAYS, closeLabel, diffClubConfig, validateClubConfig, type ClubConfig, type SeriesOption } from "@/lib/clubConfig";
 import { FormatsEditor } from "./FormatsEditor";
 import { saveClubDraft } from "./actions";
 
@@ -27,6 +27,9 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
     const main = sorted.some((d) => d.day === main_day) ? main_day : sorted[0]?.day;
     setC({ ...c, settings: { ...c.settings, game_days: sorted, main_day: main } });
   };
+  // new days start with the main day's sign-up close (or the day before at 6 PM)
+  const defaultClose = days.find((x) => x.day === c.settings.main_day)?.closes ?? days.find((x) => x.closes)?.closes ?? { days_before: 1, time: "18:00" };
+  const setClose = (day: number, closes: { days_before: number; time: string }) => setDays(days.map((x) => (x.day === day ? { ...x, closes } : x)));
   const formats = c.settings.formats ?? [];
   const usedBy: Record<string, string[]> = {};
   for (const d of days) if (d.format) usedBy[d.format] = [...(usedBy[d.format] ?? []), WEEKDAYS.find((w) => w.day === d.day)!.name];
@@ -62,7 +65,7 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
         </div>
         <fieldset>
           <legend className="label">Game days</legend>
-          <p className="mb-2 text-xs text-slate">Switch on the days your club plays, name each game, and pick the main one (Home opens on it and the test game copies it). New days start with the main day&apos;s course, rules and sign-up cutoff. Switching a day off stops new games; games people already signed up for stay.</p>
+          <p className="mb-2 text-xs text-slate">Switch on the days your club plays, name each game, and pick the main one (Home opens on it and the test game copies it). New days start with the main day&apos;s course, rules and sign-up close. A new close time also moves this week&apos;s game if its sign-ups are still open; a field the organizer has locked stays locked. Switching a day off stops new games; games people already signed up for stay.</p>
           <ul className="divide-y divide-line rounded-xl border border-line">
             {WEEKDAYS.map((w) => {
               const d = days.find((x) => x.day === w.day);
@@ -71,7 +74,7 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
                   <label className="flex items-center justify-between gap-3">
                     <span className="font-semibold">{w.name}</span>
                     <input type="checkbox" role="switch" aria-label={`Play on ${w.name}`} className="h-6 w-6 accent-forest-700" checked={Boolean(d)}
-                      onChange={(e) => setDays(e.target.checked ? [...days, { day: w.day, name: `${w.name} Game`, format: formats[0]?.key ?? null }] : days.filter((x) => x.day !== w.day))} />
+                      onChange={(e) => setDays(e.target.checked ? [...days, { day: w.day, name: `${w.name} Game`, format: formats[0]?.key ?? null, closes: { ...defaultClose } }] : days.filter((x) => x.day !== w.day))} />
                   </label>
                   {d && (
                     <>
@@ -89,6 +92,22 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
                         {formats.map((f) => <option key={f.key} value={f.key}>Usually: {f.name}</option>)}
                         <option value="">Its own game (not scored in the app)</option>
                       </select>
+                      {d.closes && (
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold">Sign-ups close</p>
+                          <div className="flex gap-2">
+                            <select className="field min-h-10 flex-1 py-1 text-sm" aria-label={`${w.name} sign-ups close: which day`} value={d.closes.days_before}
+                              onChange={(e) => setClose(w.day, { ...d.closes!, days_before: Number(e.target.value) })}>
+                              {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                                <option key={n} value={n}>{n === 0 ? `Game day (${w.name})` : `${n === 1 ? "The day" : `${n} days`} before (${WEEKDAYS.find((x) => x.day === (w.day - n + 7) % 7)!.name})`}</option>
+                              ))}
+                            </select>
+                            <input type="time" step={900} required className="field min-h-10 w-32 py-1 text-sm" aria-label={`${w.name} sign-ups close: time`} value={d.closes.time}
+                              onChange={(e) => e.target.value && setClose(w.day, { ...d.closes!, time: e.target.value.slice(0, 5) })} />
+                          </div>
+                          <p className="text-xs text-slate">Closes {closeLabel(w.day, d.closes)}. Golfers can sign up or drop out until then.</p>
+                        </div>
+                      )}
                     </>
                   )}
                 </li>

@@ -4,7 +4,7 @@ import { unitsFor, type Units } from "@/lib/units";
  * Pure functions, shared by the admin screen and (later) the Claude setup assistant, so both
  * propose changes the same way. The database repeats these checks (private.check_club_settings).
  */
-import type { ClubFeature, ClubRules, ClubSettings, FormatSetting, GameDaySetting } from "@/lib/club";
+import type { ClubFeature, ClubRules, ClubSettings, FormatSetting, GameDayClose, GameDaySetting } from "@/lib/club";
 import type { FormatSpec } from "@/engine/competition";
 import { formatSummary } from "@/lib/gameModel";
 import { SUNDAY_GAME_RULES } from "@/engine/competition";
@@ -33,6 +33,23 @@ export const WEEKDAYS: { day: number; name: string; short: string }[] = [
 ];
 export const weekdayName = (day: number) => WEEKDAYS.find((w) => w.day === day)?.name ?? `Day ${day}`;
 const weekOrder = (day: number) => (day + 6) % 7;
+
+/** Postgres interval text ("06:00:00", "-07:00:00", "1 day -18:00:00") as minutes, or null. */
+export function intervalMinutes(v: string | null | undefined): number | null {
+  if (!v) return null;
+  const m = /^(?:(-?\d+) days?)?\s*(?:(-|\+)?(\d+):(\d+)(?::\d+(?:\.\d+)?)?)?$/.exec(v.trim());
+  if (!m || (m[1] === undefined && m[3] === undefined)) return null;
+  const days = Number(m[1] ?? 0), mins = Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0);
+  return days * 1440 + (m[2] === "-" ? -mins : mins);
+}
+/** A day's sign-up close from its stored offset (minutes before the game date's midnight). */
+export function closeFromOffset(v: string | null | undefined): GameDayClose | null {
+  const m = intervalMinutes(v);
+  if (m === null) return null;
+  const days_before = Math.max(0, Math.min(6, Math.ceil(m / 1440)));
+  const t = ((days_before * 1440 - m) % 1440 + 1440) % 1440;
+  return { days_before, time: `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}` };
+}
 
 /** A club's game days from its live day records, for settings saved before game days were a setting. */
 export function gameDaysFromSeries(series: { day_of_week: number; name: string; id: string }[], primarySeriesId?: string) {
@@ -222,7 +239,7 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
       const days: GameDaySetting[] = [];
       for (const d of s.game_days) {
         if (!isObj(d) || !Number.isInteger(d.day) || (d.day as number) < 0 || (d.day as number) > 6) { errors.push("A game day must be 0 (Sunday) to 6 (Saturday)."); continue; }
-        for (const k of Object.keys(d)) if (k !== "day" && k !== "name" && k !== "format") errors.push(`Unknown game day setting: ${k}.`);
+        for (const k of Object.keys(d)) if (!["day", "name", "format", "closes"].includes(k)) errors.push(`Unknown game day setting: ${k}.`);
         const day = d.day as number;
         if (days.some((x) => x.day === day)) { errors.push(`${weekdayName(day)} is listed twice.`); continue; }
         const name = typeof d.name === "string" ? d.name.trim().replace(/\s+/g, " ") : "";
@@ -230,7 +247,15 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
         else if (name.length > 40) errors.push(`${weekdayName(day)}'s name is too long (40 characters at most).`);
         const format = typeof d.format === "string" ? d.format : null;
         if (format && Array.isArray(s.formats) && !s.formats.some((x) => isObj(x) && x.key === format)) errors.push(`${weekdayName(day)} uses a format that isn't set up.`);
-        days.push(s.formats !== undefined || d.format !== undefined ? { day, name, format } : { day, name });
+        const entry: GameDaySetting = s.formats !== undefined || d.format !== undefined ? { day, name, format } : { day, name };
+        if (d.closes !== undefined) {
+          const c = d.closes as Record<string, unknown>;
+          if (!isObj(c) || !Number.isInteger(c.days_before) || (c.days_before as number) < 0 || (c.days_before as number) > 6
+              || typeof c.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time) || Object.keys(c).some((k) => k !== "days_before" && k !== "time"))
+            errors.push(`${weekdayName(day)} needs a sign-up close of 0 to 6 days before, at a time.`);
+          else entry.closes = { days_before: c.days_before as number, time: c.time };
+        }
+        days.push(entry);
       }
       out.game_days = days.sort((a, b) => weekOrder(a.day) - weekOrder(b.day));
       if (typeof s.main_day !== "number" || !days.some((x) => x.day === s.main_day)) errors.push("The main game day must be one of the game days.");
@@ -273,6 +298,18 @@ function label(k: string) {
 export interface Change { what: string; from: string; to: string }
 
 /** What changes going from `a` (live) to `b` (draft), in words. */
+/** "18:00" -> "6:00 PM" */
+export function clockLabel(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+/** When a day's sign-ups close, in words: "Saturday at 6:00 PM (the day before)". */
+export function closeLabel(gameDay: number, c: GameDayClose) {
+  const day = weekdayName((gameDay - c.days_before + 7) % 7);
+  const rel = c.days_before === 0 ? "game day" : c.days_before === 1 ? "the day before" : `${c.days_before} days before`;
+  return `${day} at ${clockLabel(c.time)} (${rel})`;
+}
+
 export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOption[], u: Units = unitsFor("money")): Change[] {
   const out: Change[] = [];
   const push = (what: string, from: string, to: string) => { if (from !== to) out.push({ what, from, to }); };
@@ -290,6 +327,7 @@ export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOptio
       const before = a.settings.game_days?.find((x) => x.day === d.day);
       if (before) push(`${weekdayName(d.day)} name`, before.name, d.name);
       else out.push({ what: `${weekdayName(d.day)} (new)`, from: "—", to: d.name });
+      if (before?.closes && d.closes) push(`${weekdayName(d.day)} sign-ups close`, closeLabel(d.day, before.closes), closeLabel(d.day, d.closes));
     }
   }
   push("Main game day", mainOf(a), mainOf(b));

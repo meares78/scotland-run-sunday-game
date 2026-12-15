@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
-import { diffClubConfig, gameDaysFromSeries, type ClubConfig } from "@/lib/clubConfig";
+import { closeFromOffset, diffClubConfig, gameDaysFromSeries, type ClubConfig } from "@/lib/clubConfig";
 import type { ClubSettings } from "@/lib/club";
 import { ActionButton } from "@/components/ActionButton";
 import { ClubSettingsForm } from "./ClubSettingsForm";
@@ -28,7 +28,7 @@ export default async function ClubSettingsPage() {
     supabase.from("club_config_versions")
       .select("version, status, time_zone, settings, note, based_on, created_at, updated_at, published_at, author:profiles!club_config_versions_created_by_fkey ( first_name, last_name ), publisher:profiles!club_config_versions_published_by_fkey ( first_name, last_name )")
       .eq("club_id", club.id).order("version", { ascending: false }),
-    supabase.from("game_series").select("id, name, short_name, day_of_week, active, sort_order").eq("club_id", club.id).order("sort_order"),
+    supabase.from("game_series").select("id, name, short_name, day_of_week, active, sort_order, registration_close_offset").eq("club_id", club.id).order("sort_order"),
     getSettings(),
   ]);
   if (error) dbFail(error);
@@ -39,11 +39,14 @@ export default async function ClubSettingsPage() {
   const series = (days ?? []).map((d) => ({ id: d.id, label: d.short_name }));
   // settings saved before game days were a setting: fill them in from the club's day records
   const fill = gameDaysFromSeries((days ?? []).filter((d) => d.active), live.settings.primary_series_id);
-  const asConfig = (v: Version): ClubConfig => ({
-    timeZone: v.time_zone,
+  // and sign-up close times: days without one show the time their games close today
+  const closeOf = (day: number) => closeFromOffset((days ?? []).find((d) => d.active && d.day_of_week === day)?.registration_close_offset as string | undefined);
+  const asConfig = (v: Version): ClubConfig => {
+    const s = v.settings.game_days ? v.settings : { ...v.settings, ...fill };
+    const game_days = s.game_days?.map((d) => (d.closes ? d : (() => { const c = closeOf(d.day); return c ? { ...d, closes: c } : d; })()));
     // and formats: older versions without them keep whatever is live
-    settings: { ...(v.settings.game_days ? v.settings : { ...v.settings, ...fill }), formats: v.settings.formats ?? live.settings.formats },
-  });
+    return { timeZone: v.time_zone, settings: { ...s, ...(game_days ? { game_days } : {}), formats: v.settings.formats ?? live.settings.formats } };
+  };
   const changes = draft ? diffClubConfig(asConfig(live), asConfig(draft), series, unitsFor(club.moneyMode)) : [];
   const tz = club.timeZone;
 

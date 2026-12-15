@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffClubConfig, examplePayout, fullRules, gameDaysFromSeries, validateClubConfig, type ClubConfig } from "./clubConfig";
+import { closeFromOffset, closeLabel, diffClubConfig, examplePayout, fullRules, gameDaysFromSeries, validateClubConfig, type ClubConfig } from "./clubConfig";
 
 const SUN = "11111111-1111-4111-8111-111111111111", FRI = "22222222-2222-4222-8222-222222222222";
 const series = [{ id: SUN, label: "Sunday" }, { id: FRI, label: "Friday" }];
@@ -122,5 +122,35 @@ describe("game rules", () => {
     const team = examplePayout({ format: { kind: "better_ball", teamSize: 2, ballsCount: 1, basis: "net" } }, 16);
     expect(team.teams).toBe(8);
     expect(team.places).toHaveLength(2);   // 25% of 8 teams
+  });
+});
+
+describe("sign-up close", () => {
+  const withClose = (closes: unknown): ClubConfig => ({ ...sr, settings: { ...sr.settings,
+    game_days: sr.settings.game_days!.map((d) => (d.day === 0 ? { ...d, closes } : d)) as ClubConfig["settings"]["game_days"] } });
+  it("keeps a valid close time", () => {
+    const r = validateClubConfig(withClose({ days_before: 0, time: "07:30" }), []);
+    expect(r.ok && r.config.settings.game_days!.find((d) => d.day === 0)!.closes).toEqual({ days_before: 0, time: "07:30" });
+  });
+  it("refuses a close it can't use", () => {
+    for (const bad of [{ days_before: 7, time: "18:00" }, { days_before: 1, time: "6pm" }, { days_before: 1, time: "24:00" }, { days_before: 1.5, time: "18:00" }, { days_before: 1, time: "18:00", tz: "x" }])
+      expect(validateClubConfig(withClose(bad), []).ok).toBe(false);
+  });
+  it("reads the stored offset", () => {
+    expect(closeFromOffset("06:00:00")).toEqual({ days_before: 1, time: "18:00" });
+    expect(closeFromOffset("-07:00:00")).toEqual({ days_before: 0, time: "07:00" });
+    expect(closeFromOffset("1 day -18:00:00")).toEqual({ days_before: 1, time: "18:00" });
+    expect(closeFromOffset("2 days 03:00:00")).toEqual({ days_before: 3, time: "21:00" });
+    expect(closeFromOffset("00:00:00")).toEqual({ days_before: 0, time: "00:00" });
+    expect(closeFromOffset("nonsense")).toBeNull();
+  });
+  it("says when, in words", () => {
+    expect(closeLabel(0, { days_before: 1, time: "18:00" })).toBe("Saturday at 6:00 PM (the day before)");
+    expect(closeLabel(0, { days_before: 0, time: "07:00" })).toBe("Sunday at 7:00 AM (game day)");
+    expect(closeLabel(1, { days_before: 3, time: "12:15" })).toBe("Friday at 12:15 PM (3 days before)");
+  });
+  it("shows a changed close time", () => {
+    const a = withClose({ days_before: 1, time: "18:00" }), b = withClose({ days_before: 0, time: "07:00" });
+    expect(diffClubConfig(a, b, series)).toContainEqual({ what: "Sunday sign-ups close", from: "Saturday at 6:00 PM (the day before)", to: "Sunday at 7:00 AM (game day)" });
   });
 });
