@@ -54,7 +54,10 @@ const WHY: { title: string; text: string; icon: keyof typeof ICONS }[] = [
 const href = (plan: string, intent: EnquiryIntent) => `/pricing?plan=${plan}&intent=${intent}#get-started`;
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ plan?: string; intent?: string }> }) {
-  if (!(await isPlatformHost())) redirect("/");   // pricing is on membersgame.com only, never inside a club's app
+  // pricing is on membersgame.com only, never inside a club's app. Test sites (Vercel previews, which carry the
+  // TEST SITE banner) show it on any address so it can be reviewed before release.
+  const isTestSite = process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "development";
+  if (!isTestSite && !(await isPlatformHost())) redirect("/");
   const sp = await searchParams;
   const plan = FORM_PLANS.some((p) => p.value === sp.plan) ? sp.plan! : "not_sure";
   const intent: EnquiryIntent = isIntent(sp.intent ?? "") ? (sp.intent as EnquiryIntent) : "general";
