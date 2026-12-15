@@ -78,6 +78,7 @@ The full list with descriptions is `analytics.event_registry` (also shown on Dat
 | Scoring | `score_save_timed` | `score_submission_succeeded/failed`, `score_corrected`, `scorecard_submitted`, `scorecard_signed` |
 | Bets | | `bet_created/accepted/declined/countered/cancelled/settled`, `exchange_offer_created/accepted/settled` (format, team/individual, gross/net, participants, time to accept; no amounts) |
 | Admin | | `course_published`, `club_settings_published`, `club_created` |
+| Product site | `screen_viewed` (`welcome`, `pricing`), `feature_used` (`pricing:*`, `welcome:see_pricing`) | `club_enquiry_received` (source, plan, intent, founding) |
 | Health | `application_loaded`, `slow_screen_load`, `application_error`, `api_request_failed`, `offline_mode_entered/exited`, `offline_sync_completed`, `repeated_interaction_detected` | |
 
 Not tracked on purpose: automatic leaderboard refreshes, rendering, background polling, keystrokes, form contents,
@@ -220,6 +221,20 @@ a reason (`analytics_recommendation_decide`).
 `definitions`, compares with releases, proposes recommendations with evidence, and, for approved ones, opens a branch
 and PR linked back. After release, it computes the evaluation from snapshots on both sides of `released_on` and
 records `evaluated`. Each step stays behind the owner's approval and the existing dev → live process.
+
+### Pricing page (membersgame.com/pricing, Dec 15 2026)
+Visitors are signed out, so these events carry an anonymous id only and never count toward members' active-user metrics.
+Not an `analytics.features` row: eligibility there is about club members, and visitors aren't members.
+- **Success metric:** enquiries saved from the pricing form (`club_enquiry_received` with `source = pricing`) per pricing page
+  visitor (`screen_viewed` on `pricing`, by anonymous id); split by `plan` and `intent`.
+- **Guardrails:** homepage enquiries (`source = welcome`) don't fall; form errors stay rare; nothing on the page is
+  counted as a sale (there is no billing).
+- **Events:** page views → `screen_viewed` screen `pricing`. Plan buttons → `feature_used` `pricing:select_game|club|club_pro|founding`.
+  Calculator → `pricing:calculator_golfers|rounds|plan`, once per control per visit. Demo → `pricing:request_demo` (opens the form)
+  and `pricing:open_demo` (Pine Hollow). Homepage → `welcome:see_pricing`. A saved enquiry → `club_enquiry_received`
+  (database trigger on `club_enquiries`, migration 45; props `source`, `plan`, `intent`, `founding`; no names, clubs or emails).
+- **Not backfilled:** enquiries saved before migration 45 have no event.
+- **Query:** `select props->>'plan', props->>'intent', count(*) from analytics.events where event_name = 'club_enquiry_received' group by 1, 2;`
 
 ## 11. Adding measurement to a new feature (required)
 Every new user-facing feature ships with:

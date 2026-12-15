@@ -25,5 +25,21 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.check((select count(*) from public.club_enquiries) = 3 and (select email from public.club_enquiries order by created_at limit 1) = 'pat@pinevalley.test', 'the platform owner sees them (email tidied)');
 update public.club_enquiries set handled = true;
 select pg_temp.check((select bool_and(handled) from public.club_enquiries), 'owner marks them handled');
+-- pricing page form (migration 45): extra fields, shared limits, analytics outcome with no personal details
+set local role anon;
+select public.send_pricing_enquiry('Casey', 'Lee', 'Casey@Oakmont.test', '', 'Oakmont GC', 'Oakmont, PA', 'Game organizer', '120', '2', 'club', true, 'founding', 'Tuesday and Sunday games.');
+select pg_temp.expect_fail($q$select public.send_pricing_enquiry('C', 'L', 'bad', '', 'Club', '', '', '', '', 'club', false, 'demo', '')$q$, 'pricing form: bad email');
+select pg_temp.expect_fail($q$select public.send_pricing_enquiry('C', 'L', 'c@x.test', '', 'Club', '', '', '', '', 'club', false, 'hack', '')$q$, 'pricing form: unknown intent');
+select pg_temp.expect_fail($q$select public.send_pricing_enquiry('Pat', 'Pro', 'pat@pinevalley.test', '', 'Pine Valley CC', '', '', '', '', 'game', false, 'demo', '')$q$, 'pricing form shares the daily limit');
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.check((select name = 'Casey Lee' and email = 'casey@oakmont.test' and plan = 'club' and founding_interest and intent = 'founding' and source = 'pricing' and games = '2' and role = 'Game organizer'
+                      from public.club_enquiries where club = 'Oakmont GC'), 'pricing enquiry saved with every field');
+select pg_temp.check((select source from public.club_enquiries where club = 'Pine Valley CC' limit 1) = 'welcome', 'homepage enquiries are marked welcome');
+reset role;
+select pg_temp.check((select count(*) from analytics.events where event_name = 'club_enquiry_received') = 4, 'every saved enquiry is one analytics event');
+select pg_temp.check((select props from analytics.events e join public.club_enquiries q on e.event_id = analytics.eid('club_enquiry_received:enquiry:' || q.id) where q.club = 'Oakmont GC')
+                     = '{"plan": "club", "intent": "founding", "source": "pricing", "founding": true}'::jsonb, 'event carries plan/intent/founding only');
+select pg_temp.check(not exists (select 1 from analytics.events where event_name = 'club_enquiry_received' and props::text ~* 'casey|oakmont|@'), 'no names, clubs or emails in the event');
 select 'ALL ENQUIRY TESTS PASSED';
 rollback;

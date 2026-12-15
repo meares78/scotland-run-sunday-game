@@ -4,6 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isPlatformHost } from "@/lib/club";
 import { TryDemo } from "@/components/TryDemo";
+import { SiteFooter, SiteHeader } from "@/components/marketing/SiteChrome";
+import { dollars, PLANS, PRICING_INTRO } from "@/lib/pricing";
 import { EnquiryForm } from "./EnquiryForm";
 
 export const metadata: Metadata = {
@@ -39,18 +41,12 @@ const GATE = [
 
 export default async function Welcome({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   if (!(await isPlatformHost())) redirect("/");
-  // never name or link a real club here: members sign in, and the sign-in page sends them on to their own club
-  const signIn = { href: "/login", label: "Member sign-in" };
+  // never name or link a real club here: members sign in (header), and the sign-in page sends them on to their own club
   const demoDown = (await searchParams).demo === "unavailable";
 
   return (
     <div className="bg-white text-charcoal">
-      <header className="bg-forest-950">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <span className="font-display text-xl text-white">Members Game</span>
-          <Link href={signIn.href} className="rounded-lg px-3 py-2 text-sm font-semibold text-gold-100 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500">{signIn.label}</Link>
-        </div>
-      </header>
+      <SiteHeader current="home" />
 
       {/* hero: the game itself */}
       <section className="bg-forest-950 text-white">
@@ -140,22 +136,38 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
+      {/* pricing teaser (prices from src/lib/pricing.ts) */}
+      <section aria-labelledby="pricing-h" className="bg-forest-50">
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 md:grid-cols-[1.2fr_1fr] md:items-center">
+          <div>
+            <h2 id="pricing-h" className="font-display text-4xl text-forest-900">Simple annual pricing</h2>
+            <p className="mt-3 max-w-xl text-lg text-slate">{PRICING_INTRO.supporting} Plans for a single weekly game and for every game at your club.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/pricing" data-analytics="welcome:see_pricing" className="btn-primary px-7">See plans and pricing</Link>
+            </div>
+          </div>
+          <ul className="grid gap-3">
+            {PLANS.map((p) => (
+              <li key={p.key} className={`flex items-center justify-between gap-4 rounded-2xl bg-white px-5 py-4 ${p.recommended ? "border-2 border-gold-500" : "border border-line"}`}>
+                <span className="font-display text-xl text-forest-900">{p.name}{p.status === "coming_soon" && <span className="ml-2 align-middle font-sans text-xs font-semibold text-slate">Coming soon</span>}</span>
+                <span className="font-semibold text-forest-900">{p.priceIsFrom ? "from " : ""}{dollars(p.annualPrice)}<span className="font-normal text-slate">/year</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
       {/* enquire */}
       <section id="enquire" className="mx-auto grid max-w-6xl scroll-mt-6 gap-12 px-5 py-20 sm:px-8 md:grid-cols-[1fr_1.5fr]">
         <div>
           <h2 className="font-display text-4xl text-forest-900">Bring Members Game to your club</h2>
           <p className="mt-4 text-lg leading-relaxed text-slate">Tell us how your game works today. We&apos;ll set your club up with you: your course, your formats, your members.</p>
-          <p className="mt-4 text-lg leading-relaxed text-slate">Pricing depends on your club and how you play, so we&apos;ll talk it through when we get in touch.</p>
+          <p className="mt-4 text-lg leading-relaxed text-slate">Plans start at {dollars(Math.min(...PLANS.map((p) => p.annualPrice)))} a year. <Link href="/pricing" className="font-semibold text-forest-700 underline underline-offset-4">See pricing</Link>.</p>
         </div>
         <EnquiryForm />
       </section>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-slate sm:px-8">
-          <p>Members Game is made by <a href="https://signalrung.com" className="font-semibold text-forest-700 underline-offset-4 hover:underline">SignalRung</a>.</p>
-          <Link href={signIn.href} className="font-semibold text-forest-700 underline-offset-4 hover:underline">{signIn.label}</Link>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

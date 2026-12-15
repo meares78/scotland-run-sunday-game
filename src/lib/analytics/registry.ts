@@ -61,6 +61,7 @@ const SCREENS: [RegExp, string][] = [
   [/^\/forgot-password$/, "forgot_password"],
   [/^\/auth\/update-password$/, "update_password"],
   [/^\/welcome$/, "welcome"],
+  [/^\/pricing$/, "pricing"],
 ];
 
 export function screenNameFor(pathname: string): string {
