@@ -65,5 +65,24 @@ update public.clubs set settings = jsonb_set(settings, '{features,leo}', 'false'
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d3');
 select pg_temp.expect_fail($q$select public.propose_leo_bet(pg_temp.w(2), '00000000-0000-0000-0000-0000000000d4', 'net', 400, 200, 100)$q$, 'Leo after the club turns it off');
+-- Leo 18: its own switch
+reset role;
+select pg_temp.check((select (settings -> 'features' ->> 'leo18')::boolean = false from public.clubs where id = (select club_id from t_w limit 1)), 'Leo 18 starts switched off');
+update public.clubs set settings = jsonb_set(jsonb_set(settings, '{features,leo18}', 'true'), '{features,leo}', 'false') where id = (select club_id from t_w limit 1);
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d3');
+select pg_temp.expect_fail($q$select public.propose_leo_bet(pg_temp.w(1), '00000000-0000-0000-0000-0000000000d4', 'net', 400, 200, 100)$q$, 'a Leo while only Leo 18 is on');
+insert into t_ids select 'b3', public.propose_leo_bet(pg_temp.w(1), '00000000-0000-0000-0000-0000000000d4', 'gross', 1000, 500, 100, null, null, null, true, true);
+select pg_temp.check((select overall_cents = 1000 and front_cents = 0 and back_cents = 0 and press_cents = 500 from public.bets where id = (select id from t_ids where k = 'b3')), '10/5/1 stored as an 18-hole match plus later matches');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d4');
+select public.counter_leo_bet((select id from t_ids where k = 'b3'), 'gross', 2000, 1000, 100);
+select pg_temp.check((select overall_cents = 2000 and front_cents = 0 and press_cents = 1000 from public.bets where id = (select id from t_ids where k = 'b3')), 'a counter stays a Leo 18');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d3');
+select public.respond_bet((select id from t_ids where k = 'b3'), 'accept');
+reset role;
+select private.apply_standing_bets(pg_temp.w(2));
+select pg_temp.check((select count(*) from public.bets where game_id = pg_temp.w(2) and status = 'accepted' and overall_cents = 2000 and front_cents = 0 and press_cents = 1000) = 1, 'weekly Leo 18 copies as a Leo 18');
+select pg_temp.check((select count(*) from analytics.events where event_name = 'leo18_bet_accepted') = 2 and (select count(*) from analytics.events where event_name = 'leo18_bet_offered') = 1, 'Leo 18 measured on its own');
+select pg_temp.expect_fail($q$update public.bets set front_cents = 100 where id = (select id from t_ids where k = 'b3')$q$, 'a Leo 18 with nines too');
 \echo ALL LEO TESTS PASSED
 rollback;

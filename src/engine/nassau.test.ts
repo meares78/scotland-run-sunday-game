@@ -231,3 +231,41 @@ describe("2v2 Leo", () => {
     expect(r.segments.some((s) => s.name === "Overall")).toBe(false);
   });
 });
+
+describe("Leo 18 (a new match each time one is closed out)", () => {
+  const holes = Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: 4, strokeIndex: i + 1 }));
+  const t = { kind: "gross" as const, frontCents: 0, backCents: 0, overallCents: 1000, birdieCents: 0, pressCents: 500 };
+  const card = (h: string) => ({ gross: h.split("").map((c): number | null => (c === "W" ? 3 : c === "L" ? 5 : 4)), playingHandicap: 0 });
+  const b = { gross: Array(18).fill(4) as (number | null)[], playingHandicap: 0 };
+  const show = (h: string) => settleNassau(holes, t, card(h), b).segments.map((s) => [s.name, s.press?.startHole ?? 1, s.label, s.outcome, s.cents]);
+
+  it("is one 18-hole match when nobody closes it out", () => {
+    expect(show("WHHHHHHHHHHHHHHHHH")).toEqual([["Overall", 1, "1 up", "a", 1000]]);
+  });
+  it("starts a new match after a close-out and settles the last on who's up", () => {
+    // A wins 1-10: 10 up with 8 left after hole 10 -> 10&8. Match 2 from 11: A loses 11-14 -> 4 down with 4 left, not closed;
+    // loses 15 -> 5 down with 3 left: closed 5&3. Match 3 from 16: A wins 16 -> 1 up after 18.
+    expect(show("WWWWWWWWWWLLLLLWHH")).toEqual([
+      ["Overall", 1, "10&8", "a", 1000],
+      ["Match 2", 11, "5&3", "b", -500],
+      ["Match 3", 16, "1 up", "a", 500],
+    ]);
+  });
+  it("can start a one-hole match on 18; level pushes", () => {
+    // B wins 1-2... A loses 1, 2 then halves to 17: 2 down with 1 left after 17 -> closed 2&1; match 2 is hole 18, halved
+    expect(show("LLHHHHHHHHHHHHHHHH")).toEqual([
+      ["Overall", 1, "2&1", "b", -1000],
+      ["Match 2", 18, "AS", "push", 0],
+    ]);
+  });
+  it("has no nines or 2-down presses", () => {
+    const r = settleNassau(holes, t, card("LLLLWWWWHHHHHHHHHH"), b); // 4 down after 4, but back to level
+    expect(r.segments.map((s) => s.name)).toEqual(["Overall"]);
+    expect(r.holes.every((h) => h.nineLead == null)).toBe(true);
+  });
+  it("voids the match in play when a card stops, keeping finished ones", () => {
+    const a = card("WWWWWWWWWWHHHHHHHH"); a.gross[13] = null;
+    const r = settleNassau(holes, t, a, b);
+    expect(r.segments.map((s) => [s.name, s.outcome])).toEqual([["Overall", "a"], ["Match 2", "void"]]);
+  });
+});

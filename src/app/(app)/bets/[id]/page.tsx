@@ -1,7 +1,7 @@
 import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { betPlayers, betTerms, getBet, isTeamBet, matchup, netFor, sideName, sideOf, sidePlayers, waitingOn } from "@/lib/bets";
+import { betPlayers, betTerms, getBet, isLeo18, isTeamBet, matchup, netFor, sideName, sideOf, sidePlayers, waitingOn } from "@/lib/bets";
 import { getGameDay } from "@/lib/gameDay";
 import { exchangeOn } from "@/lib/exchange";
 import { playingHandicapFor } from "@/lib/gameModel";
@@ -54,6 +54,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
   }
 
   const vegas = bet.format === "vegas";
+  const leo18 = isLeo18(bet);
   const exchange = bet.status === "accepted" && !["finalized", "cancelled"].includes(bet.gameState) && (await exchangeOn());
   const r = bet.result;
   const label = (side: "a" | "b" | "push" | "void") =>
@@ -88,7 +89,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           {team && !vegas ? "Better ball: on each hole, each team's best score counts. " : ""}
           {vegas ? <>Vegas, gross. Each hole your two scores make a number, low score first (a 10 adds on: 4 and 10 = 50); the lower number wins the difference in points.
             A birdie flips the other team&apos;s number (high score first); two under on a hole flips and doubles it. Paid per point on the 18-hole total.</> : <>
-          {bet.pressCents != null
+          {leo18
+            ? <>Leo 18: an 18-hole match, won on holes. When a match is closed out (up more holes than are left), a new one starts on the next hole and runs to the 18th; the last goes to whoever is up after 18, level pushes.{bet.birdieCents ? (team ? " Birdies: gross birdies by either partner, paid on the difference." : " Birdies: gross, paid on the difference.") : ""}</>
+            : bet.pressCents != null
             ? <>Leo: a match on each nine (no 18), won on holes. Whenever anyone goes 2 down on a nine or a press, a new press starts on the next hole and runs to the end of that nine. A halved nine or press pushes.{bet.birdieCents ? (team ? " Birdies: gross birdies by either partner, paid on the difference." : " Birdies: gross, paid on the difference.") : ""}</>
             : <>Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}</>}</>}
           {team ? " Amounts are per person." : ""}
@@ -164,7 +167,8 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
                 return (
                   <tr key={s.name} className="border-t border-line">
                     <td className={`py-2.5 pl-4 font-semibold ${s.press ? "pl-7 font-normal" : ""}`}>
-                      {s.name === "Overall" ? "Overall (18)" : s.press ? `Press from hole ${s.press.startHole}` : bet.pressCents != null ? `${s.name} 9` : s.name}
+                      {leo18 ? (s.press ? `New match from hole ${s.press.startHole}` : "First match (18)")
+                        : s.name === "Overall" ? "Overall (18)" : s.press ? `Press from hole ${s.press.startHole}` : bet.pressCents != null ? `${s.name} 9` : s.name}
                     </td>
                     <td>
                       {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
@@ -194,9 +198,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           </div>
         </section>
       )}
-      {r?.format === "single" && <BetScorecard holes={r.holes} aName={bet.proposer.first_name} bName={bet.opponent.first_name} net={bet.kind === "net"} leo={bet.pressCents != null} />}
+      {r?.format === "single" && <BetScorecard holes={r.holes} aName={bet.proposer.first_name} bName={bet.opponent.first_name} net={bet.kind === "net"} leo={bet.pressCents != null ? (leo18 ? "leo18" : "leo") : undefined} />}
       {r?.format === "better_ball" && (
-        <TeamScorecard holes={r.holes} names={players.map((p) => p.first_name)} aName={sideName(bet, "a", false)} bName={sideName(bet, "b", false)} net={bet.kind === "net"} leo={bet.pressCents != null} />
+        <TeamScorecard holes={r.holes} names={players.map((p) => p.first_name)} aName={sideName(bet, "a", false)} bName={sideName(bet, "b", false)} net={bet.kind === "net"} leo={bet.pressCents != null ? (leo18 ? "leo18" : "leo") : undefined} />
       )}
       {bet.status === "accepted" && !r && (
         <p className="card p-4 text-sm text-slate">The bet settles automatically when the game&apos;s results are made official.</p>
@@ -207,7 +211,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           canCancel={mine && bet.status === "offered"}
           canVoid={day.canManage && bet.status === "accepted"}
           current={{ kind: bet.kind, front: bet.frontCents / 100, back: bet.backCents / 100, overall: bet.overallCents / 100, birdie: bet.birdieCents / 100 }}
-          leo={bet.pressCents != null ? { kind: bet.kind, nine: bet.frontCents / 100, press: bet.pressCents / 100, birdie: bet.birdieCents / 100 } : undefined}
+          leo={bet.pressCents != null ? { kind: bet.kind, nine: (leo18 ? bet.overallCents : bet.frontCents) / 100, press: bet.pressCents / 100, birdie: bet.birdieCents / 100, eighteen: leo18 } : undefined}
           vegasPoint={vegas ? (bet.pointCents ?? 0) / 100 : undefined}
           strokeNote={{ net: strokeLine, gross: "Straight up, no strokes" }}
           otherFirst={team ? "everyone" : (bet.proposer.id === me ? bet.opponent : bet.proposer).first_name}

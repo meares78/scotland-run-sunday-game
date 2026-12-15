@@ -23,11 +23,12 @@ export const FEATURES: { key: ClubFeature; label: string; help: string }[] = [
   { key: "team_bets", label: "2v2 better-ball bets", help: "Partner up for team Nassau bets." },
   { key: "vegas", label: "Vegas bets", help: "2v2 Vegas: both scores make a number, points per hole." },
   { key: "leo", label: "Leo bets", help: "1v1 or 2v2: a bet on each nine, an automatic press every time a bet goes 2 down, and birdies (e.g. 4/2/1)." },
+  { key: "leo18", label: "Leo 18 bets", help: "1v1 or 2v2: an 18-hole match, a new match each time one is closed out, and birdies (e.g. 10/5/1)." },
   { key: "season", label: "Season leaderboard", help: "Year-long standings from official results." },
 ];
 
 /** Features that are off unless a club turns them on. */
-export const OFF_BY_DEFAULT: ClubFeature[] = ["leo"];
+export const OFF_BY_DEFAULT: ClubFeature[] = ["leo", "leo18"];
 /** Is a feature on in these settings (most are on unless switched off; some are off unless switched on). */
 export const featureOn = (s: ClubSettings, k: ClubFeature) => (OFF_BY_DEFAULT.includes(k) ? s.features?.[k] === true : s.features?.[k] !== false);
 

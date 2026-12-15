@@ -75,8 +75,9 @@ export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | 
   const n = (c: number) => (c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
   if (b.pressCents != null) {
     const team = b.format === "better_ball";
-    const nums = `${n(b.frontCents)}/${n(b.pressCents)}/${n(b.birdieCents)}${u.credits ? " credits" : ""}`;
-    return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} Leo ${u.credits ? nums : `$${nums}`}${team ? " each" : ""}`;
+    const eighteen = b.overallCents > 0;
+    const nums = `${n(eighteen ? b.overallCents : b.frontCents)}/${n(b.pressCents)}/${n(b.birdieCents)}${u.credits ? " credits" : ""}`;
+    return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} ${eighteen ? "Leo 18" : "Leo"} ${u.credits ? nums : `$${nums}`}${team ? " each" : ""}`;
   }
   const nassau = u.credits ? `${n(b.frontCents)}/${n(b.backCents)}/${n(b.overallCents)} credits` : `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
   const team = b.format === "better_ball";
@@ -157,6 +158,7 @@ export const isTeamBet = (b: BetView) => b.format !== "single";
 export const isVegas = (b: Pick<BetView, "format">) => b.format === "vegas";
 export const isNassau = (b: Pick<BetView, "format">) => b.format !== "vegas";
 export const isLeo = (b: Pick<BetView, "pressCents">) => b.pressCents != null;
+export const isLeo18 = (b: Pick<BetView, "pressCents" | "overallCents">) => b.pressCents != null && b.overallCents > 0;
 
 /** Players on each side: [proposer(, partner)] and [opponent(, partner)]. */
 export const sidePlayers = (b: BetView, side: "a" | "b"): PersonLite[] =>

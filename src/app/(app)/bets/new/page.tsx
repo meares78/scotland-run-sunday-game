@@ -16,6 +16,7 @@ export default async function NewBetPage({ searchParams }: { searchParams: Promi
   const { club } = await getViewer();
   if (!hasFeature(club, "bets")) notFound();
   const leoAllowed = hasFeature(club, "leo");
+  const leo18Allowed = hasFeature(club, "leo18");
   const day = await getGameDay(game);
   if (!day) notFound();
   const meIn = day.registered.some((r) => r.id === day.userId);
@@ -42,12 +43,14 @@ export default async function NewBetPage({ searchParams }: { searchParams: Promi
         <p className="eyebrow">{formatGameDate(day.game.game_date, "long")}{day.game.is_demo ? " · Test game" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">Bet {nameOf(opp)}</h1>
         <p className="text-sm text-slate">
-          {leoAllowed ? "Nassau (front 9, back 9 and the 18) or Leo (two nines with automatic presses), plus birdies." : "Nassau: three match-play matches (front 9, back 9 and the 18), plus birdies."}
+          {leoAllowed || leo18Allowed
+            ? `Nassau (front 9, back 9 and the 18)${leoAllowed ? ", Leo (two nines with automatic presses)" : ""}${leo18Allowed ? ", Leo 18 (a new match at each close-out)" : ""}, plus birdies.`
+            : "Nassau: three match-play matches (front 9, back 9 and the 18), plus birdies."}
           {mine.ph != null && theirs.ph != null && ` You play ${formatHandicap(mine.ph)}, ${opp.first_name} plays ${formatHandicap(theirs.ph)}.`}
         </p>
       </header>
       <section className="card p-5">
-        <BetForm mode="offer" gameId={game} opponentId={opp.id} opponentFirst={opp.first_name} leoAllowed={leoAllowed}
+        <BetForm mode="offer" gameId={game} opponentId={opp.id} opponentFirst={opp.first_name} leoAllowed={leoAllowed} leo18Allowed={leo18Allowed}
           strokeNote={{ net: netNote, gross: "Straight up, no strokes" }} />
       </section>
       <p className="text-xs text-slate">{opp.first_name} gets a notice to accept, decline or suggest different amounts. Bets close once either of you has a score entered.</p>

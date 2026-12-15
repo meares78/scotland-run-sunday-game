@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { counterBet, counterLeoBet, proposeBet, proposeLeoBet, proposeTeamBet, type BetAmounts, type LeoAmounts } from "./actions";
 
 /** Gross/net + Nassau amounts. Used to offer a bet and to suggest different amounts. */
-export function BetForm({ mode, gameId, opponentId, team, betId, initial, initialLeo, leoAllowed = false, strokeNote, opponentFirst, onKindChange }: {
+export function BetForm({ mode, gameId, opponentId, team, betId, initial, initialLeo, leoAllowed = false, leo18Allowed = false, strokeNote, opponentFirst, onKindChange }: {
   mode: "offer" | "counter";
   /** 2v2 offer: partner and both opponents (all must be picked to send). */
   team?: { partnerId: string; opponentIds: [string, string] };
@@ -19,19 +19,29 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
   initialLeo?: LeoAmounts;
   /** The club has Leo bets on: offer a choice of Nassau or Leo. */
   leoAllowed?: boolean;
+  /** The club has Leo 18 bets on. */
+  leo18Allowed?: boolean;
   strokeNote: { net: string; gross: string };
   opponentFirst: string;
 }) {
   const router = useRouter();
   const [a, setA] = useState<BetAmounts>(initial ?? { kind: "net", front: 5, back: 5, overall: 5, birdie: 1 });
-  const [style, setStyle] = useState<"nassau" | "leo">(initialLeo ? "leo" : "nassau");
+  const [style, setStyleRaw] = useState<"nassau" | "leo" | "leo18">(initialLeo ? (initialLeo.eighteen ? "leo18" : "leo") : "nassau");
   const [leo, setLeo] = useState<LeoAmounts>(initialLeo ?? { kind: initial?.kind ?? "net", nine: 4, press: 2, birdie: 1 });
+  // each style starts from its usual game: 4/2/1 for a Leo, 10/5/1 for a Leo 18
+  const setStyle = (k: "nassau" | "leo" | "leo18") => {
+    if (k !== style && !initialLeo && (k === "leo" || k === "leo18")) setLeo({ ...leo, ...(k === "leo" ? { nine: 4, press: 2 } : { nine: 10, press: 5 }), birdie: 1 });
+    setStyleRaw(k);
+  };
+  const styles = ([["nassau", "Nassau", "Front, back and 18"], ["leo", "Leo", "Two nines, auto presses"], ["leo18", "Leo 18", "New match at each close-out"]] as const)
+    .filter(([k]) => k === "nassau" || (k === "leo" ? leoAllowed : leo18Allowed));
   const [note, setNote] = useState("");
   const [weekly, setWeekly] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const u = useUnits();
-  const isLeo = style === "leo";
+  const isLeo = style !== "nassau";
+  const eighteen = style === "leo18";
   const kind = isLeo ? leo.kind : a.kind;
   const setKind = (k: "gross" | "net") => { setA({ ...a, kind: k }); setLeo({ ...leo, kind: k }); onKindChange?.(k); };
   const input = (id: string, label: string, hint: string, value: number, set: (v: number) => void) => (
@@ -52,7 +62,7 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
     start(async () => {
       setErr(null);
       const r = isLeo
-        ? (mode === "counter" ? await counterLeoBet(betId!, leo) : await proposeLeoBet(gameId!, opponentId ?? "", leo, note, { recurring: weekly, team }))
+        ? (mode === "counter" ? await counterLeoBet(betId!, { ...leo, eighteen }) : await proposeLeoBet(gameId!, opponentId ?? "", { ...leo, eighteen }, note, { recurring: weekly, team }))
         : mode === "counter" ? await counterBet(betId!, a)
         : team ? await proposeTeamBet(gameId!, team.partnerId, team.opponentIds, a, note)
         : await proposeBet(gameId!, opponentId!, a, note, weekly);
@@ -63,9 +73,9 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
 
   return (
     <div className="space-y-4">
-      {leoAllowed && mode === "offer" && (
-        <div role="radiogroup" aria-label="Game" className="grid grid-cols-2 gap-2">
-          {([["nassau", "Nassau", "Front, back and 18"], ["leo", "Leo", "Two nines, auto presses"]] as const).map(([k, l, h]) => (
+      {styles.length > 1 && mode === "offer" && (
+        <div role="radiogroup" aria-label="Game" className={`grid gap-2 ${styles.length > 2 ? "grid-cols-3" : "grid-cols-2"}`}>
+          {styles.map(([k, l, h]) => (
             <button key={k} type="button" role="radio" aria-checked={style === k} onClick={() => setStyle(k)}
               className={`rounded-xl border-2 p-3 text-left ${style === k ? "border-forest-700 bg-forest-50" : "border-line bg-paper"}`}>
               <span className="block font-semibold text-forest-900">{style === k ? "● " : "○ "}{l}</span>
@@ -85,8 +95,8 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
       </div>
       {isLeo ? (
         <div className="grid grid-cols-3 gap-2">
-          {leoField("nine", "Each nine", "Front & back")}
-          {leoField("press", "Each press", "Auto at 2 down")}
+          {eighteen ? leoField("nine", "First match", "18 holes") : leoField("nine", "Each nine", "Front & back")}
+          {eighteen ? leoField("press", "New match", "After a close-out") : leoField("press", "Each press", "Auto at 2 down")}
           {leoField("birdie", "Per birdie", "Gross, difference")}
         </div>
       ) : (
@@ -118,7 +128,9 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
       )}
       {isLeo ? (
         <p className="rounded-xl bg-cream p-3 text-sm text-slate">
-          <b className="text-charcoal">{u.credits ? `${leo.nine}/${leo.press}/${leo.birdie}` : `$${leo.nine}/${leo.press}/${leo.birdie}`}</b>: {u.whole(leo.nine)} on each nine (no 18). Whenever anyone goes 2 down on a nine, or on a press, a new {u.whole(leo.press)} press starts on the next hole and runs to the end of that nine{leo.birdie ? `. Birdies: ${u.whole(leo.birdie)} for each one more than the other side` : ""}. A halved nine or press pushes.
+          <b className="text-charcoal">{u.credits ? `${leo.nine}/${leo.press}/${leo.birdie}` : `$${leo.nine}/${leo.press}/${leo.birdie}`}</b>: {eighteen
+            ? <>{u.whole(leo.nine)} on an 18-hole match. When a match is closed out (up more holes than are left), a new {u.whole(leo.press)} match starts on the next hole and runs to the 18th, and so on. The last one goes to whoever is up after 18; level pushes{leo.birdie ? `. Birdies: ${u.whole(leo.birdie)} for each one more than the other side` : ""}.</>
+            : <>{u.whole(leo.nine)} on each nine (no 18). Whenever anyone goes 2 down on a nine, or on a press, a new {u.whole(leo.press)} press starts on the next hole and runs to the end of that nine{leo.birdie ? `. Birdies: ${u.whole(leo.birdie)} for each one more than the other side` : ""}. A halved nine or press pushes.</>}
           {team && ` Amounts are per person: each player on the losing side ${u.credits ? "gives" : "pays"} one player on the winning side.`}
         </p>
       ) : (
@@ -128,7 +140,7 @@ export function BetForm({ mode, gameId, opponentId, team, betId, initial, initia
       </p>
       )}
       <button className="btn-primary min-h-14 w-full text-lg" disabled={pending || (team && (!team.partnerId || !team.opponentIds[0] || !team.opponentIds[1]))} onClick={submit}>
-        {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 ${isLeo ? "Leo" : "bet"}` : weekly ? `Bet ${opponentFirst} every week` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}
+        {pending ? "Sending…" : mode === "offer" ? (team ? `Send 2v2 ${eighteen ? "Leo 18" : isLeo ? "Leo" : "bet"}` : weekly ? `Bet ${opponentFirst} every week` : `Bet ${opponentFirst}`) : `Suggest these amounts to ${opponentFirst}`}
       </button>
       {err && <p role="alert" className="text-sm font-semibold text-birdie">{err}</p>}
     </div>
