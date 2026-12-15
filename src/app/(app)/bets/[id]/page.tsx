@@ -88,7 +88,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           {team && !vegas ? "Better ball: on each hole, each team's best score counts. " : ""}
           {vegas ? <>Vegas, gross. Each hole your two scores make a number, low score first (a 10 adds on: 4 and 10 = 50); the lower number wins the difference in points.
             A birdie flips the other team&apos;s number (high score first); two under on a hole flips and doubles it. Paid per point on the 18-hole total.</> : <>
-          Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}</>}
+          {bet.pressCents != null
+            ? <>Leo: a match on each nine (no 18), won on holes. Whenever anyone goes 2 down on a nine or a press, a new press starts on the next hole and runs to the end of that nine. A halved nine or press pushes.{bet.birdieCents ? (team ? " Birdies: gross birdies by either partner, paid on the difference." : " Birdies: gross, paid on the difference.") : ""}</>
+            : <>Three match-play matches: front 9, back 9 and the 18, won on holes. A halved match pushes.{bet.birdieCents ? (team ? " Plus every gross birdie by either partner pays." : " Plus every gross birdie pays.") : ""}</>}</>}
           {team ? " Amounts are per person." : ""}
         </p>
         {bet.kind === "net" && <p className="text-sm font-semibold text-forest-800">{strokeLine}</p>}
