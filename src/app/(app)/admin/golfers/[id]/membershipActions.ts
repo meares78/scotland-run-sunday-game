@@ -21,3 +21,11 @@ export async function removeMember(clubId: string, userId: string, reason: strin
   revalidatePath("/", "layout");
   return { ok: true, message: "Removed from the club." };
 }
+
+export async function setMemberRole(clubId: string, userId: string, admin: boolean): Promise<Result> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_member_role", { p_club: clubId, p_user: userId, p_role: admin ? "admin" : "member" });
+  if (error) return { ok: false, error: friendly(error.message) };
+  revalidatePath("/", "layout");
+  return { ok: true, message: admin ? "Now an admin." : "Now a regular member." };
+}

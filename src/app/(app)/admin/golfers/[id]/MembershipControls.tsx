@@ -2,14 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { removeMember, setMemberStatus } from "./membershipActions";
+import { removeMember, setMemberRole, setMemberStatus } from "./membershipActions";
 
-/** Admin: suspend (reversible) or remove (permanent; history kept) a golfer. */
-export function MembershipControls({ clubId, userId, name, status, note, since, clubName }: {
+/** Admin: make or unmake an admin, suspend (reversible) or remove (permanent; history kept) a golfer. */
+export function MembershipControls({ clubId, userId, name, status, note, since, clubName, role, isGuest = false }: {
   clubId: string; userId: string; name: string; status: "active" | "suspended"; note: string | null; since: string | null; clubName: string;
+  role: "admin" | "member"; isGuest?: boolean;
 }) {
   const router = useRouter();
   const [asking, setAsking] = useState<"suspend" | "remove" | null>(null);
+  const [roleAsk, setRoleAsk] = useState(false);
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -30,8 +32,25 @@ export function MembershipControls({ clubId, userId, name, status, note, since, 
           <p className="mt-1 text-slate">{name} can&apos;t see {clubName} or sign up for games until you reinstate them.</p>
         </div>
       ) : (
-        <p className="text-sm text-slate">Active member.</p>
+        <p className="text-sm text-slate">{role === "admin" ? "Active admin of " + clubName + "." : "Active member."}</p>
       )}
+
+      {!isGuest && status === "active" && (roleAsk ? (
+        <div className="space-y-2 rounded-xl bg-forest-50 p-3 text-sm">
+          <p className="font-semibold text-forest-900">{role === "admin"
+            ? `Make ${name} a regular member? They lose the Admin menu for ${clubName}.`
+            : `Make ${name} an admin of ${clubName}? They can run games, manage golfers and courses, and change club settings, just as you can.`}</p>
+          <div className="flex gap-2">
+            <button className="btn-primary min-h-11 px-4" disabled={pending}
+              onClick={() => { setRoleAsk(false); run(() => setMemberRole(clubId, userId, role !== "admin"), () => router.refresh()); }}>
+              {pending ? "Working…" : role === "admin" ? "Make a member" : "Make admin"}
+            </button>
+            <button className="btn-quiet min-h-11 px-4" disabled={pending} onClick={() => setRoleAsk(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn-outline w-full" onClick={() => setRoleAsk(true)}>{role === "admin" ? "Remove admin access" : "⭐ Make admin"}</button>
+      ))}
 
       {asking ? (
         <div className="space-y-2 rounded-xl bg-forest-50 p-3 text-sm">
