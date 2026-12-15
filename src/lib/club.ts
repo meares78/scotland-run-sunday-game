@@ -1,4 +1,5 @@
 import "server-only";
+import { OFF_BY_DEFAULT } from "@/lib/clubConfig";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -29,7 +30,7 @@ export interface ClubSettings {
 export interface FormatSetting { key: string; name: string; rules: ClubRules }
 export type ClubRules = Partial<Pick<RuleSet, "feeLowNetCents" | "feeLowGrossCents" | "feeSkinsCents" | "feeTwosCents" | "minPlayers" | "paidFraction"
   | "payoutLastToFirst" | "skinsBasis" | "skinsMaxToPar" | "twosParThreesOnly" | "allowancePct" | "minGolfersPerGroup" | "format">>;
-export type ClubFeature = "bets" | "team_bets" | "vegas" | "season";
+export type ClubFeature = "bets" | "team_bets" | "vegas" | "season" | "leo";
 /** format: one of the club's format keys, or null = the day's own game (not scored in the app). */
 /** closes: when sign-ups close, as days before the game (0 = game day) and a time of day ("18:00") in the club's time zone. */
 export interface GameDayClose { days_before: number; time: string }
@@ -117,7 +118,8 @@ export const getMyClubs = cache(async (): Promise<{ id: string; name: string }[]
 });
 
 export function hasFeature(club: Club, feature: ClubFeature): boolean {
-  return club.settings.features?.[feature] !== false;
+  const v = club.settings.features?.[feature];
+  return OFF_BY_DEFAULT.includes(feature) ? v === true : v !== false;
 }
 
 export function branding(club: Club) {

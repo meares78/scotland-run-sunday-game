@@ -9,12 +9,16 @@
  * - If a card stops before a match is decided (missing holes), that match has no result (void).
  * - Birdies are always gross: every birdie pays the birdie amount (eagle = 2, albatross = 3).
  *
+ * Leo (pressCents set): two nine-hole matches, no 18-hole match. Each time any running bet on a nine (the nine
+ * itself or a press) goes 2 down, a new press starts on the next hole and runs to the end of that nine, even
+ * a one-hole press on the last hole. Each bet presses once for each side. Presses are played out; level at the end pushes.
+ *
  * Amounts are in cents. Results are from golfer A's point of view (positive = A wins).
  */
 import { strokeAllocation } from "./handicap";
 
 export type BetKind = "gross" | "net";
-export interface NassauTerms { kind: BetKind; frontCents: number; backCents: number; overallCents: number; birdieCents: number }
+export interface NassauTerms { kind: BetKind; frontCents: number; backCents: number; overallCents: number; birdieCents: number; /** Leo: amount per press (no 18-hole match). */ pressCents?: number | null }
 export interface NassauHole { number: number; par: number; strokeIndex: number }
 export interface NassauGolfer {
   gross: (number | null)[];
@@ -26,7 +30,10 @@ const siFor = (holes: NassauHole[], g: NassauGolfer) => (g.strokeIndexes?.length
 
 export type SegmentOutcome = "a" | "b" | "push" | "void";
 export interface SegmentResult {
-  name: "Front" | "Back" | "Overall";
+  /** "Front", "Back", "Overall", or a Leo press: "Front press 1". */
+  name: string;
+  /** Leo presses: which nine, and the hole the press started on. */
+  press?: { nine: "Front" | "Back"; startHole: number };
   amountCents: number;
   /** Holes won by each golfer and halved, up to the point the match was decided. */
   decidedOnHole: number | null;
@@ -90,14 +97,42 @@ function playNassau(holes: NassauHole[], terms: NassauTerms, score: (side: "a" |
     return { name, amountCents, aHoles, bHoles, halved, decidedOnHole: last, label: `${Math.abs(lead)} up`, outcome, cents: outcome === "a" ? amountCents : -amountCents };
   };
 
+  /** Leo presses on one nine: any bet that goes 2 down starts a new one on the next hole. */
+  function presses(nine: "Front" | "Back", idx: number[]): SegmentResult[] {
+    const amountCents = terms.pressCents ?? 0;
+    const fresh = (start: number) => ({ start, lead: 0, a: 0, b: 0, h: 0, pressedA: false, pressedB: false, void: false });
+    const bets = [fresh(0)];
+    for (let k = 0; k < idx.length; k++) {
+      const as = score("a", idx[k]), bs = score("b", idx[k]);
+      if (as == null || bs == null) { for (const x of bets) x.void = true; break; }
+      for (const x of bets) {
+        if (as < bs) { x.lead++; x.a++; } else if (bs < as) { x.lead--; x.b++; } else x.h++;
+      }
+      if (k < idx.length - 1) {
+        for (const x of [...bets]) {
+          // A 2 down on this bet presses once; so does B
+          if (x.lead <= -2 && !x.pressedA) { x.pressedA = true; bets.push(fresh(k + 1)); }
+          if (x.lead >= 2 && !x.pressedB) { x.pressedB = true; bets.push(fresh(k + 1)); }
+        }
+      }
+    }
+    const last = idx.length ? holes[idx[idx.length - 1]].number : null;
+    return bets.slice(1).map((x, n) => {
+      const base = { name: `${nine} press ${n + 1}`, press: { nine, startHole: holes[idx[x.start]].number }, amountCents, aHoles: x.a, bHoles: x.b, halved: x.h };
+      if (x.void) return { ...base, decidedOnHole: null, label: "—", outcome: "void" as const, cents: 0 };
+      if (x.lead === 0) return { ...base, decidedOnHole: last, label: "AS", outcome: "push" as const, cents: 0 };
+      const outcome = x.lead > 0 ? "a" as const : "b" as const;
+      return { ...base, decidedOnHole: last, label: `${Math.abs(x.lead)} up`, outcome, cents: outcome === "a" ? amountCents : -amountCents };
+    });
+  }
+
   const order = holes.map((_, i) => i).sort((x, y) => holes[x].number - holes[y].number);
   const front = order.filter((i) => holes[i].number <= 9);
   const back = order.filter((i) => holes[i].number >= 10);
-  const segments = [
-    match("Front", front, terms.frontCents),
-    match("Back", back, terms.backCents),
-    match("Overall", order, terms.overallCents),
-  ];
+  const leo = terms.pressCents != null;
+  const segments = leo
+    ? [match("Front", front, terms.frontCents), ...presses("Front", front), match("Back", back, terms.backCents), ...presses("Back", back)]
+    : [match("Front", front, terms.frontCents), match("Back", back, terms.backCents), match("Overall", order, terms.overallCents)];
   const winnerOf = (i: number): BetHole["winner"] => {
     const as = score("a", i), bs = score("b", i);
     if (as == null || bs == null) return null;
@@ -115,8 +150,10 @@ function playNassau(holes: NassauHole[], terms: NassauTerms, score: (side: "a" |
     }
     return out;
   };
-  const nineLead = new Map([...running(front, segments[0]), ...running(back, segments[1])]);
-  const overallLead = running(order, segments[2]);
+  const seg = (n: string) => segments.find((x) => x.name === n)!;
+  const nineLead = new Map([...running(front, seg("Front")), ...running(back, seg("Back"))]);
+  const overall = segments.find((x) => x.name === "Overall");
+  const overallLead = overall ? running(order, overall) : new Map<number, number | null>();
   return { order, segments, winnerOf, nineLead, overallLead };
 }
 

@@ -33,8 +33,8 @@ type MarketInfo = { label: string; short: string; definition: string };
 /** Market wording for a bet: Nassau matches, or the Vegas winner. */
 export const marketInfo = (bet: Pick<BetView, "format">, market: Market): MarketInfo => (bet.format === "vegas" ? VEGAS_MARKET : MARKETS[market]);
 /** Markets that can be offered on a bet, given the admin switches. */
-export const marketsFor = (bet: Pick<BetView, "format">, enabled: Record<string, boolean>): Market[] =>
-  bet.format === "vegas" ? (enabled.vegas ? ["overall"] : []) : (Object.keys(MARKETS) as Market[]).filter((k) => enabled[k]);
+export const marketsFor = (bet: Pick<BetView, "format"> & { pressCents?: number | null }, enabled: Record<string, boolean>): Market[] =>
+  bet.pressCents != null ? [] /* Leo bets aren't on the exchange */ : bet.format === "vegas" ? (enabled.vegas ? ["overall"] : []) : (Object.keys(MARKETS) as Market[]).filter((k) => enabled[k]);
 
 export const STATUS_LABEL: Record<OfferStatus, string> = {
   open: "Open", accepted: "Accepted", locked: "Locked (match under way)", pending_result: "Waiting for a result",
@@ -139,7 +139,7 @@ export type MatchInfo = { bet: BetView; lockAt: string | null; locked: boolean; 
 
 /** Accepted bets still to be played, with lock times. */
 export async function getExchangeMatches(): Promise<MatchInfo[]> {
-  const bets = await getUpcomingAcceptedBets();
+  const bets = (await getUpcomingAcceptedBets()).filter((b) => b.pressCents == null); // Leo bets aren't on the exchange
   return withStatus(bets);
 }
 export async function getMatch(betId: string): Promise<MatchInfo | null> {

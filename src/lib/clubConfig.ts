@@ -22,8 +22,14 @@ export const FEATURES: { key: ClubFeature; label: string; help: string }[] = [
   { key: "bets", label: "Side bets", help: "Golfers can bet each other (1v1 Nassau). Turning this off hides all bets." },
   { key: "team_bets", label: "2v2 better-ball bets", help: "Partner up for team Nassau bets." },
   { key: "vegas", label: "Vegas bets", help: "2v2 Vegas: both scores make a number, points per hole." },
+  { key: "leo", label: "Leo bets", help: "1v1 or 2v2: a bet on each nine, an automatic press every time a bet goes 2 down, and birdies (e.g. 4/2/1)." },
   { key: "season", label: "Season leaderboard", help: "Year-long standings from official results." },
 ];
+
+/** Features that are off unless a club turns them on. */
+export const OFF_BY_DEFAULT: ClubFeature[] = ["leo"];
+/** Is a feature on in these settings (most are on unless switched off; some are off unless switched on). */
+export const featureOn = (s: ClubSettings, k: ClubFeature) => (OFF_BY_DEFAULT.includes(k) ? s.features?.[k] === true : s.features?.[k] !== false);
 
 /** Days of the week, Monday first (as shown on screen). day: 0 = Sunday … 6 = Saturday. */
 export const WEEKDAYS: { day: number; name: string; short: string }[] = [
@@ -317,7 +323,7 @@ export function diffClubConfig(a: ClubConfig, b: ClubConfig, series: SeriesOptio
   const mainOf = (c: ClubConfig) => (c.settings.main_day !== undefined ? weekdayName(c.settings.main_day)
     : c.settings.primary_series_id ? series.find((s) => s.id === c.settings.primary_series_id)?.label ?? "Unknown day" : "First day");
   const days = (c: ClubConfig) => (c.settings.game_days ? c.settings.game_days.map((d) => WEEKDAYS.find((w) => w.day === d.day)!.short).join(", ") : "Unchanged");
-  const on = (s: ClubSettings, k: ClubFeature) => (s.features?.[k] !== false ? "On" : "Off");
+  const on = (s: ClubSettings, k: ClubFeature) => (featureOn(s, k) ? "On" : "Off");
   const rank = (s: ClubSettings) => RANK_BY.find((r) => r.key === (s.season?.rank_by ?? "winnings"))!.label;
   for (const k of BRANDING_KEYS) push(label(k), a.settings.branding?.[k] ?? "—", b.settings.branding?.[k] ?? "—");
   push("Time zone", tz(a.timeZone), tz(b.timeZone));

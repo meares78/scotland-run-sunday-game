@@ -28,6 +28,8 @@ export interface BetView {
   backCents: number;
   overallCents: number;
   birdieCents: number;
+  /** Leo only: amount per automatic press (front = back = each nine, no 18). Null = not a Leo. */
+  pressCents: number | null;
   /** Vegas only: amount per point, per person. */
   pointCents: number | null;
   status: BetStatus;
@@ -52,7 +54,7 @@ export interface BetView {
 }
 
 const SELECT = `
-  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, point_cents, status, awaiting_id, offered_by, counters, note, recurring, standing_bet_id,
+  id, game_id, format, waiting_on, kind, front_cents, back_cents, overall_cents, birdie_cents, press_cents, point_cents, status, awaiting_id, offered_by, counters, note, recurring, standing_bet_id,
   games ( game_date, state, is_demo, course_version_id ),
   proposer:profiles!bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
   opponent:profiles!bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle ),
@@ -61,16 +63,21 @@ const SELECT = `
 `;
 
 type Raw = {
-  id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; point_cents: number | null;
+  id: string; game_id: string; format: BetFormat; waiting_on: string[] | null; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; press_cents: number | null; point_cents: number | null;
   status: BetStatus; awaiting_id: string | null; offered_by: string | null; counters: number; note: string | null; recurring: boolean | null; standing_bet_id: string | null;
   games: { game_date: string; state: GameState; is_demo: boolean; course_version_id: string };
   proposer: PersonLite; opponent: PersonLite; proposer_partner: PersonLite | null; opponent_partner: PersonLite | null;
 };
 
-export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat; pointCents?: number | null }, u: Units = unitsFor("money")) => {
+export const betTerms = (b: Pick<BetView, "kind" | "frontCents" | "backCents" | "overallCents" | "birdieCents"> & { format?: BetFormat; pointCents?: number | null; pressCents?: number | null }, u: Units = unitsFor("money")) => {
   const d = u.amount;
   if (b.format === "vegas") return `Vegas · ${d(b.pointCents ?? 0)} a point each · gross`;
   const n = (c: number) => (c / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (b.pressCents != null) {
+    const team = b.format === "better_ball";
+    const nums = `${n(b.frontCents)}/${n(b.pressCents)}/${n(b.birdieCents)}${u.credits ? " credits" : ""}`;
+    return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} Leo ${u.credits ? nums : `$${nums}`}${team ? " each" : ""}`;
+  }
   const nassau = u.credits ? `${n(b.frontCents)}/${n(b.backCents)}/${n(b.overallCents)} credits` : `${d(b.frontCents)}/${d(b.backCents)}/${d(b.overallCents)}`;
   const team = b.format === "better_ball";
   return `${team ? "2v2 " : ""}${b.kind === "net" ? "Net" : "Gross"}${team ? " better ball" : ""} ${nassau}${b.birdieCents ? ` · birdies ${d(b.birdieCents)}` : ""}${team ? " each" : ""}`;
@@ -123,7 +130,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
         playingHandicap: snaps.get(`${r.game_id}:${u}`) ?? 0,
         strokeIndexes: sis.get(`${r.game_id}:${u}`) ?? null,
       });
-      const terms = { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents };
+      const terms = { kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pressCents: r.press_cents };
       if (holes.length && r.format === "vegas" && r.proposer_partner && r.opponent_partner) {
         result = settleVegas(holes, r.point_cents ?? 0, [side(r.proposer.id), side(r.proposer_partner.id)], [side(r.opponent.id), side(r.opponent_partner.id)]);
       } else if (holes.length && r.format === "better_ball" && r.proposer_partner && r.opponent_partner) {
@@ -135,7 +142,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
     return {
       id: r.id, gameId: r.game_id, gameDate: r.games.game_date, gameState: r.games.state, isDemo: r.games.is_demo,
       format: r.format ?? "single", proposerPartner: r.proposer_partner, opponentPartner: r.opponent_partner, waitingOn: r.waiting_on ?? [],
-      kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pointCents: r.point_cents,
+      kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pressCents: r.press_cents, pointCents: r.point_cents,
       status: r.status, awaitingId: r.awaiting_id, offeredById: r.offered_by, counters: r.counters, note: r.note, recurring: Boolean(r.recurring), standingBetId: r.standing_bet_id,
       proposer: r.proposer, opponent: r.opponent, result, settled: Boolean(result),
     };
@@ -149,6 +156,7 @@ function base(supabase: Awaited<ReturnType<typeof getViewer>>["supabase"], clubI
 export const isTeamBet = (b: BetView) => b.format !== "single";
 export const isVegas = (b: Pick<BetView, "format">) => b.format === "vegas";
 export const isNassau = (b: Pick<BetView, "format">) => b.format !== "vegas";
+export const isLeo = (b: Pick<BetView, "pressCents">) => b.pressCents != null;
 
 /** Players on each side: [proposer(, partner)] and [opponent(, partner)]. */
 export const sidePlayers = (b: BetView, side: "a" | "b"): PersonLite[] =>
@@ -241,21 +249,21 @@ export async function getAcceptedBetsForGame(gameId: string) {
 }
 
 export type StandingBet = {
-  id: string; kind: "gross" | "net"; frontCents: number; backCents: number; overallCents: number; birdieCents: number;
+  id: string; kind: "gross" | "net"; frontCents: number; backCents: number; overallCents: number; birdieCents: number; pressCents: number | null;
   other: PersonLite; createdAt: string;
 };
 /** A golfer's active recurring 1v1 bets (every week both play). */
 export async function getStandingBets(golferId: string): Promise<StandingBet[]> {
   const { supabase } = await getViewer();
   const { data } = await supabase.from("standing_bets")
-    .select(`id, kind, front_cents, back_cents, overall_cents, birdie_cents, created_at, proposer_id,
+    .select(`id, kind, front_cents, back_cents, overall_cents, birdie_cents, press_cents, created_at, proposer_id,
       proposer:profiles!standing_bets_proposer_id_fkey ( id, first_name, last_name, email, venmo_handle ),
       opponent:profiles!standing_bets_opponent_id_fkey ( id, first_name, last_name, email, venmo_handle )`)
     .eq("status", "active").or(`proposer_id.eq.${golferId},opponent_id.eq.${golferId}`).order("created_at");
-  type Row = { id: string; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; created_at: string;
+  type Row = { id: string; kind: "gross" | "net"; front_cents: number; back_cents: number; overall_cents: number; birdie_cents: number; press_cents: number | null; created_at: string;
     proposer_id: string; proposer: PersonLite; opponent: PersonLite };
   return ((data ?? []) as unknown as Row[]).map((r) => ({
-    id: r.id, kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents,
+    id: r.id, kind: r.kind, frontCents: r.front_cents, backCents: r.back_cents, overallCents: r.overall_cents, birdieCents: r.birdie_cents, pressCents: r.press_cents,
     other: r.proposer_id === golferId ? r.opponent : r.proposer, createdAt: r.created_at,
   }));
 }

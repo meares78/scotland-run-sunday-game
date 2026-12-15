@@ -65,7 +65,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                   <span>🔁 vs <b>{fullName(w.other)}</b></span>
                   <StopRecurring standingId={w.id} otherFirst={w.other.first_name} compact />
                 </span>
-                <span className="block text-slate">{w.kind === "net" ? "Net" : "Gross"} {[w.frontCents, w.backCents, w.overallCents].map((c) => u.short(c)).join("/")}{w.birdieCents ? ` · birdies ${u.short(w.birdieCents)}` : ""} · on every week you&apos;re both signed up</span>
+                <span className="block text-slate">{w.pressCents != null ? `${betTerms({ ...w, format: "single" }, u)} · on every week you're both signed up` : <>{w.kind === "net" ? "Net" : "Gross"} {[w.frontCents, w.backCents, w.overallCents].map((c) => u.short(c)).join("/")}{w.birdieCents ? ` · birdies ${u.short(w.birdieCents)}` : ""} · on every week you&apos;re both signed up</>}</span>
               </li>
             ))}
           </ul>

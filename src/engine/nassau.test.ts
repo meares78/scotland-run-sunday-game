@@ -161,3 +161,73 @@ describe("2v2 better ball", () => {
     expect(r.segments.map((s) => s.outcome)).toEqual(["push", "void", "void"]);
   });
 });
+
+describe("Leo (nines with automatic 2-down presses)", () => {
+  const holes = Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: 4, strokeIndex: i + 1 }));
+  const leo = { kind: "gross" as const, frontCents: 400, backCents: 400, overallCents: 0, birdieCents: 100, pressCents: 200 };
+  // A's scores vs B's: 3 = A wins the hole, 5 = B wins, 4 = halve (B always 4)
+  const card = (front: string, back: string) => ({ gross: (front + back).split("").map((c): number | null => (c === "W" ? 3 : c === "L" ? 5 : 4)), playingHandicap: 0 });
+  const b = { gross: Array(18).fill(4), playingHandicap: 0 };
+
+  it("has no 18-hole match and no presses when nobody goes 2 down", () => {
+    const r = settleNassau(holes, leo, card("WLHHHHHHH", "HHHHHHHHW"), b);
+    expect(r.segments.map((s) => s.name)).toEqual(["Front", "Back"]);
+    expect(r.segments.map((s) => s.outcome)).toEqual(["push", "a"]);
+  });
+
+  it("presses when 2 down, and presses the press, for either side", () => {
+    // A loses 1-4 then wins 5-9. Main: A 2 down after 2 -> press 1 from 3. Press 1: A 2 down after 4 -> press 2 from 5.
+    // Press 2: B 2 down after 6 -> press 3 from 7. After 8, press 1 has B 2 down -> press 4 from 9, and press 3 too -> press 5 from 9.
+    const r = settleNassau(holes, leo, card("LLLLWWWWW", "HHHHHHHHH"), b);
+    const front = r.segments.filter((s) => s.name.startsWith("Front"));
+    expect(front.map((s) => [s.name, s.press?.startHole ?? null, s.label, s.outcome])).toEqual([
+      ["Front", null, "1 up", "a"],
+      ["Front press 1", 3, "3 up", "a"],
+      ["Front press 2", 5, "5 up", "a"],
+      ["Front press 3", 7, "3 up", "a"],
+      ["Front press 4", 9, "1 up", "a"],
+      ["Front press 5", 9, "1 up", "a"],
+    ]);
+    expect(r.totalCents).toBe(400 + 5 * 200 + 5 * 100); // plus 5 birdies
+  });
+
+  it("starts a one-hole press on the last hole of a nine", () => {
+    const r = settleNassau(holes, leo, card("HHHHHHLLL", "LLHHHHHHH"), b);
+    const names = r.segments.map((s) => `${s.name}@${s.press?.startHole ?? "-"}:${s.outcome}`);
+    expect(names).toContain("Front press 1@9:b");   // 2 down after 8 -> press on hole 9 alone, lost
+    expect(names).toContain("Back press 1@12:push"); // 2 down after 11, halved out
+    expect(r.segments.find((s) => s.name === "Front")!.outcome).toBe("b");
+  });
+
+  it("doesn't press after the last hole", () => {
+    const r = settleNassau(holes, leo, card("HHHHHHHLL", "HHHHHHHHH"), b);
+    expect(r.segments.filter((s) => s.press && s.press.startHole > 9).length).toBe(0);
+  });
+
+  it("voids presses on a card that stops", () => {
+    const a = card("LLHHHHHHH", "HHHHHHHHH");
+    a.gross[5] = null;
+    const r = settleNassau(holes, leo, a, b);
+    expect(r.segments.find((s) => s.name === "Front press 1")!.outcome).toBe("void");
+    expect(r.complete).toBe(false);
+  });
+
+  it("pays birdies on the difference over all 18", () => {
+    const r = settleNassau(holes, leo, card("WHHHHHHHH", "HHHHHHHHW"), b);
+    expect(r.birdies).toEqual({ a: 2, b: 0, cents: 200 });
+  });
+});
+
+describe("2v2 Leo", () => {
+  it("presses on the better ball", () => {
+    const holes = Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: 4, strokeIndex: i + 1 }));
+    const fours = { gross: Array(18).fill(4) as (number | null)[], playingHandicap: 0 };
+    const fives = { gross: Array(18).fill(5) as (number | null)[], playingHandicap: 0 };
+    const a2 = { gross: [5, 5, 3, 3, 3, ...Array(13).fill(5)] as (number | null)[], playingHandicap: 0 };
+    // side A: best of fives and a2 -> loses 1-2 (2 down -> press from 3), wins 3-5, loses 6-9
+    const r = settleBetterBall(holes, { kind: "gross", frontCents: 400, backCents: 400, overallCents: 0, birdieCents: 0, pressCents: 200 }, [fives, a2], [fours, fours]);
+    expect(r.segments.map((s) => s.name)).toEqual(expect.arrayContaining(["Front", "Front press 1", "Back"]));
+    expect(r.segments.find((s) => s.name === "Front press 1")!.press!.startHole).toBe(3);
+    expect(r.segments.some((s) => s.name === "Overall")).toBe(false);
+  });
+});

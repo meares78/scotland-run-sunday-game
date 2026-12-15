@@ -19,8 +19,9 @@ async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "d
     const team = isTeamBet(bet);
     const vegas = bet.format === "vegas";
     if (what === "accept" && bet.status !== "accepted") return; // 2v2: wait until everyone is in
+    const leo = bet.pressCents != null ? "Leo " : "";
     const message =
-      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : bet.recurring ? "🔁" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : bet.recurring ? "weekly " : ""}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet, u)} · ${when}` }
+      what === "offer" ? { title: `${vegas ? "🎲" : team ? "👥" : bet.recurring ? "🔁" : "🤝"} ${by} wants a ${vegas ? "Vegas " : team ? "2v2 " : bet.recurring ? "weekly " : ""}${leo}bet`, body: `${team ? `${matchup(bet)} · ` : ""}${betTerms(bet, u)} · ${when}` }
       : what === "counter" ? { title: `${by} suggested different amounts`, body: `${betTerms(bet, u)} · ${when}` }
       : what === "accept" ? { title: "✅ Bet's on", body: `${matchup(bet)} · ${betTerms(bet, u)} · ${when}` }
       : { title: "Bet declined", body: `${matchup(bet)} · ${when}` };
@@ -31,6 +32,8 @@ async function betAlert(betId: string, what: "offer" | "counter" | "accept" | "d
 }
 
 export type BetAmounts = { kind: "gross" | "net"; front: number; back: number; overall: number; birdie: number };
+/** Leo: each nine / each press / each birdie, e.g. 4/2/1. */
+export type LeoAmounts = { kind: "gross" | "net"; nine: number; press: number; birdie: number };
 type Result = { ok: true; id?: string } | { ok: false; error: string };
 
 const cents = (dollars: number) => Math.round(Math.max(0, Number(dollars) || 0) * 100);
@@ -133,4 +136,39 @@ export async function stopRecurringBet(standingId: string): Promise<Result> {
   if (error) return { ok: false, error: error.message };
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+function checkLeo(a: LeoAmounts): string | null {
+  const all = [a.nine, a.press, a.birdie];
+  if (all.some((x) => !Number.isFinite(Number(x)) || Number(x) < 0)) return "Amounts must be zero or more.";
+  if (all.some((x) => Number(x) > 1000)) return "Keep each amount at 1,000 or less.";
+  if (!Number(a.nine)) return "Enter an amount for each nine.";
+  return null;
+}
+const friendly = (m: string) => (/jwt expired/i.test(m) ? "Your sign-in expired. Reload the page and sign in again." : m);
+
+/** Offer a Leo: 1v1 (optionally every week) or 2v2 better ball when a partner and two opponents are given. */
+export async function proposeLeoBet(gameId: string, opponentId: string, a: LeoAmounts, note: string, opts: { recurring?: boolean; team?: { partnerId: string; opponentIds: [string, string] } } = {}): Promise<Result> {
+  const bad = checkLeo(a);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await client();
+  const t = opts.team;
+  const { data, error } = await supabase.rpc("propose_leo_bet", {
+    p_game: gameId, p_opponent: t ? t.opponentIds[0] : opponentId, p_kind: a.kind,
+    p_nine: cents(a.nine), p_press: cents(a.press), p_birdie: cents(a.birdie),
+    p_partner: t?.partnerId ?? null, p_opponent_partner: t ? t.opponentIds[1] : null, p_note: note, p_recurring: Boolean(opts.recurring) && !t,
+  });
+  if (error) return { ok: false, error: friendly(error.message) };
+  await betAlert(data as string, "offer");
+  return done(data as string);
+}
+
+export async function counterLeoBet(betId: string, a: LeoAmounts): Promise<Result> {
+  const bad = checkLeo(a);
+  if (bad) return { ok: false, error: bad };
+  const supabase = await client();
+  const { error } = await supabase.rpc("counter_leo_bet", { p_bet: betId, p_kind: a.kind, p_nine: cents(a.nine), p_press: cents(a.press), p_birdie: cents(a.birdie) });
+  if (error) return { ok: false, error: friendly(error.message) };
+  await betAlert(betId, "counter");
+  return done(betId);
 }

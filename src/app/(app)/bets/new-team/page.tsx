@@ -45,7 +45,7 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
         </p>
       </header>
       <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"}
-        vegasAllowed={vegasAllowed} nassauAllowed={nassauAllowed} />
+        vegasAllowed={vegasAllowed} nassauAllowed={nassauAllowed} leoAllowed={nassauAllowed && hasFeature(club, "leo")} />
       <p className="text-xs text-slate">Your partner and both opponents each get a notice. The bet is on once all three accept; anyone can suggest different amounts, and then everyone accepts again. Bets close once any of the four has a score entered.</p>
     </div>
   );

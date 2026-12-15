@@ -157,11 +157,13 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
             </thead>
             <tbody>
               {r.segments.map((s) => {
-                const lastHole = s.name === "Front" ? 9 : 18;
+                const lastHole = (s.press?.nine ?? s.name) === "Front" ? 9 : 18;
                 const early = s.decidedOnHole != null && s.decidedOnHole < lastHole;
                 return (
                   <tr key={s.name} className="border-t border-line">
-                    <td className="py-2.5 pl-4 font-semibold">{s.name === "Overall" ? "Overall (18)" : s.name}</td>
+                    <td className={`py-2.5 pl-4 font-semibold ${s.press ? "pl-7 font-normal" : ""}`}>
+                      {s.name === "Overall" ? "Overall (18)" : s.press ? `Press from hole ${s.press.startHole}` : bet.pressCents != null ? `${s.name} 9` : s.name}
+                    </td>
                     <td>
                       {label(s.outcome)}{s.outcome === "a" || s.outcome === "b" ? ` ${s.label}` : ""}
                       {early && <span className="block text-xs text-slate">decided on hole {s.decidedOnHole}</span>}
@@ -190,9 +192,9 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           </div>
         </section>
       )}
-      {r?.format === "single" && <BetScorecard holes={r.holes} aName={bet.proposer.first_name} bName={bet.opponent.first_name} net={bet.kind === "net"} />}
+      {r?.format === "single" && <BetScorecard holes={r.holes} aName={bet.proposer.first_name} bName={bet.opponent.first_name} net={bet.kind === "net"} leo={bet.pressCents != null} />}
       {r?.format === "better_ball" && (
-        <TeamScorecard holes={r.holes} names={players.map((p) => p.first_name)} aName={sideName(bet, "a", false)} bName={sideName(bet, "b", false)} net={bet.kind === "net"} />
+        <TeamScorecard holes={r.holes} names={players.map((p) => p.first_name)} aName={sideName(bet, "a", false)} bName={sideName(bet, "b", false)} net={bet.kind === "net"} leo={bet.pressCents != null} />
       )}
       {bet.status === "accepted" && !r && (
         <p className="card p-4 text-sm text-slate">The bet settles automatically when the game&apos;s results are made official.</p>
@@ -203,6 +205,7 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           canCancel={mine && bet.status === "offered"}
           canVoid={day.canManage && bet.status === "accepted"}
           current={{ kind: bet.kind, front: bet.frontCents / 100, back: bet.backCents / 100, overall: bet.overallCents / 100, birdie: bet.birdieCents / 100 }}
+          leo={bet.pressCents != null ? { kind: bet.kind, nine: bet.frontCents / 100, press: bet.pressCents / 100, birdie: bet.birdieCents / 100 } : undefined}
           vegasPoint={vegas ? (bet.pointCents ?? 0) / 100 : undefined}
           strokeNote={{ net: strokeLine, gross: "Straight up, no strokes" }}
           otherFirst={team ? "everyone" : (bet.proposer.id === me ? bet.opponent : bet.proposer).first_name}

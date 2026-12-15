@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import type { BetHole } from "@/engine/nassau";
 
 /** Hole-by-hole card for a bet: both golfers' scores, who won each hole, and how each match stood. */
-export function BetScorecard({ holes, aName, bName, net }: { holes: BetHole[]; aName: string; bName: string; net: boolean }) {
+export function BetScorecard({ holes, aName, bName, net, leo = false }: { holes: BetHole[]; aName: string; bName: string; net: boolean; leo?: boolean }) {
   let ai = aName.slice(0, 1).toUpperCase(), bi = bName.slice(0, 1).toUpperCase();
   if (ai === bi) { ai = aName.slice(0, 2); bi = bName.slice(0, 2); }
   const status = (lead: number | null) => (lead == null ? "" : lead === 0 ? "AS" : lead > 0 ? `${ai}${lead}` : `${bi}${-lead}`);
@@ -48,16 +48,18 @@ export function BetScorecard({ holes, aName, bName, net }: { holes: BetHole[]; a
                 <td className="py-1.5 pl-3 text-slate">{n ? "Back" : "Front"}</td>
                 {nine.map((h) => <td key={h.number} className="text-center font-semibold text-forest-800">{status(h.nineLead)}</td>)}
               </tr>
+              {!leo && (
               <tr className="border-t border-line text-xs">
                 <td className="py-1.5 pl-3 text-slate">18</td>
                 {nine.map((h) => <td key={h.number} className="text-center font-semibold text-forest-800">{status(h.overallLead)}</td>)}
               </tr>
+              )}
             </tbody>
           </table>
         </div>
       ))}
       <p className="border-t border-line px-4 py-2 text-xs text-slate">
-        Green = won the hole{net ? " (net of strokes)" : ""}. Match rows show who&apos;s up after each hole: {ai}1 = {aName} 1 up, {bi}2 = {bName} 2 up, AS = all square.
+        Green = won the hole{net ? " (net of strokes)" : ""}. {leo ? "Nine rows" : "Match rows"} show who&apos;s up after each hole: {ai}1 = {aName} 1 up, {bi}2 = {bName} 2 up, AS = all square.
         A blank means that match was already decided.
       </p>
     </section>

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { respondToBet, type BetAmounts } from "../actions";
+import { respondToBet, type BetAmounts, type LeoAmounts } from "../actions";
 import { BetForm } from "../BetForm";
 import { VegasForm } from "../new-team/VegasForm";
 
-export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeNote, otherFirst, team = false, vegasPoint }: {
+export function BetActions({ betId, myTurn, canCancel, canVoid, current, leo, strokeNote, otherFirst, team = false, vegasPoint }: {
   betId: string; myTurn: boolean; canCancel: boolean; canVoid: boolean; current: BetAmounts;
+  /** Leo: its amounts (a counter stays a Leo). */
+  leo?: LeoAmounts;
   strokeNote: { net: string; gross: string }; otherFirst: string; team?: boolean;
   /** Vegas: current amount per point (counter-offers change only this). */
   vegasPoint?: number;
@@ -24,7 +26,7 @@ export function BetActions({ betId, myTurn, canCancel, canVoid, current, strokeN
         {team && <p className="text-sm text-slate">Everyone else in the bet will need to accept the new amounts.</p>}
         {vegasPoint != null
           ? <VegasForm mode="counter" betId={betId} initial={vegasPoint} />
-          : <BetForm mode="counter" betId={betId} initial={current} strokeNote={strokeNote} opponentFirst={otherFirst} />}
+          : <BetForm mode="counter" betId={betId} initial={current} initialLeo={leo} strokeNote={strokeNote} opponentFirst={otherFirst} />}
         <button className="btn-quiet w-full" onClick={() => setMode("idle")}>Back</button>
       </section>
     );

@@ -7,9 +7,9 @@ import { VegasForm } from "./VegasForm";
 export type Pick = { id: string; name: string; first: string; ph: number | null; estimate: boolean };
 
 /** Pick a partner and two opponents, then set the Nassau amounts. */
-export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpponent, initialGame = "nassau", vegasAllowed = true, nassauAllowed = true }: {
+export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpponent, initialGame = "nassau", vegasAllowed = true, nassauAllowed = true, leoAllowed = false }: {
   gameId: string; me: Pick; players: Pick[]; initialPartner?: string; initialOpponent?: string;
-  initialGame?: "nassau" | "vegas"; vegasAllowed?: boolean; nassauAllowed?: boolean;
+  initialGame?: "nassau" | "vegas"; vegasAllowed?: boolean; nassauAllowed?: boolean; leoAllowed?: boolean;
 }) {
   const [game, setGame] = useState<"nassau" | "vegas">(!vegasAllowed ? "nassau" : !nassauAllowed ? "vegas" : initialGame);
   const [partner, setPartner] = useState(initialPartner ?? "");
@@ -44,7 +44,7 @@ export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpp
     <div className="space-y-4">
       {vegasAllowed && nassauAllowed && (
         <div role="radiogroup" aria-label="Game" className="grid grid-cols-2 gap-1 rounded-xl bg-line p-1">
-          {([["nassau", "Better ball Nassau"], ["vegas", "🎲 Vegas"]] as const).map(([k, l]) => (
+          {([["nassau", leoAllowed ? "Better ball Nassau or Leo" : "Better ball Nassau"], ["vegas", "🎲 Vegas"]] as const).map(([k, l]) => (
             <button key={k} type="button" role="radio" aria-checked={game === k} onClick={() => setGame(k)}
               className={`min-h-11 rounded-lg text-sm font-semibold ${game === k ? "bg-paper text-forest-900 shadow-sm" : "text-slate"}`}>{l}</button>
           ))}
@@ -69,7 +69,7 @@ export function TeamBetBuilder({ gameId, me, players, initialPartner, initialOpp
         {game === "vegas" ? (
           <VegasForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} />
         ) : (
-          <BetForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} opponentFirst="them"
+          <BetForm mode="offer" gameId={gameId} team={{ partnerId: partner, opponentIds: [opp1, opp2] }} opponentFirst="them" leoAllowed={leoAllowed}
             strokeNote={{ net: netNote, gross: "Straight up, no strokes" }} />
         )}
         {!ready && <p className="mt-2 text-center text-sm text-slate">Pick your partner and both opponents to send it.</p>}
