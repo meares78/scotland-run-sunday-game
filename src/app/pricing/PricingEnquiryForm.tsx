@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { sendPricingEnquiry, type EnquiryState } from "@/app/welcome/actions";
+import { analytics } from "@/lib/analytics/client";
 import { FORM_PLANS, FOUNDING_CLUB, GAME_COUNTS, ROLES, type EnquiryIntent } from "@/lib/pricing";
 
 const THANKS: Record<EnquiryIntent, string> = {
@@ -43,7 +44,7 @@ export function PricingEnquiryForm({ plan, intent }: { plan: string; intent: Enq
     // submitted by hand so a refused send (bad email, network) keeps everything the visitor typed;
     // a plain form action would clear the fields
     <form className="grid gap-4 sm:grid-cols-2"
-      onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}>
+      onSubmit={(e) => { e.preventDefault(); const fd = withSource(new FormData(e.currentTarget)); startTransition(() => action(fd)); }}>
       <input type="hidden" name="t" value={t} />
       <input type="hidden" name="intent" value={intent} />
       <div className="hidden" aria-hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
@@ -80,4 +81,11 @@ export function PricingEnquiryForm({ plan, intent }: { plan: string; intent: Enq
       </div>
     </form>
   );
+}
+
+/** Adds where the visitor came from (another site or a tagged link), if anywhere, for the enquiry record. */
+export function withSource(fd: FormData): FormData {
+  const a = analytics.attribution();
+  if (a) fd.set("attribution", JSON.stringify(a));
+  return fd;
 }

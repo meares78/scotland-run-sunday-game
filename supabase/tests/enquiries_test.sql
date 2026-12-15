@@ -41,5 +41,21 @@ select pg_temp.check((select count(*) from analytics.events where event_name = '
 select pg_temp.check((select props from analytics.events e join public.club_enquiries q on e.event_id = analytics.eid('club_enquiry_received:enquiry:' || q.id) where q.club = 'Oakmont GC')
                      = '{"plan": "club", "intent": "founding", "source": "pricing", "founding": true}'::jsonb, 'event carries plan/intent/founding only');
 select pg_temp.check(not exists (select 1 from analytics.events where event_name = 'club_enquiry_received' and props::text ~* 'casey|oakmont|@'), 'no names, clubs or emails in the event');
+-- where they came from (migration 50): kept when clean, dropped (not refused) when odd, carried on the event
+set local role anon;
+select public.send_pricing_enquiry('Sam', 'Src', 'sam@src.test', '', 'Source GC', '', '', '', '', 'game', false, 'get_started', '',
+  '{"referrer_host": "google.com", "utm_source": "newsletter", "utm_medium": "email", "utm_campaign": "dec-launch", "landing": "pricing"}'::jsonb);
+select public.send_club_enquiry('Odd Tags', 'odd@src.test', '', 'Odd GC', '', '', '',
+  '{"referrer_host": "evil.com/path?x=1", "utm_source": "Bob@Mail.com", "utm_campaign": 42}'::jsonb);
+select public.send_club_enquiry('Old Caller', 'old@src.test', '', 'Old GC', '', '', '');
+reset role;
+select pg_temp.check((select referrer_host = 'google.com' and utm_source = 'newsletter' and utm_medium = 'email' and utm_campaign = 'dec-launch'
+                      from public.club_enquiries where club = 'Source GC'), 'source saved with the enquiry');
+select pg_temp.check((select referrer_host is null and utm_source is null and utm_campaign is null from public.club_enquiries where club = 'Odd GC'), 'odd source values dropped, enquiry kept');
+select pg_temp.check(exists (select 1 from public.club_enquiries where club = 'Old GC'), 'callers without a source still work');
+select pg_temp.check((select props from analytics.events e join public.club_enquiries q on e.event_id = analytics.eid('club_enquiry_received:enquiry:' || q.id) where q.club = 'Source GC')
+                     = '{"plan": "game", "intent": "get_started", "source": "pricing", "founding": false, "utm_medium": "email", "utm_source": "newsletter", "utm_campaign": "dec-launch", "referrer_host": "google.com"}'::jsonb,
+                     'event carries the source');
+select pg_temp.check(exists (select 1 from analytics.event_registry where name = 'visit_attributed' and source = 'client'), 'visit_attributed registered');
 select 'ALL ENQUIRY TESTS PASSED';
 rollback;

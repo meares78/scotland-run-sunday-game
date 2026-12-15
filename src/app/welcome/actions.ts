@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { parseAttribution } from "@/lib/analytics/attribution";
 import { FOUNDING_CLUB, FORM_PLANS, isFormPlan, isIntent } from "@/lib/pricing";
 
 export type EnquiryState = { ok?: boolean; error?: string } | undefined;
@@ -16,15 +17,16 @@ export async function sendEnquiry(_: EnquiryState, f: FormData): Promise<Enquiry
   const v = { name: get("name"), email: get("email"), phone: get("phone"), club: get("club"), location: get("location"), players: get("players"), message: get("message") };
   if (!v.name || !v.club) return { error: "Add your name and your club." };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return { error: "Check your email address." };
+  const src = parseAttribution(get("attribution"));
   const supabase = await createClient();
-  const { data: id, error } = await supabase.rpc("send_club_enquiry", {
+  const { data: id, error } = await saveEnquiry(supabase, "send_club_enquiry", {
     p_name: v.name.slice(0, 80), p_email: v.email.slice(0, 120), p_phone: v.phone.slice(0, 30), p_club: v.club.slice(0, 100),
     p_location: v.location.slice(0, 80), p_players: v.players.slice(0, 30), p_message: v.message.slice(0, 2000),
-  });
+  }, src);
   if (error) return /already have your message/.test(error.message) ? { ok: true } : { error: "That didn't send. Try again in a minute." };
 
   const text = [`Club: ${v.club}`, `Name: ${v.name}`, `Email: ${v.email}`, v.phone && `Phone: ${v.phone}`, v.location && `Where: ${v.location}`,
-    v.players && `Players in a typical game: ${v.players}`, v.message && `\n${v.message}`].filter(Boolean).join("\n");
+    v.players && `Players in a typical game: ${v.players}`, sourceLine(src), v.message && `\n${v.message}`].filter(Boolean).join("\n");
   await emailOwner(supabase, id, `Members Game enquiry: ${v.club}`, text, v.email);
   return { ok: true };
 }
@@ -69,11 +71,12 @@ export async function sendPricingEnquiry(_: EnquiryState, f: FormData): Promise<
   const intent = isIntent(v.intent) ? v.intent : "general";
   const planLabel = FORM_PLANS.find((p) => p.value === v.plan)!.label;
 
+  const src = parseAttribution(get("attribution"));
   const supabase = await createClient();
-  let { data: id, error } = await supabase.rpc("send_pricing_enquiry", {
+  let { data: id, error } = await saveEnquiry(supabase, "send_pricing_enquiry", {
     p_first_name: v.first, p_last_name: v.last, p_email: v.email, p_phone: v.phone, p_club: v.club, p_location: v.location, p_role: v.role,
     p_players: v.players, p_games: v.games, p_plan: v.plan, p_founding: v.founding, p_intent: intent, p_message: v.message,
-  });
+  }, src);
   const details = [`Plan: ${planLabel}`, `Asked for: ${intent.replace("_", " ")}`, v.founding && "Interested in the Founding Club Program",
     v.role && `Role: ${v.role}`, v.games && `Recurring games: ${v.games}`].filter(Boolean).join("\n");
   if (error && (error.code === "PGRST202" || /send_pricing_enquiry/.test(error.message))) {
@@ -86,7 +89,28 @@ export async function sendPricingEnquiry(_: EnquiryState, f: FormData): Promise<
   if (error) return /already have your message/.test(error.message) ? { ok: true } : { error: "That didn't send. Try again in a minute, or email chris@signalrung.com." };
 
   const text = [`Club: ${v.club}`, `Name: ${v.first} ${v.last}`, `Email: ${v.email}`, v.phone && `Phone: ${v.phone}`, v.location && `Where: ${v.location}`,
-    v.players && `Participating golfers: ${v.players}`, details, v.message && `\n${v.message}`].filter(Boolean).join("\n");
+    v.players && `Participating golfers: ${v.players}`, details, sourceLine(src), v.message && `\n${v.message}`].filter(Boolean).join("\n");
   await emailOwner(supabase, id, `Members Game ${planLabel} enquiry: ${v.club}`, text, v.email);
   return { ok: true };
+}
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+type Source = ReturnType<typeof parseAttribution>;
+
+/**
+ * Saves an enquiry with where the visitor came from (migration 50's p_attribution). If the database doesn't take
+ * that yet, saves it without, so an enquiry is never lost over its source.
+ */
+async function saveEnquiry(supabase: Client, fn: string, args: Record<string, unknown>, src: Source) {
+  if (src) {
+    const r = await supabase.rpc(fn, { ...args, p_attribution: src });
+    if (!r.error || !(r.error.code === "PGRST202" || /p_attribution|function/i.test(r.error.message)) || /already have your message/.test(r.error.message)) return r;
+  }
+  return supabase.rpc(fn, args);
+}
+
+function sourceLine(src: Source): string | false {
+  if (!src) return false;
+  const tags = [src.utm_source, src.utm_medium, src.utm_campaign].filter(Boolean).join(" / ");
+  return `Came from: ${[src.referrer_host, tags && `link tags ${tags}`].filter(Boolean).join(", ")}`;
 }

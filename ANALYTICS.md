@@ -78,7 +78,7 @@ The full list with descriptions is `analytics.event_registry` (also shown on Dat
 | Scoring | `score_save_timed` | `score_submission_succeeded/failed`, `score_corrected`, `scorecard_submitted`, `scorecard_signed` |
 | Bets | | `bet_created/accepted/declined/countered/cancelled/settled`, `exchange_offer_created/accepted/settled` , `leo_bet_offered/accepted`, `leo18_bet_offered/accepted` (format, team/individual, gross/net, participants, time to accept; no amounts) |
 | Admin | | `course_published`, `club_settings_published`, `club_created`, `signup_close_changed` |
-| Product site | `screen_viewed` (`welcome`, `pricing`), `feature_used` (`pricing:*`, `welcome:see_pricing`) | `club_enquiry_received` (source, plan, intent, founding) |
+| Product site | `screen_viewed` (`welcome`, `pricing`), `feature_used` (`pricing:*`, `welcome:see_pricing`), `visit_attributed` | `club_enquiry_received` (source, plan, intent, founding, where the visitor came from) |
 | Health | `application_loaded`, `slow_screen_load`, `application_error`, `api_request_failed`, `offline_mode_entered/exited`, `offline_sync_completed`, `repeated_interaction_detected` | |
 
 Not tracked on purpose: automatic leaderboard refreshes, rendering, background polling, keystrokes, form contents,
@@ -236,6 +236,21 @@ Not an `analytics.features` row: eligibility there is about club members, and vi
   and `pricing:open_demo` (Pine Hollow). Homepage → `welcome:see_pricing`. A saved enquiry → `club_enquiry_received`
   (database trigger on `club_enquiries`, migration 45; props `source`, `plan`, `intent`, `founding`; no names, clubs or emails).
 - **Not backfilled:** enquiries saved before migration 45 have no event.
+- **Homepage naming (Dec 15):** `/` on membersgame.com is the screen `welcome`; `/` on a club address is `home`.
+  Homepage visits before this change were recorded as `home` with no club.
+
+### Where visitors come from (migration 50, `src/lib/analytics/attribution.ts`)
+- On each page load, a visit from another site (its **host only**, never the full address) or a tagged link
+  (`utm_source`, `utm_medium`, `utm_campaign`, cleaned to short slugs; anything with `@` is dropped) becomes the
+  visitor's source, kept on their device for 30 days; the newest source wins. Direct visits and our own addresses
+  change nothing.
+- Each new source sends one `visit_attributed` event (props `landing`, `referrer_host`, `utm_*`); a reload within
+  30 minutes isn't counted again.
+- Both enquiry forms send the source; it's saved on `club_enquiries` (`referrer_host`, `utm_*`), shown on the
+  Platform screen and the owner's email, and carried on `club_enquiry_received`, so enquiries can be counted by source.
+- **Tag your links** like `https://membersgame.com/pricing?utm_source=linkedin&utm_medium=social&utm_campaign=founding-clubs`.
+- **Queries:** visits by source: `select coalesce(props->>'utm_source', props->>'referrer_host') src, count(*) from analytics.events where event_name = 'visit_attributed' group by 1 order by 2 desc;`
+  enquiries by source: `select coalesce(utm_source, referrer_host, 'direct') src, count(*) from public.club_enquiries group by 1;`
 - **Query:** `select props->>'plan', props->>'intent', count(*) from analytics.events where event_name = 'club_enquiry_received' group by 1, 2;`
 
 ## 11. Adding measurement to a new feature (required)

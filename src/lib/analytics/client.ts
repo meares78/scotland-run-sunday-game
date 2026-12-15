@@ -12,10 +12,12 @@
 import { type ClientEventName, type ClientEvents, screenNameFor } from "./registry";
 import { type QueuedEvent, acknowledge, backoffMs, cleanProps, enqueue, nextBatch } from "./queue";
 import { type SessionState, activeIncrement, nextSession } from "./session";
+import { type Attribution, attributionProps, sameTouch, stillValid, touchFrom } from "./attribution";
 
 const Q_KEY = "mg_aq";
 const S_KEY = "mg_as";
 const A_KEY = "mg_aid";
+const T_KEY = "mg_attr";
 const ENDPOINT = "/api/analytics";
 const TICK_MS = 5000;
 
@@ -57,6 +59,7 @@ class Analytics {
       this.session = load<SessionState | null>(S_KEY, null);
       this.anonId = load<string>(A_KEY, "") || uuid();
       save(A_KEY, this.anonId);
+      this.captureSource();
       this.lastInteraction = Date.now();
       const touch = () => { this.lastInteraction = Date.now(); };
       for (const t of ["pointerdown", "keydown", "scroll", "touchstart"]) window.addEventListener(t, touch, { passive: true, capture: true });
@@ -78,6 +81,23 @@ class Analytics {
 
   setClub(id: string | null) { this.clubId = id; }
 
+  /** Where this visitor last came from (another site or a tagged link), if within 30 days. For enquiry forms. */
+  attribution(): Omit<Attribution, "at"> | null {
+    try { return attributionProps(stillValid(load<Attribution | null>(T_KEY, null), Date.now())); } catch { return null; }
+  }
+
+  /** On each page load: a visit from another site or a tagged link becomes the visitor's source, counted once. */
+  private captureSource() {
+    try {
+      const landing = screenNameFor(location.pathname, location.hostname);
+      const touch = touchFrom(location.href, document.referrer, landing, Date.now());
+      if (!touch) return;
+      if (sameTouch(load<Attribution | null>(T_KEY, null), touch)) return;
+      save(T_KEY, touch);
+      this.track("visit_attributed", attributionProps(touch)!);
+    } catch { /* never throws */ }
+  }
+
   /** For the development debugger. */
   subscribe(fn: Listener): () => void {
     this.listeners.push(fn);
@@ -93,7 +113,7 @@ class Analytics {
       save(S_KEY, session);
       if (isNew && name !== "session_started") {
         this.push({ event_id: uuid(), event_name: "session_started", event_ts: new Date(now).toISOString(),
-          screen_name: this.screenName ?? screenNameFor(location.pathname), props: { entry: this.screenName ?? screenNameFor(location.pathname) } });
+          screen_name: this.screenName ?? screenNameFor(location.pathname, location.hostname), props: { entry: this.screenName ?? screenNameFor(location.pathname, location.hostname) } });
       }
       this.push({ event_id: uuid(), event_name: name, event_ts: new Date(now).toISOString(), screen_name: this.screenName ?? undefined,
         connection_state: navigator.onLine ? "online" : "offline", props: cleanProps(props as Record<string, unknown>), ...extra });
@@ -103,7 +123,7 @@ class Analytics {
   /** A screen the golfer opened. Automatic refreshes never call this, so they never count as views. */
   screen(pathname: string) {
     try {
-      const name = screenNameFor(pathname);
+      const name = screenNameFor(pathname, location.hostname);
       if (name === this.screenName) return;
       this.flushEngagement();
       const previous = this.screenName;

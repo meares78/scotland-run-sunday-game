@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
+import { withSource } from "@/app/pricing/PricingEnquiryForm";
 import { sendEnquiry, type EnquiryState } from "./actions";
 
 export function EnquiryForm() {
@@ -14,7 +15,9 @@ export function EnquiryForm() {
   );
   const field = "mt-1 block w-full min-h-12 rounded-lg border border-line bg-white px-3 text-base text-charcoal focus:border-forest-700 focus:outline-none focus:ring-2 focus:ring-forest-700/20";
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    // submitted by hand so a refused send keeps what was typed, and so the visit's source can be added
+    <form className="grid gap-4 sm:grid-cols-2"
+      onSubmit={(e) => { e.preventDefault(); const fd = withSource(new FormData(e.currentTarget)); startTransition(() => action(fd)); }}>
       <input type="hidden" name="t" value={t} />
       <div className="hidden" aria-hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       <label className="text-sm font-semibold text-forest-900">Your name<input className={field} name="name" required maxLength={80} autoComplete="name" /></label>

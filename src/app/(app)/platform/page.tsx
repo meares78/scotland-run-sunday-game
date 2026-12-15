@@ -52,6 +52,9 @@ export default async function PlatformPage() {
                   {e.founding_interest && <span className="pill bg-gold-500 text-forest-950">Founding Club interest</span>}
                 </p>
               )}
+              {(e.referrer_host || e.utm_source || e.utm_campaign) && (
+                <p className="text-slate">Came from: {[e.referrer_host, [e.utm_source, e.utm_medium, e.utm_campaign].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</p>
+              )}
               {(e.role || e.games) && <p className="text-slate">{[e.role, e.games && `${e.games} recurring game${e.games === "1" ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
               {e.players && <p className="text-slate">{e.source === "pricing" ? "Participating golfers" : "Players in a typical game"}: {e.players}</p>}
               {e.message && <p className="whitespace-pre-line">{e.message}</p>}

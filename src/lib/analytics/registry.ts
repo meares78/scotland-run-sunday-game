@@ -1,3 +1,4 @@
+import { hostOf, isApex } from "@/lib/hosts";
 /**
  * The app's analytics vocabulary. Every event the app sends is listed here with its properties, and the database
  * keeps the same list (analytics.event_registry) and refuses anything else. Business outcomes (sign-ups, saved
@@ -20,6 +21,8 @@ export type ClientEvents = {
   offline_sync_completed: { queued: number };
   repeated_interaction_detected: { target: string };
   score_save_timed: { latency_ms: number; holes: number };
+  /** A visit that arrived from another site or a tagged link (see attribution.ts). No full URLs, only hosts and tags. */
+  visit_attributed: { landing: string; referrer_host?: string; utm_source?: string; utm_medium?: string; utm_campaign?: string };
 };
 export type ClientEventName = keyof ClientEvents;
 
@@ -64,8 +67,13 @@ const SCREENS: [RegExp, string][] = [
   [/^\/pricing$/, "pricing"],
 ];
 
-export function screenNameFor(pathname: string): string {
+/**
+ * The screen a path shows. Pass the hostname where it matters: on membersgame.com "/" is the product homepage
+ * ("welcome", served from /welcome), not a member's home screen.
+ */
+export function screenNameFor(pathname: string, host?: string): string {
   const p = pathname.replace(/\/+$/, "") || "/";
+  if (p === "/" && host && isApex(hostOf(host))) return "welcome";
   for (const [re, name] of SCREENS) if (re.test(p)) return name;
   return "other";
 }
