@@ -222,6 +222,11 @@ export default async function BetPage({ params }: { params: Promise<{ id: string
           <span aria-hidden className="text-xl text-slate">→</span>
         </Link>
       )}
+      {!["finalized", "cancelled"].includes(bet.gameState) && (
+        <Link href={`/games/${bet.gameId}`} className="btn-outline flex w-full items-center justify-center gap-2">
+          <span aria-hidden>👥</span> Who&apos;s playing: make another bet
+        </Link>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Link href={`/bets?game=${bet.gameId}`} className="btn-quiet border border-line text-sm">All bets this game</Link>
         <Link href={mine ? "/my-game#bets" : `/bets/golfer/${bet.proposer.id}`} className="btn-quiet border border-line text-sm">{mine ? "My bets" : `${bet.proposer.first_name}'s bets`}</Link>
