@@ -210,8 +210,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // Personalized: the decided order. Obligations first, then pins, the golfer's own order, then ranked by context.
   const d = hd.decision;
   const wrap = (it: (typeof d.items)[number]) => (
-    // empty:hidden: a block that decides not to render (e.g. alerts already on) leaves no gap
-    <div key={it.key} data-pz={it.key} data-pz-pos={it.position} data-pz-task={CARD_TASKS[it.key]} data-entry="home_personalized" className="space-y-4 empty:hidden">
+    // grid: children are laid out as blocks (a tile link is inline otherwise and its card box breaks); gap-4 = the
+    // homepage's usual spacing between pieces. empty:hidden: a block that decides not to render leaves no gap.
+    <div key={it.key} data-pz={it.key} data-pz-pos={it.position} data-pz-task={CARD_TASKS[it.key]} data-entry="home_personalized" className="grid gap-4 empty:hidden">
       {blocks[it.key]?.()}
     </div>
   );
