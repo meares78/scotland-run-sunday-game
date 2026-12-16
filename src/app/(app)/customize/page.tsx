@@ -8,7 +8,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { CardControls } from "./CardControls";
 import { pinCard, resetHome, setPersonalized, showCard } from "./actions";
 
-/** The golfer's own homepage: pin, move, hide, reset, turn off, and why each card is there. */
+/** The golfer's own homepage settings: keep at top, hide, show again, reset, turn off, and why each card is there. */
 export default async function CustomizePage() {
   const { supabase, club } = await getViewer();
   const state = await getState(supabase, club.id);
@@ -35,11 +35,11 @@ export default async function CustomizePage() {
   const fallbackOrder = state.registry.filter((r) => !r.mandatory && !r.wagering && visible(r.feature_key) && r.required_permission === "member" && !r.eligible_contexts.length)
     .map((r) => ({ key: r.feature_key, band: "default", reasons: ["default_order"] }));
   const list = onHome.length ? onHome : fallbackOrder;
-  const hidden = Object.keys(prefs.dismissed).filter(visible);
+  const hidden = Object.keys(prefs.dismissed).filter(visible);   // "_intro" and other notes aren't cards
+  const changed = prefs.pinned.length > 0 || prefs.manual_order.length > 0 || hidden.length > 0;
   const shown = new Set([...list.map((x) => x.key), ...hidden]);
   const addable = state.registry.filter((r) => r.pinnable && !shown.has(r.feature_key) && visible(r.feature_key)
     && r.required_permission === "member" && !r.eligible_contexts.length);
-  const order = list.filter((x) => reg.get(x.key)?.reorderable).map((x) => x.key);
 
   return (
     <div className="space-y-4">
@@ -49,7 +49,7 @@ export default async function CustomizePage() {
         <p className="font-semibold text-forest-900">{prefs.enabled ? "Personalized for you" : "Standard homepage"}</p>
         <p className="text-sm text-slate">
           {prefs.enabled
-            ? "Home puts what you need right now at the top: a card to sign, scores to enter, your tee time, sign-ups closing. Things you have to do always come first."
+            ? "Home puts what you need right now at the top: a card to sign, scores to enter, your tee time, sign-ups closing. Keep a card at the top if you always want it there, or hide one you never use."
             : "Everyone's homepage, in the usual order. Turn personalization back on whenever you like."}
         </p>
         <ActionButton action={setPersonalized.bind(null, !prefs.enabled)} label={prefs.enabled ? "Use the standard homepage" : "Personalize my homepage"}
@@ -61,7 +61,7 @@ export default async function CustomizePage() {
           <section className="space-y-2">
             <h2 className="eyebrow">On your homepage</h2>
             <ul className="space-y-2">
-              {list.map((x, i) => {
+              {list.map((x) => {
                 const r = reg.get(x.key)!;
                 return (
                   <li key={x.key} className="card p-4">
@@ -71,8 +71,7 @@ export default async function CustomizePage() {
                         <p className="text-sm text-slate">Why it&apos;s here: {explain(x.reasons, REASON_TEXTS)}</p>
                       </div>
                     </div>
-                    <CardControls cardKey={x.key} pinned={prefs.pinned.includes(x.key)} pinnable={r.pinnable} dismissible={r.dismissible}
-                      order={order} index={order.indexOf(x.key)} first={i === 0} />
+                    <CardControls cardKey={x.key} pinned={prefs.pinned.includes(x.key)} pinnable={r.pinnable} dismissible={r.dismissible} />
                   </li>
                 );
               })}
@@ -103,17 +102,19 @@ export default async function CustomizePage() {
                       <span className="block font-semibold text-forest-900">{r.display}</span>
                       {r.wagering && <span className="block text-sm text-slate">Bets show only when someone&apos;s waiting for your answer, unless you pin them.</span>}
                     </span>
-                    <div className="w-28 shrink-0"><ActionButton action={pinCard.bind(null, r.feature_key, true)} label="Pin" className="btn-outline w-full" /></div>
+                    <div className="w-36 shrink-0"><ActionButton action={pinCard.bind(null, r.feature_key, true)} label="Keep at top" className="btn-outline w-full" /></div>
                   </li>
                 ))}
               </ul>
             </section>
           )}
 
-          <section className="card space-y-2 p-5">
-            <p className="text-sm text-slate">Start over: clears your pins, order and hidden cards.</p>
-            <ActionButton action={resetHome} label="Reset my homepage" confirm="Clear your pins, order and hidden cards?" className="btn-outline w-full" />
-          </section>
+          {changed && (
+            <section className="card space-y-2 p-5">
+              <p className="text-sm text-slate">Start over: nothing kept at top, nothing hidden.</p>
+              <ActionButton action={resetHome} label="Reset my homepage" confirm="Stop keeping cards at top and show hidden ones again?" className="btn-outline w-full" />
+            </section>
+          )}
         </>
       )}
       <p className="text-center text-xs text-slate">Every feature stays in the tabs below, whatever is on your homepage.</p>

@@ -34,7 +34,9 @@ export function HomeTracker({ decisionId, configVersion, surface = "home" }: { d
       const tick = window.setInterval(() => { if (document.visibilityState === "visible") report(timer.tick(Date.now())); }, 250);
       const onVisibility = () => { if (document.visibilityState === "hidden") timer.hideAll(); };
       const onClick = (ev: MouseEvent) => {
-        const el = (ev.target as Element | null)?.closest("[data-pz]");
+        const t = ev.target as Element | null;
+        if (t?.closest("[data-pz-ui]")) return;           // the card's own ⋯ menu isn't a tap on the card
+        const el = t?.closest("[data-pz]");
         if (!el) return;
         const component = el.getAttribute("data-pz")!;
         const position = Number(el.getAttribute("data-pz-pos") ?? 0);

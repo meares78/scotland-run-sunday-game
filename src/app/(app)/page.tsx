@@ -13,7 +13,10 @@ import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
 import { mainSeries } from "@/lib/club";
 import { homeDecision } from "@/apps/member-game/adaptive/home";
-import { CARD_TASKS } from "@/apps/member-game/adaptive/context";
+import { CARD_TASKS, REASON_TEXTS, clubClock } from "@/apps/member-game/adaptive/context";
+import { explain } from "@/platform/adaptive/explain";
+import { CardMenu, IntroNote } from "@/components/adaptive/CardMenu";
+import { seenIntro } from "@/app/(app)/customize/actions";
 import { layout } from "@/platform/adaptive/engine";
 import { FallbackReporter, HomeTracker } from "@/components/adaptive/HomeTracker";
 
@@ -207,22 +210,46 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  // Personalized: the decided order. Obligations first, then pins, the golfer's own order, then ranked by context.
+  // Personalized: the decided order. Obligations first, then pins, then ranked by what's happening now.
   const d = hd.decision;
-  const wrap = (it: (typeof d.items)[number]) => (
-    // grid: children are laid out as blocks (a tile link is inline otherwise and its card box breaks); gap-4 = the
-    // homepage's usual spacing between pieces. empty:hidden: a block that decides not to render leaves no gap.
-    <div key={it.key} data-pz={it.key} data-pz-pos={it.position} data-pz-task={CARD_TASKS[it.key]} data-entry="home_personalized" className="grid gap-4 empty:hidden">
-      {blocks[it.key]?.()}
-    </div>
-  );
+  const pinned = new Set(hd.prefs.pinned);
+  const { minutes: nowMin } = clubClock(new Date(), club.timeZone);
+  // A short line under a card that moved up because of timing, so the golfer sees why without asking.
+  const timing = (key: string, reasons: string[]): string | null => {
+    const r = reasons[0];
+    if (key === "next_game" && r === "closing_soon" && next) return `⏰ Sign-ups close ${formatEastern(next.registration_closes_at, false, club.timeZone)}`;
+    if (key === "my_tee_time" && r === "tee_time_soon" && hd.facts.myGroup?.teeTime) {
+      const mins = Number(hd.facts.myGroup.teeTime.slice(0, 2)) * 60 + Number(hd.facts.myGroup.teeTime.slice(3, 5)) - nowMin;
+      return mins > 0 ? `⏰ Tee time in ${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} hr ${mins % 60 ? `${mins % 60} min` : ""}`.trim()}` : "⏰ It's your tee time";
+    }
+    if (key === "my_tee_time" && r === "playing_today") return "You're playing today";
+    if (key === "season_standings" && r === "new_results") return "New results are in";
+    if (key === "my_stats" && r === "your_round") return "Your latest round is in";
+    return null;
+  };
+  const wrap = (it: (typeof d.items)[number]) => {
+    const r = hd.registry.get(it.key);
+    // the ⋯ menu: on cards a golfer can keep at top or hide (not on obligations, or on the next-game block with its day picker)
+    const menu = r && it.band !== "mandatory" && it.key !== "next_game" && (r.pinnable || r.dismissible);
+    const line = it.band === "mandatory" ? null : timing(it.key, it.reasons) ?? (pinned.has(it.key) ? "📌 Kept at top" : null);
+    return (
+      // grid: children are laid out as blocks (a tile link is inline otherwise and its card box breaks); gap-4 = the
+      // homepage's usual spacing between pieces. empty:hidden: a block that decides not to render leaves no gap.
+      <div key={it.key} data-pz={it.key} data-pz-pos={it.position} data-pz-task={CARD_TASKS[it.key]} data-entry="home_personalized"
+        className={`relative grid gap-4 empty:hidden ${menu ? "[&>a]:pr-12" : ""}`}>
+        {blocks[it.key]?.()}
+        {line && <p className="-mt-3 px-1 text-xs font-semibold text-gold-600">{line}</p>}
+        {menu && <CardMenu cardKey={it.key} pinned={pinned.has(it.key)} canPin={r.pinnable} canHide={r.dismissible} why={explain(it.reasons, REASON_TEXTS)} />}
+      </div>
+    );
+  };
   return (
     <div className="space-y-4" data-entry="home_default">
       <p className="text-slate">Hi {profile.first_name || "there"}.</p>
+      {!("_intro" in hd.prefs.dismissed) && <IntroNote onDismiss={seenIntro} />}
       {layout(d.items).map((g) => Array.isArray(g)
         ? <section key={g.map((x) => x.key).join("+")} className="grid grid-cols-2 gap-3">{g.map(wrap)}</section>
         : wrap(g))}
-      <Link href="/customize" className="block text-center text-sm text-slate underline">Customize your homepage</Link>
       <HomeTracker decisionId={d.decisionId} configVersion={d.configVersion} />
     </div>
   );

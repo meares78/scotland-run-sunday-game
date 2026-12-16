@@ -157,7 +157,7 @@ end $$;
 
 -- ------------------------------------------------------------------ a golfer's own choices
 -- p_action: pin (value true/false), order (value [keys]), hide (value: until timestamp or null = until shown again),
--- show, enabled (value true/false). Only what the registry allows for that component.
+-- show, enabled (value true/false), seen_intro (the one-time note was dismissed). Only what the registry allows.
 create or replace function public.personalization_save(p_club uuid, p_action text, p_key text default null, p_value jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -205,6 +205,10 @@ begin
     update personalization.user_preferences set dismissed = dismissed - p_key, updated_at = now() where club_id = p_club and user_id = v_uid;
     perform analytics.emit('personalization_preference_updated', 'pu:' || v_uid || ':' || extract(epoch from clock_timestamp()), p_club, null, null,
       jsonb_build_object('setting', 'show', 'component', p_key), now(), 'server', v_uid, 'personalization');
+
+  elsif p_action = 'seen_intro' then
+    update personalization.user_preferences set dismissed = dismissed || jsonb_build_object('_intro', now()), updated_at = now()
+     where club_id = p_club and user_id = v_uid;
 
   elsif p_action = 'enabled' then
     if jsonb_typeof(p_value) <> 'boolean' then raise exception 'On or off?'; end if;

@@ -31,7 +31,7 @@ export interface PersonalizationState {
 
 export type HomeDecision =
   | { personalized: false; reason: FallbackReason }
-  | { personalized: true; decision: Decision; ctx: HomeContext; registry: Map<string, RegistryEntry>; facts: HomeFacts };
+  | { personalized: true; decision: Decision; ctx: HomeContext; registry: Map<string, RegistryEntry>; facts: HomeFacts; prefs: Preferences };
 
 /** What the homepage already loaded, so it isn't fetched twice. */
 export interface HomeInputs {
@@ -123,7 +123,7 @@ export async function homeDecision(i: HomeInputs): Promise<HomeDecision> {
         clubFeature: i.clubFeature, assess: (k) => ctx.assessments[k] ?? { factors: {}, reasons: [] },
         profileConfidence: 0, previous: state.last ? { signature: state.last.signature, order: state.last.order ?? [], created_at: state.last.created_at, since: state.last.since } : null, now,
       });
-      return { personalized: true, decision, ctx, registry: new Map(state.registry.map((r) => [r.feature_key, r])), facts };
+      return { personalized: true, decision, ctx, registry: new Map(state.registry.map((r) => [r.feature_key, r])), facts, prefs: state.prefs };
     };
     const result = await withBudget(run(), BUDGET_MS);
     if (result === "timeout") return { personalized: false, reason: "timeout" };

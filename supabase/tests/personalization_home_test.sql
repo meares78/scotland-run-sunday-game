@@ -66,6 +66,7 @@ select pg_temp.check(not (public.personalization_state((select sr from ids)) -> 
 select pg_temp.check(not (public.personalization_save((select sr from ids), 'show', 'my_stats') -> 'dismissed' ? 'my_stats'), 'show it again');
 select pg_temp.check(public.personalization_save((select sr from ids), 'order', null, '["season_standings", "sign_card", "my_upcoming", "bogus"]') -> 'manual_order'
   = '["season_standings", "my_upcoming"]', 'manual order keeps only reorderable cards');
+select pg_temp.check(public.personalization_save((select sr from ids), 'seen_intro') -> 'dismissed' ? '_intro', 'the one-time intro note is remembered');
 select pg_temp.check((public.personalization_save((select sr from ids), 'enabled', null, 'false') ->> 'enabled')::boolean = false, 'turn personalization off');
 select pg_temp.check(public.personalization_state((select sr from ids)) ->> 'reason' = 'user_off'
   and (public.personalization_state((select sr from ids)) ->> 'available')::boolean, 'off for this golfer, and the screen can still offer to turn it back on');
