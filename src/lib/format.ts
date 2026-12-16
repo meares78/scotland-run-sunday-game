@@ -24,9 +24,9 @@ export function formatEastern(ts: string, withDate = false, timeZone = TZ): stri
   });
 }
 
-/** Today's date in Eastern time, as YYYY-MM-DD. */
-export function todayEastern(timeZone = TZ): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone });
+/** Today's date in the club's time zone (Eastern if none is given), as YYYY-MM-DD. `now` is for tests. */
+export function todayEastern(timeZone = TZ, now: Date = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone });
 }
 
 export function initials(first?: string | null, last?: string | null, email?: string | null): string {

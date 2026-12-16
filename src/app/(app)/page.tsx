@@ -92,7 +92,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {next ? (
         next.format === "sunday_game"
-          ? <GameCard game={next} short={current.short_name} options={formatOptions(club)} usual={usualFormat(club, next.dayOfWeek)} canManage={isAdmin || next.organizer?.id === userId} />
+          ? <GameCard game={next} timeZone={club.timeZone} short={current.short_name} options={formatOptions(club)} usual={usualFormat(club, next.dayOfWeek)} canManage={isAdmin || next.organizer?.id === userId} />
           : <DayPlaceholder game={next} short={current.short_name} options={formatOptions(club)} usual={usualFormat(club, next.dayOfWeek)} canManage={isAdmin || next.organizer?.id === userId} />
       ) : (
         <p className="card p-5">No upcoming {current.short_name} games yet.</p>
@@ -125,15 +125,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
 }
 
-function GameCard({ game, short, options, usual, canManage }: { game: GameSummary; short: string; options: FormatOption[]; usual: string | null; canManage: boolean }) {
-  const isGameDay = game.game_date === todayEastern();
+function GameCard({ game, timeZone, short, options, usual, canManage }: { game: GameSummary; timeZone: string; short: string; options: FormatOption[]; usual: string | null; canManage: boolean }) {
+  // "today" and closing times are the club's, not Eastern: a golfer at a club elsewhere sees its own clock
+  const isGameDay = game.game_date === todayEastern(timeZone);
   return (
     <section className="card overflow-hidden" aria-labelledby="next-game">
       <div className="bg-forest-800 px-5 py-4 text-white">
         <p className="eyebrow !text-gold-500">{isGameDay ? "Today" : `Next ${short} game`}</p>
         <h1 id="next-game" className="font-display text-3xl">{formatGameDate(game.game_date, "long")}</h1>
         <p className="mt-1 text-sm text-forest-100">
-          {game.state === "finalized" ? "Final results are in" : game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at)}` : "Registration closed"}
+          {game.state === "finalized" ? "Final results are in" : game.registrationOpen ? `Sign-ups close ${formatEastern(game.registration_closes_at, false, timeZone)}` : "Registration closed"}
         </p>
         {game.formatName && (
           <p className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold ${game.formatKey !== usual ? "bg-gold-500 text-forest-950" : "bg-forest-900 text-forest-100"}`}>
