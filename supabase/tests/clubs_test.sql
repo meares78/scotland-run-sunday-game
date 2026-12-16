@@ -142,17 +142,21 @@ select pg_temp.expect_fail($q$select public.create_exchange_offer((select id fro
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
 select public.exchange_admin_settings('{"enabled": true}', 'Pine tries the exchange');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b4');
-select pg_temp.check(public.create_exchange_offer((select id from public.bets where proposer_id = '00000000-0000-0000-0000-0000000000b2'), 'overall', 'a', 110, 10) is not null, 'offer once Pine turns its exchange on');
+-- the app sets the odds (migration 41): an offer must quote the current line
+select pg_temp.check(public.create_exchange_offer((select id from public.bets where proposer_id = '00000000-0000-0000-0000-0000000000b2'), 'overall', 'a',
+  (public.exchange_line((select id from public.bets where proposer_id = '00000000-0000-0000-0000-0000000000b2')) -> 'markets' -> 'overall' ->> 'a')::int, 10) is not null,
+  'offer once Pine turns its exchange on');
 select pg_temp.check((select club_id from public.exchange_offers where creator_id = '00000000-0000-0000-0000-0000000000b4') = '0000000c-0000-4000-8000-00000000000b', 'offer is in Pine');
 reset role;
-create temp table t_off as select id, bet_id from public.exchange_offers where creator_id = '00000000-0000-0000-0000-0000000000b4';
+create temp table t_off as select id, bet_id, odds, stake, taker_risk from public.exchange_offers where creator_id = '00000000-0000-0000-0000-0000000000b4';
 grant select on t_off to authenticated;
 select pg_temp.check(not (select enabled from public.exchange_settings where club_id = '5c07a1d0-5c07-4a1d-8000-000000000001'), 'SR exchange still off');
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.check(not exists (select 1 from public.exchange_offers where club_id <> '5c07a1d0-5c07-4a1d-8000-000000000001'), 'SR golfer can''t see Pine offers');
 select pg_temp.check(not exists (select 1 from public.bets where club_id = '0000000c-0000-4000-8000-00000000000b'), 'SR golfer can''t see Pine bets');
-select pg_temp.expect_fail($q$select public.accept_exchange_offer((select id from t_off), 110, 10, 11)$q$, 'SR golfer takes a Pine offer');
+-- the offer's real terms, so the only reason it can fail is the club boundary
+select pg_temp.expect_fail($q$select public.accept_exchange_offer(o.id, o.odds, o.stake, o.taker_risk) from t_off o$q$, 'SR golfer takes a Pine offer');
 select pg_temp.check((select count(*) from public.exchange_match_status(array(select bet_id from t_off))) = 0, 'no Pine match status for SR golfer');
 
 -- ---------------- new-member alerts go to the new golfer's own club admins
