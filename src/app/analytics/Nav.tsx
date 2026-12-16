@@ -6,7 +6,7 @@ import { RANGES } from "@/lib/analytics/period";
 
 const TABS = [
   ["/analytics", "Overview"], ["/analytics/intelligence", "Product Intelligence"], ["/analytics/features", "Feature usage"], ["/analytics/journeys", "Journeys"], ["/analytics/retention", "Retention"],
-  ["/analytics/health", "Product health"], ["/analytics/clubs", "Clubs"], ["/analytics/users", "User explorer"], ["/analytics/insights", "Insights"],
+  ["/analytics/health", "Product health"], ["/analytics/clubs", "Clubs"], ["/analytics/users", "User explorer"], ["/analytics/insights", "Insights"], ["/analytics/personalization", "Personalization"],
   ["/analytics/quality", "Data quality"], ["/analytics/manage", "Manage"],
 ] as const;
 
