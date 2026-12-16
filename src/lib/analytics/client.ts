@@ -5,6 +5,7 @@
  *   analytics.featureUsed(f, a)     a meaningful tap that saves nothing
  *   analytics.error(...)            an app error (grouped, nothing personal)
  *   analytics.setClub(id)           the club being shown (the server checks membership)
+ *   analytics.setEntry(entry)       how the next screen is being reached (tab bar, homepage card, push alert)
  *   analytics.reset()               sign-out: deliver what's queued, start a fresh session
  * Identity is never sent: the server reads the sign-in. Nothing here can throw into the app or slow it down:
  * every public method swallows its own errors, and sending happens in the background.
@@ -13,6 +14,7 @@ import { type ClientEventName, type ClientEvents, screenNameFor } from "./regist
 import { type QueuedEvent, acknowledge, backoffMs, cleanProps, enqueue, nextBatch } from "./queue";
 import { type SessionState, activeIncrement, nextSession } from "./session";
 import { type Attribution, attributionProps, sameTouch, stillValid, touchFrom } from "./attribution";
+import { type Entry, type PendingEntry, isEntry, resolveEntry } from "./entry";
 
 const Q_KEY = "mg_aq";
 const S_KEY = "mg_as";
@@ -49,6 +51,9 @@ class Analytics {
   private heldOffline = 0;
   private started = false;
   private listeners: Listener[] = [];
+  private pendingEntry: PendingEntry | null = null;
+  private screenEntry: Entry | null = null;
+  private hadScreen = false;
 
   /** Called once by <AnalyticsProvider>. */
   start() {
@@ -80,6 +85,11 @@ class Analytics {
   }
 
   setClub(id: string | null) { this.clubId = id; }
+
+  /** The next screen opened within a few seconds was reached this way. Unknown values are ignored. */
+  setEntry(entry: string) {
+    try { if (isEntry(entry)) this.pendingEntry = { entry, at: Date.now() }; } catch { /* never throws */ }
+  }
 
   /** Where this visitor last came from (another site or a tagged link), if within 30 days. For enquiry forms. */
   attribution(): Omit<Attribution, "at"> | null {
@@ -129,17 +139,24 @@ class Analytics {
       const previous = this.screenName;
       this.screenName = name;
       const now = Date.now();
+      const entry = resolveEntry(this.pendingEntry, now, !this.hadScreen);
+      this.pendingEntry = null;
+      this.hadScreen = true;
+      this.screenEntry = entry;
       const { session, isNew } = nextSession(this.session, now, uuid);
       this.session = session;
       save(S_KEY, session);
       if (isNew) this.push({ event_id: uuid(), event_name: "session_started", event_ts: new Date(now).toISOString(), screen_name: name, props: { entry: name } });
       const game = pathname.match(/\/games\/([0-9a-f-]{36})/)?.[1];
       this.push({ event_id: uuid(), event_name: "screen_viewed", event_ts: new Date(now).toISOString(), screen_name: name,
-        previous_screen: isNew ? undefined : previous ?? undefined, game_id: game, connection_state: navigator.onLine ? "online" : "offline" });
+        previous_screen: isNew ? undefined : previous ?? undefined, game_id: game, connection_state: navigator.onLine ? "online" : "offline",
+        props: { entry } });
     } catch { /* never throws */ }
   }
 
-  featureUsed(feature: string, action: string) { this.track("feature_used", { feature, action }); }
+  featureUsed(feature: string, action: string) {
+    this.track("feature_used", this.screenEntry ? { feature, action, entry: this.screenEntry } : { feature, action });
+  }
 
   error(kind: ClientEvents["application_error"]["kind"], message: string) {
     this.track("application_error", { kind, message });

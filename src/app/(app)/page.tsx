@@ -30,7 +30,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const needsProfile = profile.handicap_index == null || !profile.first_name;
 
   return (
-    <div className="space-y-4">
+    // data-entry: screens opened from a homepage card are recorded as reached from the homepage (analytics/entry.ts)
+    <div className="space-y-4" data-entry="home_default">
       <p className="text-slate">Hi {profile.first_name || "there"}.</p>
 
       {needsProfile && (

@@ -47,8 +47,11 @@ export function AnalyticsProvider() {
           if (last.n === 4) analytics.track("repeated_interaction_detected", { target });
         } else last = { target, at: now, n: 1 };
       };
-      // <button data-analytics="live_leaderboard:tab_net"> records a feature tap
+      // <button data-analytics="live_leaderboard:tab_net"> records a feature tap;
+      // <nav data-entry="tab_bar"> marks how the next screen is reached (see lib/analytics/entry.ts)
       const onClick = (e: MouseEvent) => {
+        const via = (e.target as Element | null)?.closest("[data-entry]")?.getAttribute("data-entry");
+        if (via) analytics.setEntry(via);
         const el = (e.target as Element | null)?.closest("[data-analytics]");
         const v = el?.getAttribute("data-analytics");
         if (v && v.includes(":")) { const [f, a] = v.split(":"); analytics.featureUsed(f, a); }

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { analytics } from "@/lib/analytics/client";
 
 /** Opens the screen an alert points to (the service worker can't navigate iPhone home-screen apps itself). */
 export function AlertNavigator() {
@@ -14,6 +15,7 @@ export function AlertNavigator() {
     const onMessage = (e: MessageEvent) => {
       const d = e.data as { type?: string; path?: string };
       if (d?.type === "navigate" && d.path?.startsWith("/")) {
+        analytics.setEntry("push");
         router.push(d.path);
         sw.controller?.postMessage({ type: "nav-done" });
       }

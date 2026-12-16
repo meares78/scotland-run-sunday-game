@@ -18,7 +18,7 @@ export function BottomNav({ bets = true }: { bets?: boolean }) {
   const path = usePathname();
   const items = ITEMS.filter((i) => i.feature !== "bets" || bets);
   return (
-    <nav aria-label="Main" className="z-40 shrink-0 border-t border-line bg-paper/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Main" data-entry="tab_bar" className="z-40 shrink-0 border-t border-line bg-paper/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
       <ul className={`mx-auto grid max-w-xl ${items.length === 6 ? "grid-cols-6" : "grid-cols-5"}`}>
         {items.map(({ href, label, icon: Icon, also }) => {
           const active = href === "/" ? path === "/" : [href, ...(also ?? [])].some((h) => path.startsWith(h));

@@ -1,4 +1,5 @@
 import { hostOf, isApex } from "@/lib/hosts";
+import type { Entry } from "./entry";
 /**
  * The app's analytics vocabulary. Every event the app sends is listed here with its properties, and the database
  * keeps the same list (analytics.event_registry) and refuses anything else. Business outcomes (sign-ups, saved
@@ -7,9 +8,11 @@ import { hostOf, isApex } from "@/lib/hosts";
  */
 export type ClientEvents = {
   session_started: { entry: string };
-  screen_viewed: Record<string, never>;
+  /** `entry`: how the golfer reached the screen (see entry.ts). */
+  screen_viewed: { entry?: Entry };
   screen_engagement: { active_ms: number };
-  feature_used: { feature: string; action: string };
+  /** `entry`: how the golfer reached the screen the feature was used on. */
+  feature_used: { feature: string; action: string; entry?: Entry };
   login_succeeded: Record<string, never>;
   login_failed: { reason: "invalid_credentials" | "unconfirmed" | "other" };
   application_loaded: { load_ms: number; ttfb_ms?: number };
