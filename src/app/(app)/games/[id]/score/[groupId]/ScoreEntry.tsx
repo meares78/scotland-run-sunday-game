@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { formatHandicap } from "@/engine/handicap";
 import type { Hole } from "@/engine/competition";
 import { saveScores, submitGroupCards, type ScoreWrite } from "../../../../gameActions";
@@ -38,6 +38,16 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const mutationIds = useRef<Record<string, string>>({});
+
+  // keep the current hole's button in view in the hole strip as you move from hole to hole
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = strip.current;
+    const btn = nav?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!nav || !btn) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior: reduce ? "auto" : "smooth" });
+  }, [pos]);
 
   const holeNo = order[pos];
   const hole = holes[holeNo - 1];
@@ -142,7 +152,7 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
           <b>{p.name} flagged their card:</b> “{p.disputeNote}”. Fix the hole below, then submit the cards again.
         </p>
       ))}
-      <nav aria-label="Holes" className="-mx-4 overflow-x-auto px-4">
+      <nav ref={strip} aria-label="Holes" className="relative -mx-4 overflow-x-auto px-4">
         <ol className="flex gap-1.5">
           {order.map((h, i) => (
             <li key={h}>
