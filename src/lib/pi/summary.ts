@@ -7,7 +7,7 @@ export interface ReportData {
   period: { from: string; to: string; label: string; holidays: string[] };
   quality: { verdict: "ok" | "limited" | "unreliable"; reasons: string[] };
   scorecard: Scorecard & { registrations: number; registrations_prev: number; weekly_trend: { week: string; k: Record<string, number | null> }[] };
-  games: { scheduled: number; completed: number; cancelled: number; with_signups: number; median_hours_to_final: number | null };
+  games: { scheduled: number; completed: number; cancelled: number; with_signups: number; median_hours_to_final: number | null; hours_to_final_unavailable?: number };
   health: { week: Record<string, number | null>; previous: Record<string, number | null> };
   off_season: boolean;
   min_sample: number;
@@ -23,6 +23,20 @@ export const SCORECARD: { key: string; label: string; unit?: string; lowerIsBett
   { key: "completion_rate", label: "Game completion rate", unit: "%", sample: "games" },
   { key: "retention_4w", label: "Four-week retention", unit: "%", sample: "people" },
 ];
+
+/**
+ * "Hours to final": from the start of play (first hole score saved, else the earliest published tee time in the club's
+ * time zone) to results made official. Reports built before PI-2026-002 measured from midnight after the game date and
+ * can hold negative numbers: those, and a missing start, read "not available" rather than a negative time.
+ */
+export function finalTimingText(g: ReportData["games"]): string {
+  if (!g.completed) return "";
+  const h = g.median_hours_to_final;
+  if (h == null || !Number.isFinite(h) || h < 0) return "time to final results: not available";
+  const shown = h < 1 ? `${Math.round(h * 60)} min` : `${Math.round(h * 10) / 10}h`;
+  const missing = g.hours_to_final_unavailable ? ` (${g.hours_to_final_unavailable} game(s) with no start time left out)` : "";
+  return `results final ${shown} after play began (median)${missing}`;
+}
 
 export function changeOf(cur: number | null | undefined, prev: number | null | undefined, pct: boolean) {
   if (cur == null || prev == null) return { abs: null, rel: null };

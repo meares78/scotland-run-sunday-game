@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainSummary, type ReportData } from "./summary";
+import { finalTimingText, plainSummary, type ReportData } from "./summary";
 
 const base = (): ReportData => ({
   period: { from: "2027-02-01", to: "2027-02-07", label: "Feb 01 – Feb 07, 2027", holidays: [] },
@@ -34,4 +34,22 @@ describe("plain weekly summary", () => {
     expect(s.goodWeek).toMatch(/quiet week/);
     expect(s.lines.filter((l) => l.tone === "info").length).toBeGreaterThanOrEqual(2);
   });
+});
+
+describe("hours to final results (PI-2026-002)", () => {
+  const g = (h: number | null, extra: Partial<ReportData["games"]> = {}): ReportData["games"] =>
+    ({ scheduled: 1, completed: 1, cancelled: 0, with_signups: 1, median_hours_to_final: h, ...extra });
+  it("a game finalized the same afternoon it teed off reads as a positive time after play began", () => {
+    // first tee 8:00 AM New York, results official 12:40 PM the same day = 4.67h
+    expect(finalTimingText(g(4.67))).toBe("results final 4.7h after play began (median)");
+  });
+  it("under an hour is shown in minutes", () => expect(finalTimingText(g(0.25))).toBe("results final 15 min after play began (median)"));
+  it("a missing start time reads not available, never a number", () => expect(finalTimingText(g(null))).toBe("time to final results: not available"));
+  it("an old report's negative value is never shown", () => {
+    expect(finalTimingText(g(-4.47))).toBe("time to final results: not available");
+    expect(finalTimingText(g(-4.47))).not.toMatch(/-/);
+  });
+  it("says how many games had no start time", () =>
+    expect(finalTimingText(g(3, { completed: 2, hours_to_final_unavailable: 1 }))).toBe("results final 3h after play began (median) (1 game(s) with no start time left out)"));
+  it("no completed games: nothing to say", () => expect(finalTimingText(g(null, { completed: 0 }))).toBe(""));
 });
