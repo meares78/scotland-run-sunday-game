@@ -245,7 +245,7 @@ declare v_uid uuid := (select auth.uid());
 begin
   if not private.is_platform_owner() then raise exception 'Only the platform owner can do this'; end if;
   if p ? 'app_enabled' then
-    update personalization.settings set app_enabled = (p ->> 'app_enabled')::boolean, updated_at = now();
+    update personalization.settings set app_enabled = (p ->> 'app_enabled')::boolean, updated_at = now() where only_row;   -- Supabase refuses an UPDATE without WHERE from the API
     insert into public.audit_log (table_name, row_pk, action, new_row, reason, actor)
     values ('personalization.settings', 'app', 'update', jsonb_build_object('app_enabled', (p ->> 'app_enabled')::boolean), 'Personalization switched', v_uid);
   end if;
