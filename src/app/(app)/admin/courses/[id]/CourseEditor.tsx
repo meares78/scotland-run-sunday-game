@@ -144,7 +144,7 @@ export function CourseEditor({ versionId, initial }: { versionId: string; initia
                         </label>
                       ))}
                     </div>
-                    <button type="button" className="text-sm text-slate underline" onClick={() => setTee(i, { si: [] })}>Use the course's row instead</button>
+                    <button type="button" className="text-sm text-slate underline" onClick={() => setTee(i, { si: [] })}>Use the course&apos;s row instead</button>
                   </>
                 )}
               </div>
