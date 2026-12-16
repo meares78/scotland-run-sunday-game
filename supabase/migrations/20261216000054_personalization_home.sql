@@ -113,7 +113,7 @@ begin
                    from personalization.registry r where r.active and p_surface = any (r.surfaces)),
     'last', case when v_enabled then (
        select jsonb_build_object('decision_id', d.decision_id, 'signature', d.context ->> 'signature', 'order', d.context -> 'order',
-                                 'since', d.context ->> 'since',
+                                 'since', d.context ->> 'since', 'selected', d.selected,
                                  'config_version', d.config_version, 'created_at', d.created_at)
          from personalization.decisions d
         where d.club_id = p_club and d.user_id = v_uid and d.surface = p_surface and not d.simulated and d.expires_at > now()

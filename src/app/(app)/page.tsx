@@ -1,5 +1,6 @@
-import { getUnits } from "@/lib/club";
+import { getUnits, hasFeature, type ClubFeature } from "@/lib/club";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { getLatestResults, getSeries, getUpcomingGames, getViewer, type GameSummary } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
@@ -11,11 +12,15 @@ import { AlertPrompt } from "@/components/AlertPrompt";
 import { getActiveGameIds, getCardsToSign, getDemoGame } from "@/lib/gameDay";
 import { getBetsWaitingOnMe, getMyBetTotal } from "@/lib/bets";
 import { mainSeries } from "@/lib/club";
+import { homeDecision } from "@/apps/member-game/adaptive/home";
+import { CARD_TASKS } from "@/apps/member-game/adaptive/context";
+import { layout } from "@/platform/adaptive/engine";
+import { FallbackReporter, HomeTracker } from "@/components/adaptive/HomeTracker";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const u = await getUnits();
   const { day } = await searchParams;
-  const [{ profile, isAdmin, userId, club }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
+  const [{ profile, isAdmin, userId, club, supabase }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
   ]);
   if (series.length === 0) return <NewClub clubName={club.name} isAdmin={isAdmin} firstName={profile.first_name} />;
@@ -29,19 +34,25 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const liveReal = active.filter((g) => !g.is_demo);
   const needsProfile = profile.handicap_index == null || !profile.first_name;
 
-  return (
-    // data-entry: screens opened from a homepage card are recorded as reached from the homepage (analytics/entry.ts)
-    <div className="space-y-4" data-entry="home_default">
-      <p className="text-slate">Hi {profile.first_name || "there"}.</p>
+  // Adaptive homepage: personalized when switched on for this golfer; otherwise (or on any error) the standard one.
+  const hd = await homeDecision({
+    supabase, userId, clubId: club.id, timeZone: club.timeZone, isAdmin, profileIncomplete: needsProfile,
+    betOffersWaiting: offers.length, cardsToSign: toSign.length, activeGames: active,
+    testGame: demo ? { id: demo.id, mine: demo.mine } : null,
+    nextGame: next ? { id: next.id, game_date: next.game_date, registrationOpen: next.registrationOpen, registration_closes_at: next.registration_closes_at, myStatus: next.myStatus } : null,
+    registeredUpcoming: games.filter((g) => g.myStatus === "registered").length,
+    clubFeature: (k) => hasFeature(club, k as ClubFeature),
+  });
 
-      {needsProfile && (
+  // Each homepage block, by its registry key. The standard homepage uses them in today's order, unchanged.
+  const blocks: Record<string, () => ReactNode> = {
+    complete_profile: () => needsProfile && (
         <Link href="/profile" className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
           <span className="font-semibold text-forest-950">Add your name and Handicap Index</span>
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
-      )}
-
-      {offers.map((b) => (
+      ),
+    bet_offer: () => offers.map((b) => (
         <Link key={b.id} href={`/bets/${b.id}`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
           <span>
             <span className="block font-display text-xl text-forest-950">{b.vegas ? `🎲 ${b.fromName} wants a Vegas bet` : b.team ? `👥 ${b.fromName} wants a 2v2 bet` : `🤝 ${b.fromName} wants a bet`}</span>
@@ -50,9 +61,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </span>
           <span aria-hidden className="text-2xl text-gold-600">→</span>
         </Link>
-      ))}
-
-      {toSign.map((c) => (
+      )),
+    sign_card: () => toSign.map((c) => (
         <Link key={c.gameId} href={`/games/${c.gameId}/card`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
           <span>
             <span className="block font-display text-xl text-forest-950">✍ Sign your scorecard</span>
@@ -60,16 +70,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </span>
           <span aria-hidden className="text-2xl text-gold-600">→</span>
         </Link>
-      ))}
-
-      {liveReal.length > 0 && (
+      )),
+    game_day_live: () => liveReal.length > 0 && (
         <Link href="/live" className="card flex items-center justify-between border-forest-700 bg-forest-800 p-4 text-white">
           <span><span className="block font-display text-xl">Game day is on</span><span className="text-sm text-forest-100">Groups, scoring and the live leaderboard</span></span>
           <span aria-hidden className="text-2xl text-gold-500">→</span>
         </Link>
-      )}
-
-      {demo && (demo.mine || isAdmin) && (
+      ),
+    test_game: () => demo && (demo.mine || isAdmin) && (
         <Link href={isAdmin ? `/games/${demo.id}/manage` : `/live?game=${demo.id}`} className="card flex items-center justify-between border-dashed border-gold-500 p-4">
           <span>
             <span className="block font-semibold text-forest-950">🧪 Test game</span>
@@ -77,11 +85,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </span>
           <span aria-hidden className="text-xl text-gold-600">→</span>
         </Link>
-      )}
-
-      {/* the demo account is shared: alerts would reach whoever turned them on last */}
-      {!club.isDemo && <AlertPrompt />}
-
+      ),
+    // the demo account is shared: alerts would reach whoever turned them on last
+    alerts_prompt: () => !club.isDemo && <AlertPrompt />,
+    next_game: () => (
+      <>
       <DayPicker
         selected={current.id}
         days={series.map((s) => {
@@ -110,19 +118,119 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </Link>
       )}
       <HomeGameButton seriesId={current.id} short={current.short_name} isHome={current.id === home.id} />
-
-      <section className="grid grid-cols-2 gap-3">
+      </>
+    ),
+    my_upcoming: () => (
         <Link href="/games" className="card p-4">
           <p className="eyebrow">Upcoming</p>
           <p className="mt-1 font-semibold">{games.filter((g) => g.myStatus === "registered").length} games signed up</p>
         </Link>
+      ),
+    bets_tile: () => (
         <Link href={betTotal.count ? "/my-game#bets" : "/bets"} className="card p-4">
           <p className="eyebrow">Bets</p>
           <p className="mt-1 font-semibold">{betTotal.count ? `${u.signed(betTotal.cents)} all-time` : "Make a bet"}</p>
         </Link>
-      </section>
+      ),
+    // ---- shown only on the personalized homepage
+    enter_scores: () => hd.personalized && hd.ctx.keeperGroup && (
+        <Link href={`/games/${hd.ctx.keeperGroup.gameId}/score/${hd.ctx.keeperGroup.groupId}`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
+          <span>
+            <span className="block font-display text-xl text-forest-950">✎ Enter scores</span>
+            <span className="text-sm text-forest-900">You&apos;re keeping score for {hd.ctx.keeperGroup.name}</span>
+          </span>
+          <span aria-hidden className="text-2xl text-gold-600">→</span>
+        </Link>
+      ),
+    organizer_duty: () => hd.personalized && hd.ctx.duty && (
+        <Link href={`/games/${hd.ctx.duty.gameId}/manage`} className="card flex items-center justify-between border-gold-500 bg-gold-100 p-4">
+          <span>
+            <span className="block font-display text-xl text-forest-950">{hd.ctx.duty.job === "finalize" ? "🏁 Results are ready to finalize" : "📋 Groups to publish"}</span>
+            <span className="text-sm text-forest-900">{hd.ctx.duty.job === "finalize" ? "Check the results and make them official" : "Today's field is set: make the groups and publish them"} · {formatGameDate(hd.ctx.duty.game_date)}</span>
+          </span>
+          <span aria-hidden className="text-2xl text-gold-600">→</span>
+        </Link>
+      ),
+    my_tee_time: () => hd.personalized && hd.facts.myGroup && (
+        <Link href={hd.facts.myGroup.game_date === todayEastern(club.timeZone) ? "/live" : `/games/${hd.facts.myGroup.gameId}`} className="card flex items-center justify-between gap-3 p-4">
+          <span className="min-w-0">
+            <span className="eyebrow block">Your group · {formatGameDate(hd.facts.myGroup.game_date)}</span>
+            <span className="block font-semibold text-forest-900">⛳ {hd.facts.myGroup.name}{hd.facts.myGroup.teeTime ? ` · ${teeTime(hd.facts.myGroup.teeTime)}` : ""}</span>
+            {hd.facts.myGroup.startHole !== 1 && <span className="block text-sm text-slate">Starting on hole {hd.facts.myGroup.startHole}</span>}
+          </span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
+      ),
+    manage_game: () => (
+        <Link href="/organize" className="card flex items-center justify-between gap-3 p-4">
+          <span><span className="block font-semibold text-forest-900">🗂 Manage games</span><span className="block text-sm text-slate">Fields, groups, scoring and results</span></span>
+          <span aria-hidden className="text-xl text-slate">→</span>
+        </Link>
+      ),
+    season_standings: () => (
+        <Link href="/season" className="card p-4">
+          <p className="eyebrow">Season</p>
+          <p className="mt-1 font-semibold">Standings</p>
+        </Link>
+      ),
+    my_stats: () => (
+        <Link href="/my-game" className="card p-4">
+          <p className="eyebrow">My Game</p>
+          <p className="mt-1 font-semibold">Your rounds and stats</p>
+        </Link>
+      ),
+  };
+
+  if (!hd.personalized) {
+    return (
+      // data-entry: screens opened from a homepage card are recorded as reached from the homepage (analytics/entry.ts)
+      <div className="space-y-4" data-entry="home_default">
+        <p className="text-slate">Hi {profile.first_name || "there"}.</p>
+
+        {blocks.complete_profile()}
+        {blocks.bet_offer()}
+        {blocks.sign_card()}
+        {blocks.game_day_live()}
+        {blocks.test_game()}
+        {blocks.alerts_prompt()}
+        {blocks.next_game()}
+
+        <section className="grid grid-cols-2 gap-3">
+          {blocks.my_upcoming()}
+          {blocks.bets_tile()}
+        </section>
+        {hd.reason === "user_off" && (
+          <Link href="/customize" className="block text-center text-sm text-slate underline">Personalized homepage is off · change</Link>
+        )}
+        {(hd.reason === "user_off" || hd.reason === "engine_error" || hd.reason === "timeout") && <FallbackReporter reason={hd.reason} />}
+      </div>
+    );
+  }
+
+  // Personalized: the decided order. Obligations first, then pins, the golfer's own order, then ranked by context.
+  const d = hd.decision;
+  const wrap = (it: (typeof d.items)[number]) => (
+    // empty:hidden: a block that decides not to render (e.g. alerts already on) leaves no gap
+    <div key={it.key} data-pz={it.key} data-pz-pos={it.position} data-pz-task={CARD_TASKS[it.key]} data-entry="home_personalized" className="space-y-4 empty:hidden">
+      {blocks[it.key]?.()}
     </div>
   );
+  return (
+    <div className="space-y-4" data-entry="home_default">
+      <p className="text-slate">Hi {profile.first_name || "there"}.</p>
+      {layout(d.items).map((g) => Array.isArray(g)
+        ? <section key={g.map((x) => x.key).join("+")} className="grid grid-cols-2 gap-3">{g.map(wrap)}</section>
+        : wrap(g))}
+      <Link href="/customize" className="block text-center text-sm text-slate underline">Customize your homepage</Link>
+      <HomeTracker decisionId={d.decisionId} configVersion={d.configVersion} />
+    </div>
+  );
+}
+
+/** "10:30:00" -> "10:30 AM" (a tee time is a wall-clock time at the club; no time zone shifting). */
+function teeTime(t: string): string {
+  const [h, m] = t.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 function GameCard({ game, timeZone, short, options, usual, canManage }: { game: GameSummary; timeZone: string; short: string; options: FormatOption[]; usual: string | null; canManage: boolean }) {

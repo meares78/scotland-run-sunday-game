@@ -25,7 +25,8 @@ export interface PersonalizationState {
   prefs: Preferences;
   config: { version: number; config: DecisionConfig & Partial<ContextSettings> } | null;
   registry: RegistryEntry[];
-  last: { decision_id: string; signature: string | null; order: string[]; config_version: number | null; created_at: string; since: string | null } | null;
+  last: { decision_id: string; signature: string | null; order: string[]; config_version: number | null; created_at: string; since: string | null;
+    selected?: { key: string; position: number; band: string; score: number; reasons: string[] }[] } | null;
 }
 
 export type HomeDecision =

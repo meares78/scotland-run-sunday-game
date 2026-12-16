@@ -3,13 +3,14 @@ import { getViewer } from "@/lib/data";
 import { signOut } from "@/app/(auth)/actions";
 import { getMyClubs, hasFeature } from "@/lib/club";
 import { switchClub } from "@/app/(app)/platform/actions";
+import { getState } from "@/apps/member-game/adaptive/home";
 
 export const metadata = { title: "More" };
 
 export default async function MorePage() {
   const { isAdmin, club, supabase, userId } = await getViewer();
-  const [clubs, { data: owner }] = await Promise.all([
-    getMyClubs(), supabase.from("platform_owners").select("user_id").eq("user_id", userId).maybeSingle(),
+  const [clubs, { data: owner }, pz] = await Promise.all([
+    getMyClubs(), supabase.from("platform_owners").select("user_id").eq("user_id", userId).maybeSingle(), getState(supabase, club.id),
   ]);
   const links = [
     { href: "/profile", label: "Profile", ready: true },
@@ -18,6 +19,7 @@ export default async function MorePage() {
     { href: "/my-game", label: "Game History", ready: true },
     ...(hasFeature(club, "season") ? [{ href: "/season", label: "Season Leaderboard", ready: true }] : []),
     { href: "/notifications", label: "Notifications", ready: true },
+    ...(pz?.available ? [{ href: "/customize", label: "Your Homepage", ready: true }] : []),
     { href: "/organize", label: "Organizer Dashboard", ready: true },
     ...(isAdmin ? [{ href: "/admin", label: "Administration", ready: true }] : []),
     ...(owner ? [{ href: "/platform", label: "Platform: all clubs", ready: true }] : []),

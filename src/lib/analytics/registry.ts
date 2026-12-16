@@ -75,6 +75,7 @@ const SCREENS: [RegExp, string][] = [
   [/^\/organize$/, "organize"],
   [/^\/notifications$/, "notifications"],
   [/^\/profile$/, "profile"],
+  [/^\/customize$/, "home_customize"],
   [/^\/more$/, "more"],
   [/^\/admin$/, "admin"],
   [/^\/admin\/club$/, "admin_club"],
