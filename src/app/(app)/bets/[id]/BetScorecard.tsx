@@ -8,9 +8,9 @@ export function BetScorecard({ holes, aName, bName, net, leo }: { holes: BetHole
   const status = (lead: number | null) => (lead == null ? "" : lead === 0 ? "AS" : lead > 0 ? `${ai}${lead}` : `${bi}${-lead}`);
   const nines = [holes.filter((h) => h.number <= 9), holes.filter((h) => h.number >= 10)];
 
-  const scoreCell = (gross: number | null, strokes: number, won: boolean, par: number) => (
-    <td className={`px-0.5 py-1.5 text-center ${won ? "bg-forest-700 font-bold text-white" : gross != null && gross < par ? "text-birdie" : ""}`}>
-      {gross ?? "–"}
+  const scoreCell = (gross: number | null, strokes: number, won: boolean, par: number, x = false) => (
+    <td className={`px-0.5 py-1.5 text-center ${won ? "bg-forest-700 font-bold text-white" : x ? "font-bold text-bogey" : gross != null && gross < par ? "text-birdie" : ""}`}>
+      {x ? "X" : gross ?? "–"}
       {strokes > 0 && <sup className={`text-[8px] ${won ? "text-gold-100" : "text-forest-700"}`}>{"●".repeat(strokes)}</sup>}
     </td>
   );
@@ -38,11 +38,11 @@ export function BetScorecard({ holes, aName, bName, net, leo }: { holes: BetHole
               </tr>
               <tr className="border-t border-line">
                 <td className="truncate py-1.5 pl-3 font-semibold">{aName}</td>
-                {nine.map((h) => <Fragment key={h.number}>{scoreCell(h.aGross, h.aStrokes, h.winner === "a", h.par)}</Fragment>)}
+                {nine.map((h) => <Fragment key={h.number}>{scoreCell(h.aGross, h.aStrokes, h.winner === "a", h.par, h.aX)}</Fragment>)}
               </tr>
               <tr className="border-t border-line">
                 <td className="truncate py-1.5 pl-3 font-semibold">{bName}</td>
-                {nine.map((h) => <Fragment key={h.number}>{scoreCell(h.bGross, h.bStrokes, h.winner === "b", h.par)}</Fragment>)}
+                {nine.map((h) => <Fragment key={h.number}>{scoreCell(h.bGross, h.bStrokes, h.winner === "b", h.par, h.bX)}</Fragment>)}
               </tr>
               {leo !== "leo18" && (
               <tr className="border-t border-line text-xs">
@@ -61,7 +61,7 @@ export function BetScorecard({ holes, aName, bName, net, leo }: { holes: BetHole
         </div>
       ))}
       <p className="border-t border-line px-4 py-2 text-xs text-slate">
-        Green = won the hole{net ? " (net of strokes)" : ""}. {leo === "leo18" ? "The 18 row shows who's up in the match being played, starting again at each new match" : <>{leo === "leo" ? "Nine rows" : "Match rows"} show who&apos;s up after each hole</>}: {ai}1 = {aName} 1 up, {bi}2 = {bName} 2 up, AS = all square.
+        Green = won the hole{net ? " (net of strokes)" : ""}. X = picked up (loses the hole). {leo === "leo18" ? "The 18 row shows who's up in the match being played, starting again at each new match" : <>{leo === "leo" ? "Nine rows" : "Match rows"} show who&apos;s up after each hole</>}: {ai}1 = {aName} 1 up, {bi}2 = {bName} 2 up, AS = all square.
         A blank means that match was already decided.
       </p>
     </section>

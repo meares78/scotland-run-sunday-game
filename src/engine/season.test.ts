@@ -32,6 +32,10 @@ describe("season leaderboard", () => {
   it("a DNF pays the entry but doesn't count as a finished round", () => {
     expect(rows.find((r) => r.id === "dee")).toMatchObject({ rounds: 0, entryCents: 2000, netCents: -2000, avgNetToPar: null });
   });
+  it("a round with an X keeps its skins but isn't a finished round", () => {
+    const rs = buildSeason([game([line("ed", { pickedUp: [7], netToPar: -9, skinHoles: [3] })])]);
+    expect(rs[0]).toMatchObject({ rounds: 0, skins: 1, avgNetToPar: null });
+  });
   it("equal totals share a rank", () => {
     const t = buildSeason([game([line("x", { totalWinningsCents: 1000, netResultCents: -1000 }), line("y", { totalWinningsCents: 1000, netResultCents: -1000 })])]);
     expect(t.map((r) => [r.rank, r.tied])).toEqual([[1, true], [1, true]]);

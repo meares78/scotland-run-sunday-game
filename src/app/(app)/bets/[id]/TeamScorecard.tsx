@@ -12,12 +12,13 @@ export function TeamScorecard({ holes, names, aName, bName, net, leo }: { holes:
 
   const cell = (h: TeamBetHole, p: number) => {
     const g = h.gross[p];
+    const x = Boolean(h.x?.[p]);
     const side = p < 2 ? "a" : "b";
     const counted = h.counted[p];
     const won = counted && h.winner === side;
     return (
       <td key={h.number} className={`px-0.5 py-1.5 text-center ${won ? "bg-forest-700 font-bold text-white" : counted ? "font-bold underline decoration-2 underline-offset-2" : "text-slate"} ${!won && g != null && g < h.par ? "!text-birdie" : ""}`}>
-        {g ?? "–"}
+        {x ? "X" : g ?? "–"}
         {h.strokes[p] > 0 && <sup className={`text-[8px] ${won ? "text-gold-100" : "text-forest-700"}`}>{"●".repeat(h.strokes[p])}</sup>}
       </td>
     );
@@ -80,7 +81,7 @@ export function TeamScorecard({ holes, names, aName, bName, net, leo }: { holes:
         </div>
       ))}
       <p className="border-t border-line px-4 py-2 text-xs text-slate">
-        Underlined = the ball that counted for that team{net ? " (net of strokes)" : ""}; green = that ball won the hole. Match rows show who&apos;s up:
+        X = picked up. Underlined = the ball that counted for that team{net ? " (net of strokes)" : ""}; green = that ball won the hole. Match rows show who&apos;s up:
         A1 = {aName} 1 up, B2 = {bName} 2 up, AS = all square. A blank means that match was already decided.
       </p>
     </section>

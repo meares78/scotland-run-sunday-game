@@ -12,6 +12,11 @@
  *    their completed holes still count for skins and twos.
  *  - Whole-dollar payouts, largest-remainder rounding.
  *
+ * Picking up (Dec 16, 2026): a golfer can take an X on a hole instead of finishing it (gross null, x true).
+ * Any X = out of low net and low gross (shown as DNF); their other holes still count for skins and twos, and
+ * the X hole is simply not theirs. Stableford: an X scores 0 points and the golfer stays in. Better ball: the
+ * partners' balls count on that hole; a team that can't count enough balls on a hole can't finish.
+ *
  * Formats (Dec 8, 2026): the main pot can be low net (default), Stableford (net or gross) or 2-/4-man
  * better ball (net or gross, N balls count per hole). A low gross pot can sit beside low net; a golfer paid
  * in both keeps the bigger payout and the other place goes to the next golfer. Skins and twos are optional
@@ -36,8 +41,10 @@ export interface Participant {
   status: ParticipantStatus;
   /** Signed: plus handicap negative. Frozen snapshot for this game. */
   playingHandicap: number;
-  /** Gross score per hole, index 0 = hole 1. null = not yet entered / not played. */
+  /** Gross score per hole, index 0 = hole 1. null = not yet entered / not played, or picked up (see x). */
   gross: (number | null)[];
+  /** Picked up (X) per hole, index 0 = hole 1. Missing = none. */
+  x?: boolean[];
   /** Team key for better-ball formats (golfers with the same key are a team). */
   team?: string | null;
   /** Hole handicaps for this golfer's tees, index 0 = hole 1, when their tees have their own row. Else the holes' row. */
@@ -102,6 +109,8 @@ export interface PlayerLine {
   net: (number | null)[];
   holesPlayed: number;
   complete: boolean;
+  /** Holes picked up (X). Any X = DNF for low net and low gross. Missing on results stored before Dec 16, 2026. */
+  pickedUp?: number[];
   grossTotal: number; // over holes played
   netTotal: number;
   grossToPar: number; // over holes played
@@ -219,9 +228,10 @@ export function computeCompetition(
       netTotal += net[i]!;
       parPlayed += holes[i].par;
     });
+    const pickedUp = holes.filter((_, i) => p.x?.[i] && p.gross[i] == null).map((h) => h.number);
     return {
       id: p.id, name: p.name, status: p.status, playingHandicap: p.playingHandicap,
-      strokes, net, holesPlayed, complete: holesPlayed === H,
+      strokes, net, holesPlayed, complete: holesPlayed + pickedUp.length === H, pickedUp,
       grossTotal, netTotal, grossToPar: grossTotal - parPlayed, netToPar: netTotal - parPlayed,
       position: null, tied: false, lowNetCents: 0, skinHoles: [], skinsCents: 0,
       twoHoles: [], twosCents: 0, totalWinningsCents: 0,
@@ -246,7 +256,10 @@ export function computeCompetition(
 
   // ---- skins ----
   const skins: SkinHole[] = !skinsOn ? [] : holes.map((hole, i) => {
-    const expected = lines.filter((l) => l.status === "active" || participants.find((p) => p.id === l.id)!.gross[i] != null);
+    const expected = lines.filter((l) => {
+      const p = participants.find((q) => q.id === l.id)!;
+      return p.gross[i] != null || (l.status === "active" && !p.x?.[i]);
+    });
     const scored = lines
       .map((l) => ({ l, g: participants.find((p) => p.id === l.id)!.gross[i] }))
       .filter((x) => x.g != null)
@@ -322,7 +335,8 @@ export function computeCompetition(
         .map((t) => ({ id: t.id, name: t.name, key: isFinal ? t.total : t.toPar }));
     } else {
       const key = (l: PlayerLine) => (format.kind === "stableford" ? -(l.points ?? 0) : isFinal ? l.netTotal : l.netToPar);
-      mainEntrants = active.filter((l) => l.holesPlayed > 0).map((l) => ({ id: l.id, name: l.name, key: key(l) }));
+      // an X knocks a golfer out of low net (not Stableford: an X there is 0 points)
+      mainEntrants = active.filter((l) => l.holesPlayed > 0 && (format.kind === "stableford" || !l.pickedUp?.length)).map((l) => ({ id: l.id, name: l.name, key: key(l) }));
     }
     const field = format.kind === "better_ball" ? teams.length : N;
     P = paidPositions(field, rules.paidFraction);
@@ -330,7 +344,7 @@ export function computeCompetition(
 
     // low gross beside low net: nobody is paid in both (they keep the bigger one)
     let grossPayouts: number[] = [];
-    const grossEntrants = lowGrossOn ? active.filter((l) => l.holesPlayed > 0).map((l) => ({ id: l.id, name: l.name, key: isFinal ? l.grossTotal : l.grossToPar })) : [];
+    const grossEntrants = lowGrossOn ? active.filter((l) => l.holesPlayed > 0 && !l.pickedUp?.length).map((l) => ({ id: l.id, name: l.name, key: isFinal ? l.grossTotal : l.grossToPar })) : [];
     if (lowGrossOn) grossPayouts = allocate(lowGrossPool, payoutWeights(P, rules.payoutLastToFirst, rules.payoutTables), rules.unitCents);
     const outNet = new Set<string>(), outGross = new Set<string>();
     let net = payPlaces(mainEntrants, positionPayouts, rules.unitCents);

@@ -38,9 +38,12 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
   const name = (id: string | null) => result.players.find((p) => p.id === id)?.name ?? "—";
   const projected = final ? "" : " (if it ended now)";
 
+  // stroke play: a golfer who picked up (X) is DNF for low net, listed after the field (Stableford: an X is just 0 points)
+  const pickedUp = (p: PlayerLine) => fmt.kind === "stroke" && Boolean(p.pickedUp?.length);
   const ranked = result.players
-    .filter((p) => p.status === "active")
+    .filter((p) => p.status === "active" && !pickedUp(p))
     .sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || (b.holesPlayed - a.holesPlayed) || a.name.localeCompare(b.name));
+  const xOut = result.players.filter((p) => p.status === "active" && pickedUp(p)).sort((a, b) => a.name.localeCompare(b.name));
   const out = result.players.filter((p) => p.status !== "active");
   const r = result.reconciliation;
 
@@ -97,7 +100,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
               <tr><th className="py-2 pl-3 font-semibold">Pos</th><th className="font-semibold">Golfer</th><th className="text-right font-semibold">Thru</th><th className="text-right font-semibold">Gross</th><th className="pr-3 text-right font-semibold">{u.column}</th></tr>
             </thead>
             <tbody>
-              {result.players.filter((p) => p.status === "active").sort((a, b) => (a.lowGrossPosition ?? 999) - (b.lowGrossPosition ?? 999) || a.name.localeCompare(b.name)).map((p) => (
+              {result.players.filter((p) => p.status === "active" && !p.pickedUp?.length).sort((a, b) => (a.lowGrossPosition ?? 999) - (b.lowGrossPosition ?? 999) || a.name.localeCompare(b.name)).map((p) => (
                 <tr key={p.id} className={`border-t border-line ${p.id === meId ? "bg-gold-100" : ""}`}>
                   <td className="py-2.5 pl-3 font-semibold">{p.lowGrossPosition == null ? "–" : `${p.lowGrossTied ? "T" : ""}${p.lowGrossPosition}`}</td>
                   <td className="font-semibold">{p.name}</td>
@@ -124,6 +127,7 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
             </thead>
             <tbody>
               {ranked.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} points={fmt.kind === "stableford"} href={gameId ? `/games/${gameId}/card?golfer=${p.id}&from=results` : undefined} />)}
+              {xOut.map((p) => <Row key={p.id} p={p} me={p.id === meId} tee={tees[p.id]} dnf href={gameId ? `/games/${gameId}/card?golfer=${p.id}&from=results` : undefined} />)}
               {out.map((p) => (
                 <tr key={p.id} className="border-t border-line text-slate">
                   <td className="py-2.5 pl-3 text-xs font-bold uppercase">{p.status}</td>
@@ -231,24 +235,24 @@ export function Leaderboard({ result, final, meId, tees = {}, gameId, paidOut = 
   );
 }
 
-function Row({ p, me, tee, href, points }: { p: PlayerLine; me: boolean; tee?: string; href?: string; points?: boolean }) {
+function Row({ p, me, tee, href, points, dnf = false }: { p: PlayerLine; me: boolean; tee?: string; href?: string; points?: boolean; dnf?: boolean }) {
   const u = useUnits();
   return (
     <tr className={`border-t border-line ${me ? "bg-gold-100" : ""}`}>
-      <td className="py-2.5 pl-3 font-semibold">{p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
+      <td className="py-2.5 pl-3 font-semibold">{dnf ? <span className="text-xs font-bold text-slate" title={`Picked up on ${p.pickedUp!.join(", ")}`}>DNF</span> : p.position == null ? "–" : `${p.tied ? "T" : ""}${p.position}`}</td>
       <td className="py-1.5 pr-1">
         {href && p.holesPlayed ? (
           <Link href={href} className="block font-semibold leading-tight text-forest-900 underline decoration-line decoration-2 underline-offset-2">{p.name}</Link>
         ) : (
           <span className="block font-semibold leading-tight">{p.name}</span>
         )}
-        <span className="block text-xs text-slate">{tee ? `${tee} · ` : ""}{formatHandicap(p.playingHandicap)}</span>
+        <span className="block text-xs text-slate">{tee ? `${tee} · ` : ""}{formatHandicap(p.playingHandicap)}{dnf ? ` · X on ${p.pickedUp!.length === 1 ? "hole" : "holes"} ${p.pickedUp!.join(", ")}` : ""}</span>
       </td>
       <td className="text-right">{p.complete ? "F" : p.holesPlayed || "–"}</td>
       {points
         ? <td className="text-right font-bold">{p.holesPlayed ? p.points ?? 0 : "–"}</td>
-        : <td className={`text-right font-bold ${p.netToPar < 0 ? "text-birdie" : ""}`}>{p.holesPlayed ? toPar(p.netToPar) : "–"}</td>}
-      <td className="text-right">{p.holesPlayed ? p.grossTotal : "–"}</td>
+        : <td className={`text-right font-bold ${dnf ? "text-slate" : p.netToPar < 0 ? "text-birdie" : ""}`}>{dnf ? "X" : p.holesPlayed ? toPar(p.netToPar) : "–"}</td>}
+      <td className="text-right">{dnf ? "–" : p.holesPlayed ? p.grossTotal : "–"}</td>
       <td className="pr-3 text-right font-semibold">{p.lowNetCents ? u.short(p.lowNetCents) : ""}</td>
     </tr>
   );

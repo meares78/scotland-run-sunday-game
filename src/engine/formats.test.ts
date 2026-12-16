@@ -93,6 +93,23 @@ describe("better ball", () => {
     expect(res.teams!.find((t) => t.id === "t3")!.toPar).toBe(1);   // both bogeyed hole 1
     balanced(res);
   });
+  it("a partner's X: the other ball counts; both X on a hole and the team can't finish", () => {
+    const xOn = (pp: ReturnType<typeof player>, holes: number[]) => ({ ...pp, x: PARS.map((_, i) => holes.includes(i + 1)), gross: pp.gross.map((g, i) => (holes.includes(i + 1) ? null : g)) });
+    const f = [
+      xOn(player("A", 0, {}, "active", "t1"), [3]), player("B", 0, { 3: PARS[2] - 1 }, "active", "t1"),   // A picks up, B birdies
+      xOn(player("C", 0, {}, "active", "t2"), [7]), xOn(player("D", 0, {}, "active", "t2"), [7]),         // both pick up on 7
+      player("E", 0, {}, "active", "t3"), player("F", 0, {}, "active", "t3"),
+      player("G", 0, {}, "active", "t4"), player("H", 0, {}, "active", "t4"),
+    ];
+    const res = computeCompetition(HOLES, f, rules({ format: two, feeSkinsCents: 0, feeTwosCents: 0 }));
+    expect(res.status).toBe("final");
+    const t1 = res.teams!.find((t) => t.id === "t1")!, t2 = res.teams!.find((t) => t.id === "t2")!;
+    expect(t1.toPar).toBe(-1);
+    expect(t1.position).toBe(1);
+    expect(t2.complete).toBe(false);
+    expect(t2.position).toBeNull();
+    balanced(res);
+  });
   it("4-man, 2 balls count: sum of the two best each hole", () => {
     const four = { kind: "better_ball", teamSize: 4, ballsCount: 2, basis: "gross" } as const;
     const f = [

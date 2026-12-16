@@ -393,7 +393,7 @@ export async function submitGroupCards(gameId: string, groupId: string): Promise
     const unfinished = group.members.filter((u) => status(u) === "active" && day.cards[u]?.scores.some((s) => !s));
     if (unfinished.length) {
       const names = unfinished.map((u) => day.field.find((f) => f.golfer.id === u)?.golfer.first_name).join(", ");
-      return fail(`Every hole needs a score first (still missing for ${names}). If someone stopped playing, ask the organizer to mark them DNF.`);
+      return fail(`Every hole needs a score first (still missing for ${names}). Picked up on a hole? Enter X. If someone stopped playing altogether, ask the organizer to mark them DNF.`);
     }
     const { supabase, userId } = await viewer();
     const ids = group.members.map((u) => day.cards[u]?.id).filter(Boolean) as string[];

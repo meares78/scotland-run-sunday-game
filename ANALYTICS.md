@@ -75,7 +75,7 @@ The full list with descriptions is `analytics.event_registry` (also shown on Dat
 | Account | `login_succeeded`, `login_failed` | `account_created`, `profile_completed`, `club_joined`, `club_join_requested`, `join_request_approved/declined`, `golfers_invited`, `notification_permission_updated` |
 | Navigation | `session_started`, `screen_viewed`, `screen_engagement`, `feature_used` | |
 | Games | | `game_created`, `game_registration_completed/cancelled`, `guest_added`, `game_locked`, `game_reopened`, `handicaps_saved`, `groups_published`, `scorekeeper_assigned`, `game_started`, `game_completed`, `game_cancelled`, `entry_paid_marked`, `payout_marked` |
-| Scoring | `score_save_timed` | `score_submission_succeeded/failed`, `score_corrected`, `scorecard_submitted`, `scorecard_signed` |
+| Scoring | `score_save_timed` | `score_submission_succeeded/failed`, `score_corrected`, `score_picked_up` (hole only), `scorecard_submitted`, `scorecard_signed` |
 | Bets | | `bet_created/accepted/declined/countered/cancelled/settled`, `exchange_offer_created/accepted/settled` , `leo_bet_offered/accepted`, `leo18_bet_offered/accepted` (format, team/individual, gross/net, participants, time to accept; no amounts) |
 | Admin | | `course_published`, `club_settings_published`, `club_created`, `signup_close_changed` |
 | Product site | `screen_viewed` (`welcome`, `pricing`), `feature_used` (`pricing:*`, `welcome:see_pricing`), `visit_attributed` | `club_enquiry_received` (source, plan, intent, founding, where the visitor came from) |
@@ -95,7 +95,7 @@ location. A leaderboard that refreshes itself every few seconds is one `screen_v
 
 ## 3. Features and eligibility (adoption denominators)
 
-`analytics.features` lists the app's 23 real features, how they're used (`use_events`) or, for read-only screens,
+`analytics.features` lists the app's 24 real features, how they're used (`use_events`) or, for read-only screens,
 viewed (`view_screens`), and who is eligible:
 
 | eligibility | who counts in the denominator |

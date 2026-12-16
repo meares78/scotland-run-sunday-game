@@ -269,3 +269,35 @@ describe("Leo 18 (a new match each time one is closed out)", () => {
     expect(r.segments.map((s) => [s.name, s.outcome])).toEqual([["Overall", "a"], ["Match 2", "void"]]);
   });
 });
+
+describe("picked up (X) in match play", () => {
+  const holes = Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: 4, strokeIndex: i + 1 }));
+  const nassau = { kind: "net" as const, frontCents: 500, backCents: 500, overallCents: 500, birdieCents: 0 };
+  const pars = () => ({ gross: Array(18).fill(4) as (number | null)[], playingHandicap: 0 });
+  const xOn = (holesX: number[], hcp = 0) => ({ gross: Array.from({ length: 18 }, (_, i) => (holesX.includes(i + 1) ? null : 4)), x: Array.from({ length: 18 }, (_, i) => holesX.includes(i + 1)), playingHandicap: hcp });
+
+  it("an X loses the hole, even with a stroke there, and the match still settles", () => {
+    const r = settleNassau(holes, nassau, xOn([1], 18), pars());   // A gets a stroke on every hole
+    expect(r.holes[0].winner).toBe("b");
+    expect(r.holes[0].aX).toBe(true);
+    expect(r.complete).toBe(true);
+    expect(r.segments.find((s) => s.name === "Front")!.outcome).toBe("a");   // A nets 3s everywhere else
+  });
+  it("both X halves the hole", () => {
+    const r = settleNassau(holes, nassau, xOn([4]), xOn([4]));
+    expect(r.holes[3].winner).toBe("halve");
+    expect(r.segments.every((s) => s.outcome === "push")).toBe(true);
+  });
+  it("2v2: the partner's ball counts; both partners X loses the hole", () => {
+    const r = settleBetterBall(holes, { ...nassau, kind: "gross" }, [xOn([1, 2]), xOn([2])], [pars(), pars()]);
+    expect(r.holes[0].winner).toBe("halve");     // A2's par counts
+    expect(r.holes[1].winner).toBe("b");         // both picked up
+    expect(r.holes[0].counted).toEqual([false, true, true, true]);
+    expect(r.complete).toBe(true);
+  });
+  it("waits for the partner when one has picked up and the other hasn't scored", () => {
+    const a2 = pars(); a2.gross[0] = null;
+    const r = settleBetterBall(holes, { ...nassau, kind: "gross" }, [xOn([1]), a2], [pars(), pars()]);
+    expect(r.holes[0].winner).toBeNull();
+  });
+});

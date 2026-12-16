@@ -43,7 +43,7 @@ export default async function MyGamePage() {
                   <span>
                     <span className="block font-semibold">{formatGameDate(h.game_date)}</span>
                     <span className="text-sm text-slate">
-                      {h.me!.status !== "active" ? h.me!.status.toUpperCase() : `${h.me!.position ? `${h.me!.tied ? "T" : ""}${h.me!.position} · ` : ""}${h.me!.grossTotal} gross · net ${toPar(h.me!.netToPar)}`}
+                      {h.me!.status !== "active" ? h.me!.status.toUpperCase() : h.me!.pickedUp?.length && h.me!.position == null ? `Picked up (X) on ${h.me!.pickedUp.length === 1 ? "hole" : "holes"} ${h.me!.pickedUp.join(", ")}` : `${h.me!.position ? `${h.me!.tied ? "T" : ""}${h.me!.position} · ` : ""}${h.me!.grossTotal} gross · net ${toPar(h.me!.netToPar)}`}
                     </span>
                   </span>
                   <span className="text-right">

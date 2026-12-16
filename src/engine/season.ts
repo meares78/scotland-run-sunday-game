@@ -35,7 +35,8 @@ export function buildSeason(games: { result: CompetitionResult }[], rankBy: Rank
       r.netCents += p.netResultCents;
       r.skins += p.skinHoles.length;
       r.twos += p.twoHoles.length;
-      if (p.status === "active" && p.complete) {
+      // a round with an X (picked up) has no 18-hole score: it doesn't count toward rounds or average net
+      if (p.status === "active" && p.complete && !p.pickedUp?.length) {
         r.rounds += 1;
         r.netSum += p.netToPar;
         r.bestNetToPar = r.bestNetToPar == null ? p.netToPar : Math.min(r.bestNetToPar, p.netToPar);

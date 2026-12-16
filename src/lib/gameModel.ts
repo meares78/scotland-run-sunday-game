@@ -5,6 +5,7 @@
 import type { HoleOption } from "@/lib/courseEdit";
 import { computeCompetition, SUNDAY_GAME_RULES, type CompetitionResult, type Hole, type Participant, type RuleSet } from "@/engine/competition";
 import { calculateHandicaps, strokeAllocation } from "@/engine/handicap";
+import { splitPickUps } from "@/engine/pickup";
 import type { GameState } from "@/lib/data";
 import { fullName } from "@/lib/format";
 
@@ -71,6 +72,7 @@ export interface GroupInfo {
   teams: Record<string, number | null>;
 }
 
+/** gross 0 = picked up (X). */
 export interface HoleScore { gross: number; version: number }
 
 export interface Card {
@@ -141,7 +143,7 @@ export function competitionInput(day: GameDay): Participant[] {
       name: nameOf(f.golfer),
       status: f.status as Participant["status"],
       playingHandicap: day.snapshots[f.golfer.id].playing_handicap,
-      gross: day.holes.map((h) => day.cards[f.golfer.id]?.scores[h.number - 1]?.gross ?? null),
+      ...splitPickUps(day.holes.map((h) => day.cards[f.golfer.id]?.scores[h.number - 1]?.gross ?? null)),
       team: teamKeyFor(day, f.golfer.id),
       strokeIndexes: strokeIndexesFor(day.tees.find((t) => t.id === day.snapshots[f.golfer.id].tee_set_id), day.holes),
     }));
@@ -206,7 +208,7 @@ export function inputFingerprint(day: GameDay): string {
   return `djb2:${h.toString(16)}:${s.length}`;
 }
 
-export const ENGINE_VERSION = "formats-1";   // Dec 8 2026: Stableford, better ball, low gross, optional pots (Sunday results unchanged)
+export const ENGINE_VERSION = "pickup-1";   // Dec 16 2026: X (picked up) holes. Dec 8: Stableford, better ball, low gross, optional pots
 
 /** What phase the game is in, from the stored state plus the scores. */
 /** Submitted and signed by the golfer (or the organizer for them). */

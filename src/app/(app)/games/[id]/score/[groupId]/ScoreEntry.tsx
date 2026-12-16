@@ -13,6 +13,7 @@ export interface ScorePlayer {
   strokes: number[];
   cardId: string;
   status: "active" | "withdrawn" | "dnf" | "dq";
+  /** gross 0 = picked up (X). */
   scores: ({ gross: number; version: number } | null)[];
   tee: string;
   /** Hole handicaps for this golfer's tees, index 0 = hole 1. */
@@ -23,6 +24,8 @@ export interface ScorePlayer {
 }
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
+/** A saved or drafted score of 0 means the golfer picked up (X). */
+const X = 0;
 
 export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, submitted, isOrganizer = false }: {
   gameId: string; groupId: string; holes: Hole[]; order: number[]; players: ScorePlayer[]; canEdit: boolean; submitted: boolean; isOrganizer?: boolean;
@@ -47,19 +50,28 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
   const allDone = order.every(holeDone);
 
   const totals = useMemo(() => players.map((p) => {
-    let gross = 0, net = 0, par = 0, thru = 0;
+    let gross = 0, net = 0, par = 0, thru = 0, x = 0;
     p.scores.forEach((s, i) => {
       if (!s) return;
-      thru++; gross += s.gross; net += s.gross - p.strokes[i]; par += holes[i].par;
+      thru++;
+      if (s.gross === X) { x++; return; }
+      gross += s.gross; net += s.gross - p.strokes[i]; par += holes[i].par;
     });
-    return { id: p.id, gross, netToPar: net - par, thru };
+    return { id: p.id, gross, netToPar: net - par, thru, x };
   }), [players, holes]);
 
   const bump = (p: ScorePlayer, d: number) => {
     setMsg(null);
-    const cur = shown(p, holeNo) ?? hole.par;
-    const next = Math.min(20, Math.max(1, cur + d));
+    const now = shown(p, holeNo);
+    // from an X, the buttons start again at par
+    const next = now == null || now === X ? hole.par : Math.min(20, Math.max(1, now + d));
     setDrafts((x) => ({ ...x, [key(p.id, holeNo)]: next }));
+  };
+
+  /** Picked up: X instead of a made-up score. Tap again to go back to a number. */
+  const pickUp = (p: ScorePlayer) => {
+    setMsg(null);
+    setDrafts((x) => ({ ...x, [key(p.id, holeNo)]: shown(p, holeNo) === X ? hole.par : X }));
   };
 
   const save = (advance: boolean) => {
@@ -91,7 +103,7 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
           setMsg({
             ok: false,
             text: problems.map((o) => o.status === "conflict"
-              ? `${who(o.scorecardId)}'s score on hole ${o.hole} was changed by someone else (now ${o.gross}). Check it and save again.`
+              ? `${who(o.scorecardId)}'s score on hole ${o.hole} was changed by someone else (now ${o.gross === X ? "X" : o.gross}). Check it and save again.`
               : `${who(o.scorecardId)}: ${o.error}`).join(" "),
           });
           setDrafts((x) => {
@@ -162,7 +174,8 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
             const isDraft = drafts[key(p.id, holeNo)] != null;
             const isSaved = saved(p, holeNo) != null && !isDraft;
             const st = p.strokes[holeNo - 1];
-            const diff = v == null ? 0 : v - hole.par;
+            const isX = v === X;
+            const diff = v == null || isX ? 0 : v - hole.par;
             return (
               <li key={p.id} className={`flex items-center gap-3 px-4 py-3 ${playing(p) ? "" : "opacity-50"}`}>
                 <div className="min-w-0 flex-1">
@@ -177,13 +190,15 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
                 {editable(p) ? (
                   <div className="flex items-center gap-1">
                     <button className="h-12 w-12 rounded-xl border border-line text-2xl font-bold text-forest-800 active:bg-forest-50" aria-label={`One less for ${p.name}`} onClick={() => bump(p, -1)}>−</button>
-                    <span aria-live="polite" className={`w-12 text-center font-display text-3xl ${v == null ? "text-slate/50" : isSaved || isDraft ? (diff < 0 ? "text-birdie" : diff > 0 ? "text-bogey" : "text-charcoal") : "text-slate/50"}`}>
-                      {v ?? "–"}
+                    <span aria-live="polite" className={`w-12 text-center font-display text-3xl ${v == null ? "text-slate/50" : isSaved || isDraft ? (isX ? "text-bogey" : diff < 0 ? "text-birdie" : diff > 0 ? "text-bogey" : "text-charcoal") : "text-slate/50"}`}>
+                      {v == null ? "–" : isX ? "X" : v}
                     </span>
                     <button className="h-12 w-12 rounded-xl border border-line text-2xl font-bold text-forest-800 active:bg-forest-50" aria-label={`One more for ${p.name}`} onClick={() => bump(p, 1)}>+</button>
+                    <button aria-pressed={isX} aria-label={isX ? `Undo pick-up for ${p.name}` : `${p.name} picked up (X)`} onClick={() => pickUp(p)}
+                      className={`ml-1 h-12 w-10 rounded-xl border text-base font-bold ${isX ? "border-bogey bg-bogey text-white" : "border-line text-slate active:bg-forest-50"}`}>X</button>
                   </div>
                 ) : (
-                  <span className="w-12 text-center font-display text-3xl">{saved(p, holeNo) ?? "–"}</span>
+                  <span className="w-12 text-center font-display text-3xl">{saved(p, holeNo) === X ? "X" : saved(p, holeNo) ?? "–"}</span>
                 )}
               </li>
             );
@@ -195,6 +210,7 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
               {pending ? "Saving…" : pos < order.length - 1 ? `Save · next hole →` : "Save hole"}
             </button>
             {!unsavedHere && <p className="text-center text-xs text-slate">✓ Saved. Grey numbers are par: tap Save to record par.</p>}
+            <p className="text-center text-xs text-slate">Picked up? Tap <b>X</b> instead of making up a score. An X means no low net (DNF), but the golfer&apos;s other holes still count for skins and twos.</p>
           </div>
         )}
       </section>
@@ -213,7 +229,7 @@ export function ScoreEntry({ gameId, groupId, holes, order, players, canEdit, su
                   <td className="py-2 font-semibold">{p.name}</td>
                   <td className="text-right">{t.thru}</td>
                   <td className="text-right">{t.thru ? t.gross : "–"}</td>
-                  <td className="text-right font-semibold">{t.thru ? toPar(t.netToPar) : "–"}</td>
+                  <td className="text-right font-semibold">{t.thru ? <>{toPar(t.netToPar)}{t.x > 0 && <span className="ml-1 text-xs font-bold text-bogey" title={`Picked up on ${t.x} hole${t.x > 1 ? "s" : ""}`}>X</span>}</> : "–"}</td>
                 </tr>
               );
             })}

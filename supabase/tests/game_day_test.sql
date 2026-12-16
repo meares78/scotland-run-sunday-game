@@ -19,6 +19,8 @@ begin
   begin execute sql; exception when others then raise notice 'PASS (blocked): % [%]', label, sqlerrm; return; end;
   raise exception 'FAIL: % was allowed', label;
 end $$;
+create function pg_temp.check(cond boolean, label text) returns void language plpgsql as $$
+begin if not coalesce(cond, false) then raise exception 'FAIL: %', label; end if; raise notice 'PASS: %', label; end $$;
 set local role authenticated;
 
 -- 0. once the first game is finished, the test game copies the NEXT game's sign-ups
@@ -63,6 +65,16 @@ insert into public.scorecards (game_id, user_id, group_id)
   select gm.game_id, gm.user_id, gm.group_id from public.group_members gm where gm.game_id = (select id from t_demo);
 select public.save_hole_score(c.id, 1::smallint, 4::smallint, 0, gen_random_uuid())
   from public.scorecards c where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2';
+
+-- picking up: X is saved as 0 and measured; below 0 is refused
+select pg_temp.check((select (public.save_hole_score(c.id, 2::smallint, 0::smallint, 0, gen_random_uuid())) ->> 'status' = 'applied'
+  from public.scorecards c where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2'), 'X saved for a hole');
+select pg_temp.check(exists (select 1 from public.hole_scores h join public.scorecards c on c.id = h.scorecard_id
+  where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2' and h.hole_number = 2 and h.gross = 0), 'X stored as 0');
+reset role;
+select pg_temp.check(exists (select 1 from analytics.events where event_name = 'score_picked_up' and props ->> 'hole' = '2' and (props - 'hole' - 'subject_key') = '{}'), 'X measured, hole only (no names)');
+set local role authenticated;
+select pg_temp.expect_fail($q$select public.save_hole_score(c.id, 3::smallint, (-1)::smallint, 0, gen_random_uuid()) from public.scorecards c where c.game_id = (select id from t_demo) and c.user_id = '00000000-0000-0000-0000-0000000000b2'$q$, 'negative score');
 
 -- 4. finalize refused while cards are open; refused for a golfer
 select pg_temp.expect_fail($q$select public.finalize_game((select id from t_demo), '{}'::jsonb, 'h', 'v1')$q$, 'finalize with open cards');

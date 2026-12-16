@@ -1,3 +1,4 @@
+import { PICKED_UP } from "@/engine/pickup";
 import { getUnits } from "@/lib/club";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -40,13 +41,14 @@ export default async function CardPage({ params, searchParams }: {
   const signedBy = card.signedBy && day.field.find((f) => f.golfer.id === card.signedBy)?.golfer;
   const nines = [day.holes.slice(0, 9), day.holes.slice(9)];
   const total = (hs: typeof day.holes) => {
-    let gross = 0, net = 0, par = 0, n = 0;
+    let gross = 0, net = 0, par = 0, n = 0, x = 0;
     for (const h of hs) {
       const s = card.scores[h.number - 1];
       if (!s) continue;
+      if (s.gross === PICKED_UP) { x++; continue; }
       n++; gross += s.gross; net += s.gross - snap.strokes[h.number - 1]; par += h.par;
     }
-    return { gross, net, par, n };
+    return { gross, net, par, n, x };
   };
   const all = total(day.holes);
   const final = day.game.state === "finalized";
@@ -99,22 +101,29 @@ export default async function CardPage({ params, searchParams }: {
                     const st = snap.strokes[h.number - 1];
                     const skin = line?.skinHoles.includes(h.number);
                     return (
-                      <td key={h.number} className={`${s == null ? "text-slate" : s < h.par ? "text-birdie" : s > h.par ? "text-bogey" : ""} ${skin ? "bg-gold-100" : ""}`}>
-                        {s ?? "–"}{st > 0 && <sup className="text-[8px] text-forest-700">{"●".repeat(st)}</sup>}
+                      <td key={h.number} className={`${s == null ? "text-slate" : s === PICKED_UP ? "text-bogey" : s < h.par ? "text-birdie" : s > h.par ? "text-bogey" : ""} ${skin ? "bg-gold-100" : ""}`}>
+                        {s === PICKED_UP ? "X" : s ?? "–"}{st > 0 && <sup className="text-[8px] text-forest-700">{"●".repeat(st)}</sup>}
                       </td>
                     );
                   })}
-                  <td className="pr-3">{t.n ? t.gross : "–"}</td>
+                  <td className="pr-3">{t.x ? "X" : t.n ? t.gross : "–"}</td>
                 </tr>
               </tbody>
             </table>
           );
         })}
         <div className="flex justify-between border-t border-line px-3 py-3 text-sm">
-          <span>Gross <b>{all.n ? all.gross : "–"}</b></span>
-          <span>Net <b>{all.n ? all.net : "–"}</b> ({all.n ? toPar(all.net - all.par) : "–"})</span>
-          <span className="text-slate">{all.n}/18 holes</span>
+          <span>Gross <b>{all.x ? "X" : all.n ? all.gross : "–"}</b></span>
+          <span>Net <b>{all.x ? "X" : all.n ? all.net : "–"}</b>{!all.x && <> ({all.n ? toPar(all.net - all.par) : "–"})</>}</span>
+          <span className="text-slate">{all.n + all.x}/18 holes</span>
         </div>
+        {all.x > 0 && (
+          <p className="border-t border-line px-3 py-2 text-xs text-slate">
+            X = picked up ({all.x === 1 ? "1 hole" : `${all.x} holes`}). {day.rules.format?.kind === "stableford"
+              ? "Each X scores 0 points."
+              : day.rules.format?.kind === "better_ball" ? "Partners' balls count on those holes." : "No total score, so no low net or low gross."} The other holes still count for skins and twos.
+          </p>
+        )}
         {line && (line.skinHoles.length > 0 || line.twoHoles.length > 0) && (
           <p className="border-t border-line px-3 py-2 text-xs text-slate">
             {line.skinHoles.length > 0 && <><span className="rounded bg-gold-100 px-1">Shaded</span> = skin won (hole {line.skinHoles.join(", ")}). </>}

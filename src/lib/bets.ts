@@ -3,6 +3,7 @@ import { getViewer, type GameState, type PersonLite } from "@/lib/data";
 import { fullName } from "@/lib/format";
 import { settleBetterBall, settleNassau, type BetterBallResult, type NassauHole, type NassauResult } from "@/engine/nassau";
 import { settleVegas, type VegasResult } from "@/engine/vegas";
+import { splitPickUps } from "@/engine/pickup";
 import { dbFail } from "@/lib/dbError";
 import { unitsFor, type Units } from "@/lib/units";
 
@@ -127,7 +128,7 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
     if (r.status === "accepted" && r.games.state === "finalized") {
       const holes = holesBy.get(r.game_id) ?? [];
       const side = (u: string) => ({
-        gross: gross.get(`${r.game_id}:${u}`) ?? Array(18).fill(null),
+        ...splitPickUps(gross.get(`${r.game_id}:${u}`) ?? Array(18).fill(null)),
         playingHandicap: snaps.get(`${r.game_id}:${u}`) ?? 0,
         strokeIndexes: sis.get(`${r.game_id}:${u}`) ?? null,
       });

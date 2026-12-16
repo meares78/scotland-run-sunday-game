@@ -296,3 +296,44 @@ describe("Live scoring", () => {
     expect(() => computeCompetition(HOLES, [player("A"), player("A")])).toThrow();
   });
 });
+
+describe("Picked up (X)", () => {
+  /** Par everywhere with an X on the given holes and optional overrides. */
+  const withX = (id: string, xHoles: number[], overrides: Record<number, number | null> = {}): Participant => {
+    const p = player(id, 0, overrides);
+    p.x = PARS.map((_, i) => xHoles.includes(i + 1));
+    p.gross = p.gross.map((g, i) => (xHoles.includes(i + 1) ? null : g));
+    return p;
+  };
+
+  it("an X is DNF for low net but keeps skins and twos; the round can still finish", () => {
+    const parThree = PARS.findIndex((p) => p === 3) + 1;
+    const x = withX("XMAN", [5], { 1: 3, [parThree]: 2 });   // wins hole 1 alone, makes a 2, picks up on 5
+    const res = computeCompetition(HOLES, field(10, [x]));
+    const line = res.players.find((p) => p.id === "XMAN")!;
+    expect(line.pickedUp).toEqual([5]);
+    expect(line.complete).toBe(true);
+    expect(res.status).toBe("final");
+    expect(line.position).toBeNull();
+    expect(line.lowNetCents).toBe(0);
+    expect(res.skins.find((s) => s.hole === 1)!.winnerId).toBe("XMAN");
+    expect(res.skins.find((s) => s.hole === 5)!.confirmed).toBe(true);   // nobody waits for the X
+    expect(line.twoHoles).toContain(parThree);
+    expectReconciles(res);
+  });
+
+  it("the X hole isn't theirs: a field-wide tie on it is still a tie without them", () => {
+    const res = computeCompetition(HOLES, field(10, [withX("XMAN", [3])]));
+    const h3 = res.skins.find((s) => s.hole === 3)!;
+    expect(h3.scoresExpected).toBe(9);
+    expect(h3.status).toBe("tied");
+  });
+
+  it("Stableford: an X is 0 points and the golfer stays in", () => {
+    const rules = { ...SUNDAY_GAME_RULES, format: { kind: "stableford" as const, basis: "net" as const } };
+    const res = computeCompetition(HOLES, field(10, [withX("XMAN", [2], { 1: PARS[0] - 2, 4: PARS[3] - 2 })]), rules);
+    const line = res.players.find((p) => p.id === "XMAN")!;
+    expect(line.points).toBe(15 * 2 + 2 * 4);   // 15 pars, two eagles, 0 for the X
+    expect(line.position).toBe(1);
+  });
+});
