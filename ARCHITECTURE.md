@@ -126,6 +126,20 @@ practical. Don't rewrite the app; take the least disruptive path below.
 | Navigation | Fixed tab bar (More hides Bets/Season when switched off) |
 | Profiles | `home_series_id` is one value per person, not per club |
 
+### Individual Intelligence and Adaptive Experience (Dec 16 2026, migrations 51–53)
+- **Reusable platform code** in `src/platform/adaptive` (decision engine, types, explanations): no imports from app
+  code (ESLint enforces it). **Member Game's adapter** in `src/apps/member-game/adaptive` (game context from records in
+  the club's time zone, per-card factors and reasons, the server loader).
+- **Storage:** `personalization` schema (not exposed; app roles have no access; RLS as a second guard). Reached through
+  `public.personalization_state/_log_decision/_save/_reset/_admin/_forget_user` and `analytics_personalization`.
+- **Rollout:** platform switch (`personalization.settings.app_enabled`), per club (`club_rollout`), per golfer
+  (`user_rollout`), and each golfer's own off switch. Off anywhere = the standard homepage, unchanged.
+- **Precedence:** gates (permission, club switch, context) → obligations → pins → the golfer's order → ranking by
+  versioned weights (`config_versions`) → default order. Bets appear only as obligations or when pinned. Never changes
+  scoring, handicaps, eligibility, payouts, money or permissions.
+- **Universal vs club:** registry, config, preferences and the engine are universal; which homepage cards exist and their
+  defaults are Member Game's registry rows.
+
 ## Least-disruptive path
 
 Each step ships on its own and leaves the app working for Scotland Run.

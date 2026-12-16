@@ -283,3 +283,21 @@ Every new user-facing feature ships with:
 - No Supabase `pg_cron` yet: summaries refresh when someone opens Analytics or the API.
 - Next: feature-flag table for A/B tests on `experiment_*`, per-club analytics for club admins (club-scoped functions),
   scheduled weekly email of Insights, the AI routine described above.
+
+## 14. Personalization (adaptive homepage, Dec 2026)
+Measurement for the Individual Intelligence and Adaptive Experience work (plan: the "Member Game: Individual
+Intelligence and Adaptive Experience" doc). Owner view: Analytics → Personalization.
+- **Entry on every screen** (`screen_viewed.entry`, `feature_used.entry`): `home_personalized`, `home_default`, `tab_bar`,
+  `push`, `direct`, `in_app` (`src/lib/analytics/entry.ts`). Elements declare it with `data-entry`.
+- **Events** (migration 51, category `personalization`, feature `personalization`): decision generated (server) and
+  applied; impression (half visible for a second, once per card per decision); clicked (a tap only); task started
+  (client, with `workflow_id`); pinned, preference updated, dismissed, reset, disabled (server, when saved); fallback
+  used (`user_off`, `engine_error`, `timeout`; not sent when it's simply off); experiment exposure (reserved).
+  Every event carries `decision_id`. No names, amounts or free text.
+- **Task completion** is never a tap: a started task counts as finished when its database outcome (e.g.
+  `scorecard_signed` for `sign_card`) happens within 30 minutes (`analytics_personalization`, `TASK_OUTCOMES`).
+- **Success:** shorter time from opening the app to the first finished game-day task, more game-day tasks reached from
+  Home. **Guardrails:** score save failures, sign-ups per game, card signing time don't get worse; opt-outs under 10%.
+  **Eligible:** members of clubs (or golfers) in the rollout. **Limits:** ~30 golfers a week; before/after counts, not proof.
+- **Self-reinforcement:** use reached from a personalized card is tagged by `entry`, so behavioral affinity (Phase 2) can
+  discount it.
