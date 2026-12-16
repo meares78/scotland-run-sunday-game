@@ -102,6 +102,8 @@ select pg_temp.check((select is_demo from analytics.events where event_id = (sel
 update public.clubs set is_demo = false where id = (select club from t);
 
 -- ---------- only the platform owner sees analytics
+create temp table feature_n as select count(*) n from analytics.features;
+grant select on feature_n to authenticated;
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.expect_fail($q$select public.analytics_overview(current_date - 6, current_date)$q$, 'club admin opens platform analytics');
@@ -109,7 +111,7 @@ select pg_temp.expect_fail($q$select public.analytics_user_search('bob')$q$, 'cl
 select pg_temp.expect_fail($q$select count(*) from analytics.events$q$, 'reading the analytics tables directly');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.check((public.analytics_overview(current_date - 6, current_date)) ? 'kpis', 'owner sees the overview');
-select pg_temp.check(jsonb_array_length(public.analytics_features(current_date - 6, current_date)) = 24, 'feature report lists every feature');
+select pg_temp.check(jsonb_array_length(public.analytics_features(current_date - 6, current_date)) = (select n from feature_n), 'feature report lists every feature');
 select pg_temp.check((select (x ->> 'users')::int >= 1 and (x ->> 'eligible')::int >= 1 from jsonb_array_elements(public.analytics_features(current_date - 6, current_date)) x where x ->> 'key' = 'live_leaderboard'), 'leaderboard usage counted against eligible members');
 select pg_temp.check(public.analytics_funnels(current_date - 30, current_date + 30) ? 'game_ops', 'funnels run');
 select pg_temp.check(public.analytics_retention('first_activity', 'week', current_date - 30, current_date) ? 'cohorts', 'retention runs');

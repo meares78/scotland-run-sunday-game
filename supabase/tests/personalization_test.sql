@@ -27,7 +27,7 @@ grant select on ids to authenticated;
 
 -- off by default, empty
 select pg_temp.check((select not app_enabled from personalization.settings), 'personalization is off platform-wide by default');
-select pg_temp.check((select count(*) from personalization.registry) = 0 and (select count(*) from personalization.profiles) = 0, 'schema starts empty');
+select pg_temp.check((select count(*) from personalization.profiles) = 0 and (select count(*) from personalization.user_preferences) = 0, 'no golfer data to start with');
 
 -- membership: rows only for members of that club
 select pg_temp.check(exists (select 1 from public.club_members m, ids where m.club_id = ids.sr and m.user_id = ids.a1), 'setup: Ann is a Scotland Run member');
@@ -42,7 +42,7 @@ select pg_temp.expect_fail($q$insert into personalization.registry (feature_key,
 select pg_temp.expect_fail($q$insert into personalization.profiles (club_id, user_id, calc_version, confidence) select pz, b1, 'p0', 1.5 from ids$q$, 'confidence above 1');
 
 -- versioned config: one draft and one published at most
-insert into personalization.config_versions (version, status, config) values (1, 'published', '{"weights":{"context":30}}'), (2, 'draft', '{}');
+insert into personalization.config_versions (version, status, config) values (2, 'draft', '{}');
 select pg_temp.expect_fail($q$insert into personalization.config_versions (version, status, config) values (3, 'published', '{}')$q$, 'a second published config');
 select pg_temp.expect_fail($q$insert into personalization.config_versions (version, status, config) values (4, 'draft', '{}')$q$, 'a second draft config');
 
