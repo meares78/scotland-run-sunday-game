@@ -11,7 +11,9 @@
  * Wagering components are never ranked: when personalized they appear only as obligations or when pinned.
  *
  * Stability: if the situation hasn't changed since the last decision (same signature, within reuse_hours), the last
- * order is kept. Otherwise scores within the same bucket keep their previous relative order.
+ * order is kept, and for hold_minutes after any decision it is kept even if the situation changed (an action on the
+ * screen refreshes it; cards shouldn't jump under the golfer's thumb). Otherwise scores within the same bucket keep
+ * their previous relative order. Obligations, pins and the golfer's own order always apply.
  */
 import { BEHAVIORAL, FACTORS, type Band, type Decision, type DecidedItem, type DecisionInput, type RegistryEntry } from "./types";
 
@@ -74,7 +76,7 @@ export function decide(input: DecisionInput): Decision {
       key: r.feature_key, position: i + 1, band: r.mandatory ? "mandatory" : "default", score: 0, reasons: [r.mandatory ? "obligation" : "default_order"], kind: r.kind,
     }));
     return { decisionId: input.decisionId, surface: input.surface, personalized: false, configVersion: input.configVersion, items,
-      order: items.map((i) => i.key), left_out, signature: "", reused: false, tags };
+      order: items.map((i) => i.key), left_out, signature: "", reused: false, tags, since: now.toISOString() };
   }
 
   // ---- personalized
@@ -104,7 +106,11 @@ export function decide(input: DecisionInput): Decision {
   const signature = signatureOf({ eligible: shown.map((r) => r.feature_key), contexts: input.contexts, prefsUpdatedAt: prefs.updated_at, configVersion: input.configVersion });
   const prev = input.previous;
   const fresh = prev && now.getTime() - new Date(prev.created_at).getTime() <= config.reuse_hours * 3600_000;
-  const reused = Boolean(prev && fresh && prev.signature === signature);
+  const age = prev ? now.getTime() - new Date(prev.created_at).getTime() : Infinity;
+  const since = prev ? new Date(prev.since ?? prev.created_at).getTime() : now.getTime();
+  // don't reorder under someone's thumb, but never hold one order for more than five hold windows in a row
+  const held = age >= 0 && age <= (config.hold_minutes ?? 0) * 60_000 && now.getTime() - since <= 5 * (config.hold_minutes ?? 0) * 60_000;
+  const reused = Boolean(prev && ((fresh && prev.signature === signature) || held));
   const prevIdx = new Map((prev?.order ?? []).map((k, i) => [k, i]));
   const bucket = Math.max(1, config.score_bucket);
 
@@ -137,7 +143,8 @@ export function decide(input: DecisionInput): Decision {
   add(ranked, "ranked", "");
 
   return { decisionId: input.decisionId, surface: input.surface, personalized: true, configVersion: input.configVersion, items,
-    order: items.map((i) => i.key), left_out, signature, reused, tags };
+    order: items.map((i) => i.key), left_out, signature, reused, tags,
+    since: reused && prev ? (prev.since ?? prev.created_at) : now.toISOString() };
 }
 
 /** Consecutive tiles render side by side. Returns the decided items grouped for layout. */

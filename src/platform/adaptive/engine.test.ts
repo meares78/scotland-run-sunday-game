@@ -170,6 +170,23 @@ describe("stability", () => {
       my_tee_time: { factors: { context: 0.75 }, reasons: [] }, next_game: { factors: { context: 0.7 }, reasons: [] } } }));
     expect(d.order.indexOf("next_game")).toBeLessThan(d.order.indexOf("my_tee_time"));
   });
+  it("right after a decision the order holds even though the situation changed (no jumping while on screen)", () => {
+    const first = decide(input(base));
+    const d = decide(input({ contexts: new Set(["groups_published", "active_round"]), config: { weights: WEIGHTS, score_bucket: 10, reuse_hours: 12, hold_minutes: 3 },
+      previous: { signature: first.signature, order: ["my_stats", "next_game"], created_at: "2026-12-20T13:58:30Z" },
+      assessments: { game_day_live: { factors: { context: 1, daytime: 1 }, reasons: [] } } }));
+    expect(d.reused).toBe(true);
+    expect(d.order.slice(0, 2)).toEqual(["my_stats", "next_game"]);
+    expect(d.order).toContain("game_day_live");                     // new cards still appear, after the held ones
+  });
+  it("repeated views can't hold one order forever: the hold ends five windows after the order was set up", () => {
+    const first = decide(input(base));
+    const d = decide(input({ contexts: new Set(["groups_published", "active_round"]), config: { weights: WEIGHTS, score_bucket: 10, reuse_hours: 12, hold_minutes: 3 },
+      previous: { signature: first.signature, order: ["my_stats"], created_at: "2026-12-20T13:59:00Z", since: "2026-12-20T13:40:00Z" },
+      assessments: { game_day_live: { factors: { context: 1, daytime: 1 }, reasons: [] } } }));
+    expect(d.reused).toBe(false);
+    expect(d.order[0]).toBe("game_day_live");
+  });
   it("an old order isn't reused after the reuse window", () => {
     const first = decide(input(base));
     const d = decide(input({ ...base, previous: { signature: first.signature, order: ["my_stats"], created_at: "2026-12-19T00:00:00Z" } }));

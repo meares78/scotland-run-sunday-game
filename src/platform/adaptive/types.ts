@@ -52,6 +52,8 @@ export interface DecisionConfig {
   score_bucket: number;
   /** An unchanged situation keeps the last order for this long. */
   reuse_hours: number;
+  /** Right after a decision the order holds even if the situation changed (the golfer may still be on the screen). */
+  hold_minutes?: number;
 }
 
 /** What the app knows about one component right now. Values are 0..1. */
@@ -78,7 +80,8 @@ export interface DecisionInput {
   assess: (key: string) => Assessment;
   /** 0..1: how much behavioral factors may count (0 until there is a profile). */
   profileConfidence?: number;
-  previous?: { signature: string | null; order: string[]; created_at: string } | null;
+  /** The last decision shown. `since` = when its order was first set up (held views don't renew it). */
+  previous?: { signature: string | null; order: string[]; created_at: string; since?: string | null } | null;
   now: Date;
 }
 
@@ -104,5 +107,7 @@ export interface Decision {
   left_out: { key: string; why: string }[];
   signature: string;
   reused: boolean;
+  /** When this order was first set up (kept across reused views). */
+  since: string;
   tags: string[];
 }

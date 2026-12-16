@@ -62,6 +62,7 @@ insert into personalization.config_versions (version, status, config, note, publ
   'weights', jsonb_build_object('context', 30, 'historical', 20, 'recent', 15, 'role', 15, 'predicted', 10, 'daytime', 5, 'discovery', 5),
   'score_bucket', 10,                 -- scores within the same 10 points keep their previous order (no jitter)
   'reuse_hours', 12,                  -- an unchanged situation keeps the last order for this long
+  'hold_minutes', 3,                  -- and any order holds this long after it was shown (no jumping on screen)
   'decision_ttl_hours', 12,
   'closing_soon_hours', 24,
   'tee_time_soon_minutes', 120,
@@ -112,6 +113,7 @@ begin
                    from personalization.registry r where r.active and p_surface = any (r.surfaces)),
     'last', case when v_enabled then (
        select jsonb_build_object('decision_id', d.decision_id, 'signature', d.context ->> 'signature', 'order', d.context -> 'order',
+                                 'since', d.context ->> 'since',
                                  'config_version', d.config_version, 'created_at', d.created_at)
          from personalization.decisions d
         where d.club_id = p_club and d.user_id = v_uid and d.surface = p_surface and not d.simulated and d.expires_at > now()
@@ -140,6 +142,7 @@ begin
   insert into personalization.decisions (decision_id, club_id, user_id, surface, context, selected, config_version, expires_at)
   values (v_id, p_club, v_uid, left(coalesce(p ->> 'surface', 'home'), 30),
           jsonb_build_object('signature', left(p ->> 'signature', 400), 'order', coalesce(p -> 'order', '[]'), 'tags', coalesce(p -> 'tags', '[]'),
+                             'since', case when (p ->> 'since') ~ '^\d{4}-\d{2}-\d{2}T' then p ->> 'since' end,
                              'reused', v_reused, 'latency_ms', v_lat),
           coalesce(p -> 'selected', '[]'), v_cfg, now() + make_interval(hours => v_ttl))
   on conflict (decision_id) do nothing;
