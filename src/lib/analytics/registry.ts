@@ -1,5 +1,6 @@
 import { hostOf, isApex } from "@/lib/hosts";
 import type { Entry } from "./entry";
+import type { FallbackReason, Task } from "./personalization";
 /**
  * The app's analytics vocabulary. Every event the app sends is listed here with its properties, and the database
  * keeps the same list (analytics.event_registry) and refuses anything else. Business outcomes (sign-ups, saved
@@ -26,7 +27,28 @@ export type ClientEvents = {
   score_save_timed: { latency_ms: number; holes: number };
   /** A visit that arrived from another site or a tagged link (see attribution.ts). No full URLs, only hosts and tags. */
   visit_attributed: { landing: string; referrer_host?: string; utm_source?: string; utm_medium?: string; utm_campaign?: string };
+  // Personalization (see lib/analytics/personalization.ts). decision_id joins decision, exposure and outcome.
+  personalization_decision_applied: { decision_id: string; surface: string; config_version?: string };
+  personalization_fallback_used: { reason: FallbackReason; surface: string };
+  personalization_component_impression: { decision_id: string; component: string; position: number; reason?: string; score?: number };
+  personalization_component_clicked: { decision_id: string; component: string; position: number };
+  personalization_recommendation_accepted: { decision_id: string; component: string; position?: number };
+  personalization_task_started: { task: Task; decision_id?: string; component?: string };
+  personalization_experiment_exposure: { surface: string; decision_id?: string };
 };
+
+/** Every client event, at runtime. The check below fails to compile if one is missing; a unit test compares it with the database's list. */
+export const CLIENT_EVENT_NAMES = [
+  "session_started", "screen_viewed", "screen_engagement", "feature_used", "login_succeeded", "login_failed",
+  "application_loaded", "slow_screen_load", "application_error", "api_request_failed", "offline_mode_entered",
+  "offline_mode_exited", "offline_sync_completed", "repeated_interaction_detected", "score_save_timed", "visit_attributed",
+  "personalization_decision_applied", "personalization_fallback_used", "personalization_component_impression",
+  "personalization_component_clicked", "personalization_recommendation_accepted", "personalization_task_started",
+  "personalization_experiment_exposure",
+] as const satisfies readonly (keyof ClientEvents)[];
+type MissingClientEvent = Exclude<keyof ClientEvents, (typeof CLIENT_EVENT_NAMES)[number]>;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const allClientEventsListed: [MissingClientEvent] extends [never] ? true : MissingClientEvent = true;
 export type ClientEventName = keyof ClientEvents;
 
 /** Screens, by route. Ids in the path are dropped: /games/abc/score/xyz is "score_entry". */
