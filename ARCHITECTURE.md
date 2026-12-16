@@ -126,7 +126,7 @@ practical. Don't rewrite the app; take the least disruptive path below.
 | Navigation | Fixed tab bar (More hides Bets/Season when switched off) |
 | Profiles | `home_series_id` is one value per person, not per club |
 
-### Individual Intelligence and Adaptive Experience (Dec 16 2026, migrations 51–53)
+### Individual Intelligence and Adaptive Experience (Dec 16 2026, migrations 51, 52 and 54)
 - **Reusable platform code** in `src/platform/adaptive` (decision engine, types, explanations): no imports from app
   code (ESLint enforces it). **Member Game's adapter** in `src/apps/member-game/adaptive` (game context from records in
   the club's time zone, per-card factors and reasons, the server loader).

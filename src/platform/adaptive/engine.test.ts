@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decide, gate, layout, score, signatureOf } from "./engine";
 import { NO_PREFERENCES, type Assessment, type DecisionInput, type Preferences, type RegistryEntry } from "./types";
 
-// the same 15 components as migration 53, in its column order
+// the same 15 components as migration 54, in its column order
 const R = (feature_key: string, kind: "card" | "tile", required_permission: string, club_feature: string | null, eligible_contexts: string[],
   default_priority: number, mandatory: boolean, pinnable: boolean, dismissible: boolean, reorderable: boolean, wagering: boolean, personalized_only: boolean): RegistryEntry =>
   ({ feature_key, display: feature_key, component: feature_key, route: null, kind, surfaces: ["home"], required_permission, club_feature, eligible_contexts,
