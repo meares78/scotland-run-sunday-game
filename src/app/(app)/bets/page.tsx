@@ -5,6 +5,9 @@ import { exchangeOn } from "@/lib/exchange";
 import { getStandingBets, betPlayers, betTerms, getAllBets, getGolferBets, matchup, moneyMoved, netFor, sideName, waitingOn, type BetView } from "@/lib/bets";
 import { formatGameDate, fullName } from "@/lib/format";
 import { StopRecurring } from "@/components/StopRecurring";
+import { hasFeature } from "@/lib/club";
+import { getUpcomingGames } from "@/lib/data";
+import { OutsideRound, type OutsideDay } from "./OutsideRound";
 
 export const metadata = { title: "Bets" };
 
@@ -14,7 +17,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
   const { userId } = await getViewer();
   const [all, mine, weekly] = await Promise.all([getAllBets(), getGolferBets(userId), getStandingBets(userId)]);
   if (game) return <GameBets gameId={game} bets={all.filter((b) => b.gameId === game)} me={userId} />;
-  const exchange = await exchangeOn();
+  const [exchange, outside] = await Promise.all([exchangeOn(), outsideDays()]);
   const waiting = mine.filter((b) => waitingOn(b, userId));
   const sent = mine.filter((b) => b.status === "offered" && !waitingOn(b, userId));
   const upcoming = all.filter((b) => !b.settled && b.gameState !== "cancelled");
@@ -49,6 +52,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
           <span aria-hidden className="text-xl text-slate">→</span>
         </Link>
       )}
+      {outside && <OutsideRound days={outside.days} hasIndex={outside.hasIndex} />}
       <p className="rounded-xl bg-cream p-3 text-sm text-slate">
         To bet someone, open a game&apos;s <b>Who&apos;s playing</b> list, then press and hold their name (right-click on a computer) and pick <b>Bet this player</b> (1v1) or <b>Partner up</b> (2v2 better ball).
       </p>
@@ -149,4 +153,34 @@ async function GameBets({ gameId, bets, me }: { gameId: string; bets: BetView[];
       <BetList title={settled.length === bets.length && bets.length ? "Results" : "Bets"} bets={bets} me={me} empty="No bets were made for this game." />
     </div>
   );
+}
+
+/** The next two game days, for saying you're playing outside the game. Null when the club has it off. */
+async function outsideDays(): Promise<{ days: OutsideDay[]; hasIndex: boolean } | null> {
+  const { supabase, userId, club } = await getViewer();
+  if (!hasFeature(club, "bets") || !hasFeature(club, "side_rounds")) return null;
+  const games = (await getUpcomingGames()).filter((g) => g.format === "sunday_game" && g.state !== "finalized").slice(0, 2);
+  if (!games.length) return null;
+  const ids = games.map((g) => g.id);
+  const [gv, mine, me] = await Promise.all([
+    supabase.from("games").select("id, course_version_id").in("id", ids),
+    supabase.from("side_rounds").select("game_id, tee_set_id, playing_handicap, side_hole_scores ( hole_number )").eq("user_id", userId).eq("status", "playing").in("game_id", ids),
+    supabase.from("profiles").select("handicap_index, preferred_tee_name").eq("id", userId).single(),
+  ]);
+  const cvs = [...new Set((gv.data ?? []).map((g) => g.course_version_id))];
+  const { data: tees } = await supabase.from("tee_sets").select("id, name, gender, course_version_id, sort_order").in("course_version_id", cvs).order("sort_order");
+  const days: OutsideDay[] = games.map((g) => {
+    const cv = gv.data?.find((x) => x.id === g.id)?.course_version_id;
+    const t = (tees ?? []).filter((x) => x.course_version_id === cv).map((x) => ({ id: x.id, label: x.gender === "F" ? `${x.name} (W)` : x.name, name: x.name }));
+    const m = (mine.data ?? []).find((x) => x.game_id === g.id);
+    return {
+      gameId: g.id, dateLabel: formatGameDate(g.game_date, "long"),
+      tees: t.map(({ id, label }) => ({ id, label })),
+      defaultTeeId: t.find((x) => x.name === me.data?.preferred_tee_name)?.id ?? t.find((x) => x.name === "White")?.id ?? t[0]?.id ?? null,
+      mine: m ? { teeId: m.tee_set_id, playingHandicap: m.playing_handicap, started: (m.side_hole_scores ?? []).length > 0 } : null,
+      inGame: g.myStatus === "registered",
+      closed: g.state === "cancelled",
+    };
+  });
+  return { days, hasIndex: me.data?.handicap_index != null };
 }

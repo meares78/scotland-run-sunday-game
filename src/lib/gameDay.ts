@@ -23,7 +23,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   if (error) dbFail(error);
   if (!game) return null;
 
-  const [holes, tees, org, regs, parts, snaps, groups, cards, results, marks, teeSi] = await Promise.all([
+  const [holes, tees, org, regs, parts, snaps, groups, cards, results, marks, teeSi, side] = await Promise.all([
     supabase.rpc("game_holes", { p_games: [game.id] }),
     supabase.from("tee_sets").select("id, name, gender, course_rating, slope, par, sort_order").eq("course_version_id", game.course_version_id).order("sort_order"),
     supabase.from("organizer_assignments").select(`user_id, profiles!organizer_assignments_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("active", true).maybeSingle(),
@@ -35,8 +35,9 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     supabase.from("result_runs").select("result").eq("game_id", gameId).eq("official", true).is("retired_at", null).maybeSingle(),
     supabase.from("payment_marks").select("user_id, entry_paid_at, paid_out_at").eq("game_id", gameId),
     supabase.from("tee_hole_stroke_indexes").select("tee_set_id, hole_number, stroke_index, tee_sets!inner ( course_version_id )").eq("tee_sets.course_version_id", game.course_version_id),
+    supabase.from("side_rounds").select(`id, user_id, tee_set_id, playing_handicap, strokes, side_hole_scores ( hole_number, gross ), profiles!side_rounds_user_id_fkey ( ${GOLFER} )`).eq("game_id", gameId).eq("status", "playing"),
   ]);
-  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results, marks, teeSi]) if (r.error) dbFail(r.error);
+  for (const r of [holes, tees, org, regs, parts, snaps, groups, cards, results, marks, teeSi, side]) if (r.error) dbFail(r.error);
   const siByTee = new Map<string, number[]>();
   for (const x of teeSi.data ?? []) {
     const arr = siByTee.get(x.tee_set_id) ?? Array(18).fill(0);
@@ -110,6 +111,11 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
     cards: cardMap,
     official: (results.data?.result as CompetitionResult | undefined) ?? null,
     payments: Object.fromEntries((marks.data ?? []).map((m) => [m.user_id, { entryPaid: Boolean(m.entry_paid_at), paidOut: Boolean(m.paid_out_at) }])),
+    outside: (side.data ?? []).map((r) => {
+      const scores: (number | null)[] = Array(18).fill(null);
+      for (const h of r.side_hole_scores ?? []) scores[h.hole_number - 1] = h.gross;
+      return { ...golfer(r.profiles as unknown as Row), roundId: r.id, teeId: r.tee_set_id, playingHandicap: r.playing_handicap, strokes: r.strokes, scores };
+    }).sort(byName),
   };
 }
 

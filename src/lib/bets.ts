@@ -101,13 +101,15 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
   const sis = new Map<string, number[]>();
   const gross = new Map<string, (number | null)[]>();
   if (finals.length) {
-    const [h, s, c, si] = await Promise.all([
+    const [h, s, c, si, out] = await Promise.all([
       supabase.rpc("game_holes", { p_games: gameIds }),
       supabase.from("handicap_snapshots").select("game_id, user_id, playing_handicap").in("game_id", gameIds).in("user_id", userIds),
       supabase.from("scorecards").select("game_id, user_id, hole_scores ( hole_number, gross )").in("game_id", gameIds).in("user_id", userIds),
       supabase.rpc("golfer_stroke_indexes", { p_games: gameIds }),
+      // golfers who played outside the game: their own card and strokes
+      supabase.from("side_rounds").select("game_id, user_id, playing_handicap, side_hole_scores ( hole_number, gross )").in("game_id", gameIds).in("user_id", userIds).eq("status", "playing"),
     ]);
-    for (const r of [h, s, c, si]) if (r.error) dbFail(r.error);
+    for (const r of [h, s, c, si, out]) if (r.error) dbFail(r.error);
     for (const x of (si.data ?? []) as { game_id: string; user_id: string; stroke_indexes: number[] | null }[])
       if (x.stroke_indexes) sis.set(`${x.game_id}:${x.user_id}`, x.stroke_indexes);
     for (const x of (h.data ?? []) as { game_id: string; hole_number: number; par: number; stroke_index: number }[]) {
@@ -120,6 +122,14 @@ async function load(filter: (q: ReturnType<typeof base>) => ReturnType<typeof ba
       const arr: (number | null)[] = Array(18).fill(null);
       for (const hs of x.hole_scores ?? []) arr[hs.hole_number - 1] = hs.gross;
       gross.set(`${x.game_id}:${x.user_id}`, arr);
+    }
+    for (const x of out.data ?? []) {
+      const k = `${x.game_id}:${x.user_id}`;
+      if (gross.has(k)) continue;   // a game card wins (they joined the game after all)
+      const arr: (number | null)[] = Array(18).fill(null);
+      for (const hs of x.side_hole_scores ?? []) arr[hs.hole_number - 1] = hs.gross;
+      gross.set(k, arr);
+      if (!snaps.has(k)) snaps.set(k, x.playing_handicap);
     }
   }
 

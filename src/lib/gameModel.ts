@@ -108,7 +108,26 @@ export interface GameDay {
   payments: Record<string, { entryPaid: boolean; paidOut: boolean }>;
   /** Organizer, final game, or the viewer has signed their own card: may see every score. */
   canSeeAll: boolean;
+  /** Playing this day outside the game (never in the field, groups or results). Their own card; bets only. */
+  outside: OutsideGolfer[];
 }
+
+/** A member playing a game day without entering the game. scores: gross per hole, 0 = picked up (X). */
+export interface OutsideGolfer extends Golfer {
+  roundId: string;
+  teeId: string;
+  playingHandicap: number;
+  strokes: number[];
+  scores: (number | null)[];
+}
+
+/** Everyone a golfer can bet on a game day: the game's members, then those playing outside it. */
+export function bettableGolfers(day: GameDay): (Golfer & { outside: boolean })[] {
+  const inGame = day.registered.filter((r) => !r.is_guest).map((r) => ({ ...r, outside: false }));
+  const out = day.outside.filter((o) => !inGame.some((r) => r.id === o.id)).map((o) => ({ ...o, outside: true }));
+  return [...inGame, ...out];
+}
+export const isPlayingDay = (day: GameDay, userId: string) => day.registered.some((r) => r.id === userId) || day.outside.some((o) => o.id === userId);
 
 export const teeLabel = (t: { name: string; gender: "M" | "F" }) => (t.gender === "F" ? `${t.name} (W)` : t.name);
 
@@ -248,6 +267,8 @@ export function teesByGolfer(day: GameDay): Record<string, string> {
 export function playingHandicapFor(day: GameDay, golferId: string): { ph: number | null; estimate: boolean } {
   const snap = day.snapshots[golferId];
   if (snap) return { ph: snap.playing_handicap, estimate: false };
+  const out = day.outside.find((o) => o.id === golferId);
+  if (out) return { ph: out.playingHandicap, estimate: false };
   const g = day.registered.find((r) => r.id === golferId) ?? day.field.find((f) => f.golfer.id === golferId)?.golfer;
   if (!g || g.handicap_index == null) return { ph: null, estimate: true };
   const fallback = day.tees.find((t) => t.label === "White")?.id ?? day.tees[0]?.id;

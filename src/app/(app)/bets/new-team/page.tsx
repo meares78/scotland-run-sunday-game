@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getGameDay } from "@/lib/gameDay";
-import { nameOf, playingHandicapFor } from "@/lib/gameModel";
+import { bettableGolfers, isPlayingDay, nameOf, playingHandicapFor } from "@/lib/gameModel";
 import { formatGameDate } from "@/lib/format";
 import { getViewer } from "@/lib/data";
 import { hasFeature } from "@/lib/club";
@@ -19,17 +19,16 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
   const day = await getGameDay(game);
   if (!day) notFound();
   const back = <Link href={`/games/${game}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>;
-  const meReg = day.registered.find((r) => r.id === day.userId);
-  if (!meReg) {
-    return <div className="space-y-3">{back}<p className="card p-5 text-slate">Sign up for this game first, then you can set up a 2v2 bet.</p></div>;
+  if (!isPlayingDay(day, day.userId)) {
+    return <div className="space-y-3">{back}<p className="card p-5 text-slate">Sign up for this game first, or say you&apos;re playing that day outside the game on the <Link href="/bets" className="font-semibold text-forest-700">Bets</Link> page. Then you can set up a 2v2 bet.</p></div>;
   }
-  const pick = (r: (typeof day.registered)[number]): Pick => {
+  const pick = (r: ReturnType<typeof bettableGolfers>[number]): Pick => {
     const h = playingHandicapFor(day, r.id);
-    return { id: r.id, name: nameOf(r), first: r.first_name, ph: h.ph, estimate: h.estimate };
+    return { id: r.id, name: r.outside ? `${nameOf(r)} (not in the game)` : nameOf(r), first: r.first_name, ph: h.ph, estimate: h.estimate };
   };
-  const others = day.registered.filter((r) => r.id !== day.userId && !r.is_guest).map(pick).sort((a, b) => a.name.localeCompare(b.name));
+  const others = bettableGolfers(day).filter((r) => r.id !== day.userId).map(pick).sort((a, b) => a.name.localeCompare(b.name));
   if (others.length < 3) {
-    return <div className="space-y-3">{back}<p className="card p-5 text-slate">A 2v2 bet needs at least four golfers signed up.</p></div>;
+    return <div className="space-y-3">{back}<p className="card p-5 text-slate">A 2v2 bet needs at least four golfers playing that day.</p></div>;
   }
   const valid = (id?: string) => (id && others.some((o) => o.id === id) ? id : undefined);
 
@@ -44,7 +43,7 @@ export default async function NewTeamBetPage({ searchParams }: { searchParams: P
           as match play, plus birdies) or Vegas (both scores make a number; points per hole).
         </p>
       </header>
-      <TeamBetBuilder gameId={game} me={pick(meReg)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"}
+      <TeamBetBuilder gameId={game} me={pick(bettableGolfers(day).find((r) => r.id === day.userId)!)} players={others} initialPartner={valid(partner)} initialOpponent={valid(opponent)} initialGame={type === "vegas" ? "vegas" : "nassau"}
         vegasAllowed={vegasAllowed} nassauAllowed={nassauAllowed} leoAllowed={nassauAllowed && hasFeature(club, "leo")} leo18Allowed={nassauAllowed && hasFeature(club, "leo18")} />
       <p className="text-xs text-slate">Your partner and both opponents each get a notice. The bet is on once all three accept; anyone can suggest different amounts, and then everyone accepts again. Bets close once any of the four has a score entered.</p>
     </div>

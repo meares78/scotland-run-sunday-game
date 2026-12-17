@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SCOTLAND_RUN_HOLES } from "@/engine/scotlandRun";
 import { SUNDAY_GAME_RULES } from "@/engine/competition";
-import { buildSnapshot, competitionInput, defaultTeeFor, groupSizes, liveCompetition, phase, playingOrder, type GameDay, type Golfer, type Tee } from "./gameModel";
+import { bettableGolfers, buildSnapshot, competingField, competitionInput, isPlayingDay, playingHandicapFor, defaultTeeFor, groupSizes, liveCompetition, phase, playingOrder, type GameDay, type Golfer, type Tee } from "./gameModel";
 
 const tees: Tee[] = [
   { id: "w", name: "White", gender: "M", courseRating: 69.5, slope: 131, par: 71, label: "White" },
@@ -22,7 +22,7 @@ function day(n: number, opts: Partial<GameDay> = {}): GameDay {
   return {
     game: { id: "game", game_date: "2026-11-29", state: "groups_published", is_demo: true, registration_closes_at: "", finalized_at: null, format: "sunday_game", seriesShort: "Sunday", formatKey: "sunday-game", formatName: "Sunday Game", formatChosen: false, dayOfWeek: 0, holeOptions: [], holeChoices: {} },
     userId: "g0", isAdmin: true, canManage: true, organizer: null, rules: SUNDAY_GAME_RULES,
-    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, payments: {}, canSeeAll: true, ...opts,
+    holes: SCOTLAND_RUN_HOLES, tees, registered: [], field, snapshots, groups: [], cards, official: null, payments: {}, canSeeAll: true, outside: [], ...opts,
   };
 }
 
@@ -100,5 +100,16 @@ describe("game day -> engine", () => {
     expect(phase(d)).toBe("playing");
     expect(phase(day(9, { game: { ...d.game, state: "registration_closed" } }))).toBe("setup");
     expect(phase(day(9, { game: { ...d.game, state: "finalized" } }))).toBe("final");
+  });
+});
+
+describe("golfers playing outside the game", () => {
+  const out = { ...golfer("o1", 12), roundId: "r1", teeId: tees[0].id, playingHandicap: 13, strokes: [], scores: [] };
+  it("can be bet on, tagged, but never join the field", () => {
+    const d = day(2, { registered: [{ ...golfer("g0", 0), ownGroup: false, groupNote: null }], outside: [out] });
+    expect(bettableGolfers(d).map((g) => [g.id, g.outside])).toEqual([["g0", false], ["o1", true]]);
+    expect(isPlayingDay(d, "o1")).toBe(true);
+    expect(competingField(d).some((f) => f.golfer.id === "o1")).toBe(false);
+    expect(playingHandicapFor(d, "o1")).toEqual({ ph: 13, estimate: false });
   });
 });
