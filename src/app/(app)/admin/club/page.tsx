@@ -42,7 +42,8 @@ export default async function ClubSettingsPage() {
   // and sign-up close times: days without one show the time their games close today
   const closeOf = (day: number) => closeFromOffset((days ?? []).find((d) => d.active && d.day_of_week === day)?.registration_close_offset as string | undefined);
   const asConfig = (v: Version): ClubConfig => {
-    const s = v.settings.game_days ? v.settings : { ...v.settings, ...fill };
+    // (a club with no weekly days, like a trip, has nothing to fill in)
+    const s = v.settings.game_days || fill.game_days.length === 0 ? v.settings : { ...v.settings, ...fill };
     const game_days = s.game_days?.map((d) => (d.closes ? d : (() => { const c = closeOf(d.day); return c ? { ...d, closes: c } : d; })()));
     // and formats: older versions without them keep whatever is live
     return { timeZone: v.time_zone, settings: { ...s, ...(game_days ? { game_days } : {}), formats: v.settings.formats ?? live.settings.formats } };
