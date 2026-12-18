@@ -7,6 +7,6 @@ describe("gameTitle", () => {
     expect(gameTitle({ seriesShort: "Round", label: "Palmer", teeTime: "07:40" })).toBe("Palmer · 7:40 AM");
     expect(gameTitle({ seriesShort: "Round", label: "Watson", teeTime: "13:40" })).toBe("Watson · 1:40 PM");
     expect(gameTitle({ seriesShort: "Round", label: "Nicklaus", teeTime: "12:05" })).toBe("Nicklaus · 12:05 PM");
-    expect(gameTitle({ seriesShort: "Round", label: "Member-guest", teeTime: null })).toBe("Member-guest");
+    expect(gameTitle({ seriesShort: "Round", label: "Member-guest", teeTime: null })).toBe("Member-guest · tee time TBD");
   });
 });

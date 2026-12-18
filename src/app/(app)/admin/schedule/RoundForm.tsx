@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addRound, removeRound } from "./actions";
+import { addRound, removeRound, setRoundTime } from "./actions";
 
 export function RoundForm({ courses, formats }: { courses: { id: string; name: string }[]; formats: { key: string; name: string }[] }) {
   const [date, setDate] = useState("");
@@ -24,7 +24,8 @@ export function RoundForm({ courses, formats }: { courses: { id: string; name: s
       <h2 className="font-semibold text-forest-900">Add a round</h2>
       <div className="grid grid-cols-2 gap-2">
         <label className="block"><span className="label">Date</span><input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="block"><span className="label">Tee time</span><input type="time" step={300} className="field" value={time} onChange={(e) => setTime(e.target.value.slice(0, 5))} /></label>
+        <label className="block"><span className="label">Tee time</span><input type="time" step={300} className="field" value={time} onChange={(e) => setTime(e.target.value.slice(0, 5))} />
+          <span className="mt-0.5 block text-xs text-slate">Not booked yet? Clear it and set it later.</span></label>
       </div>
       <label className="block"><span className="label">Course</span>
         <select className="field" value={course} onChange={(e) => setCourse(e.target.value)}>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -58,6 +59,22 @@ export function RemoveRound({ gameId }: { gameId: string }) {
         <button className="text-sm text-slate" onClick={() => setConfirm(false)}>Keep</button>
       </span>
       {err && <span role="alert" className="text-xs text-bogey">{err}</span>}
+    </span>
+  );
+}
+
+export function SetRoundTime({ gameId, current }: { gameId: string; current: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [time, setTime] = useState(current ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (!open) return <button className="text-sm font-semibold text-forest-700 underline" onClick={() => setOpen(true)}>{current ? "Change time" : "Set tee time"}</button>;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2">
+      <input type="time" step={300} aria-label="Tee time" className="field w-32 py-1" value={time} onChange={(e) => setTime(e.target.value.slice(0, 5))} />
+      <button className="text-sm font-semibold text-forest-700" disabled={pending || !time} onClick={() => start(async () => { const r = await setRoundTime(gameId, time); if (r.ok) setOpen(false); else setErr(r.error); })}>{pending ? "Saving…" : "Save time"}</button>
+      <button className="text-sm text-slate" onClick={() => setOpen(false)}>Cancel</button>
+      {err && <span role="alert" className="w-full text-xs text-bogey">{err}</span>}
     </span>
   );
 }

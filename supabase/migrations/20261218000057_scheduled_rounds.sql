@@ -136,8 +136,9 @@ begin
   if v_cv.id is null then raise exception 'Pick one of the club''s courses'; end if;
   select id into v_rs from public.rule_sets where club_id = p_club and format_key = p_format_key order by version desc limit 1;
   if v_rs is null then raise exception 'Pick one of the club''s formats'; end if;
-  if p_date is null or p_tee_time is null then raise exception 'Pick a date and a tee time'; end if;
-  v_start := (p_date + p_tee_time)::timestamp at time zone v_tz;
+  if p_date is null then raise exception 'Pick a date'; end if;
+  -- no tee time yet: sign-ups close at 7 AM that day (set the time later; the organizer can lock the field sooner)
+  v_start := (p_date + coalesce(p_tee_time, time '07:00'))::timestamp at time zone v_tz;
   if v_start < now() then raise exception 'That tee time has passed'; end if;
   insert into public.games (series_id, game_date, course_version_id, rule_set_id, registration_closes_at, format, label, tee_time, format_chosen, club_id)
   values (private.round_series(p_club, p_date, v_cv.course_id, v_rs, v_cv.id), p_date, v_cv.id, v_rs, v_start, 'sunday_game',
@@ -176,6 +177,24 @@ begin
     '{}', now(), 'server', (select auth.uid()), 'scheduled_rounds');
   delete from public.games where id = p_game;
 end $$;
+
+-- set or change a scheduled round's tee time before it's played (sign-ups then close at it, if still open)
+create or replace function public.set_round_time(p_game uuid, p_tee_time time)
+returns void language plpgsql security definer set search_path = '' as $$
+declare g public.games; v_close timestamptz;
+begin
+  select * into g from public.games where id = p_game for update;
+  if g.id is null or not (private.is_club_admin(g.club_id) or private.is_platform_owner()) then raise exception 'Only a club admin can change the schedule'; end if;
+  if not exists (select 1 from public.game_series s where s.id = g.series_id and s.name like 'Scheduled round %') then raise exception 'Only scheduled rounds can be changed here'; end if;
+  if g.state not in ('registration_open', 'registration_closed', 'groups_published', 'ready_to_play') then raise exception 'This round has started'; end if;
+  v_close := (g.game_date + coalesce(p_tee_time, time '07:00'))::timestamp at time zone private.club_tz(g.club_id);
+  update public.games set tee_time = p_tee_time,
+         registration_closes_at = case when state = 'registration_open' then v_close else registration_closes_at end
+   where id = p_game;
+end $$;
+
+revoke all on function public.set_round_time(uuid, time) from public, anon;
+grant execute on function public.set_round_time(uuid, time) to authenticated;
 
 revoke all on function public.add_round(uuid, date, time, uuid, text, text, boolean), public.remove_round(uuid) from public, anon;
 grant execute on function public.add_round(uuid, date, time, uuid, text, text, boolean), public.remove_round(uuid) to authenticated;

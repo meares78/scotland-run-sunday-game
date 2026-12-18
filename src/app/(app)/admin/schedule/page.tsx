@@ -4,7 +4,7 @@ import { getViewer } from "@/lib/data";
 import { dbFail } from "@/lib/dbError";
 import { formatGameDate } from "@/lib/format";
 import { clockLabel } from "@/lib/clubConfig";
-import { RoundForm, RemoveRound } from "./RoundForm";
+import { RoundForm, RemoveRound, SetRoundTime } from "./RoundForm";
 
 export const metadata = { title: "Schedule a round" };
 
@@ -41,10 +41,13 @@ export default async function SchedulePage() {
         <ul className="card divide-y divide-line">
           {(rounds.data ?? []).map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 p-3">
-              <Link href={`/games/${r.id}`} className="min-w-0">
-                <span className="block font-semibold text-forest-900">{formatGameDate(r.game_date)}{r.tee_time ? ` · ${clockLabel(r.tee_time.slice(0, 5))}` : ""}</span>
-                <span className="block text-sm text-slate">{r.label ?? "Round"} · {(r.registrations ?? []).filter((x) => x.status === "registered").length} signed up{r.state === "finalized" ? " · final" : ""}</span>
-              </Link>
+              <div className="min-w-0">
+                <Link href={`/games/${r.id}`} className="block">
+                  <span className="block font-semibold text-forest-900">{formatGameDate(r.game_date)} · {r.tee_time ? clockLabel(r.tee_time.slice(0, 5)) : "tee time TBD"}</span>
+                  <span className="block text-sm text-slate">{r.label ?? "Round"} · {(r.registrations ?? []).filter((x) => x.status === "registered").length} signed up{r.state === "finalized" ? " · final" : ""}</span>
+                </Link>
+                {["registration_open", "registration_closed", "groups_published", "ready_to_play"].includes(r.state) && <SetRoundTime gameId={r.id} current={r.tee_time ? r.tee_time.slice(0, 5) : null} />}
+              </div>
               {r.state !== "finalized" && <RemoveRound gameId={r.id} />}
             </li>
           ))}
