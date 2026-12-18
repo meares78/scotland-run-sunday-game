@@ -191,7 +191,15 @@ export function formatKeyFor(name: string, taken: string[]): string {
 
 /** What a field of `golfers` pays out under these rules: pots and the main pot's places (teams for better ball). */
 export function examplePayout(r: ClubRules | undefined, golfers: number) {
-  const f = fullRules(r);
+  // the form passes what's typed so far: a cleared box (NaN) or a half-typed amount shows as $0 / the default
+  // rather than breaking the screen
+  const typed = fullRules(r), d = fullRules(undefined);
+  const f = { ...typed } as typeof typed;
+  for (const k of Object.keys(f) as (keyof typeof f)[]) {
+    const v = f[k];
+    if (typeof v === "number" && !Number.isFinite(v)) (f as Record<string, unknown>)[k] = String(k).startsWith("fee") ? 0 : d[k];
+  }
+  for (const k of ["feeLowNetCents", "feeLowGrossCents", "feeSkinsCents", "feeTwosCents"] as const) f[k] = Math.max(0, Math.round(f[k]));
   const lowNet = golfers * f.feeLowNetCents, lowGross = golfers * f.feeLowGrossCents;
   const teams = f.format.kind === "better_ball" ? Math.floor(golfers / f.format.teamSize) : golfers;
   const places = paidPositions(teams, f.paidFraction);
