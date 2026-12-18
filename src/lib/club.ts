@@ -59,7 +59,8 @@ export const CLUB_COOKIE = "club";
 type Row = { id: string; slug: string; name: string; time_zone: string; domains: string[] | null; settings: ClubSettings | null; money_mode: MoneyMode | null; is_demo?: boolean | null };
 
 /**
- * Which club: the one whose web address this is (clubs.domains). Otherwise, for a signed-in golfer, one of
+ * Which club: the one whose web address this is (clubs.domains), unless the signed-in golfer switched to
+ * another of their clubs at this address. Otherwise, for a signed-in golfer, one of
  * their clubs (the one they switched to, else CLUB_SLUG's, else their first). Otherwise CLUB_SLUG, else the
  * first club. Club names and settings are public, so this works before sign-in too.
  */
@@ -75,6 +76,14 @@ export const getClub = cache(async (): Promise<Club> => {
   if (!row && sub) {
     row = rows.find((c) => addressName(c.slug) === sub);
     if (!row) redirect(`https://${ROOT_DOMAIN}`);
+  }
+  // A golfer in more than one club can switch clubs without leaving this address (and the app on their home
+  // screen): the club they switched to here, if they're in it. The cookie is this address's alone.
+  if (row) {
+    const want = (await cookies()).get(CLUB_COOKIE)?.value;
+    if (want && want !== row.id && rows.some((c) => c.id === want) && ((await myClubIds()) ?? []).includes(want)) {
+      row = rows.find((c) => c.id === want)!;
+    }
   }
   if (!row) {
     const mine = new Set((await myClubIds()) ?? []);

@@ -75,7 +75,7 @@ export default async function PlatformPage() {
                 <a href={clubAddress(c.slug)} className="break-all text-sm font-semibold text-forest-700">{clubAddress(c.slug).replace("https://", "")}</a>
               </div>
               {c.i_am_member && c.id !== club.id && (
-                <form action={switchClub.bind(null, c.id)}><button className="btn-outline min-h-10 px-3 text-sm">Open</button></form>
+                <form action={switchClub.bind(null, c.id, true)}><button className="btn-outline min-h-10 px-3 text-sm">Open</button></form>
               )}
             </div>
             <p>{c.members} member{c.members === 1 ? "" : "s"}{c.pending_invites ? ` · ${c.pending_invites} invited, not signed up yet` : ""} · {steps.join(" · ")}</p>

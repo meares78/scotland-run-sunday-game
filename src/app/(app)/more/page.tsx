@@ -44,7 +44,7 @@ export default async function MorePage() {
           {clubs.map((c) => c.id === club.id ? (
             <p key={c.id} className="flex min-h-11 items-center justify-between font-semibold">{c.name}<span className="pill bg-forest-100 text-forest-800">viewing</span></p>
           ) : (
-            <form key={c.id} action={switchClub.bind(null, c.id)}>
+            <form key={c.id} action={switchClub.bind(null, c.id, false)}>
               <button className="flex min-h-11 w-full items-center justify-between font-semibold text-forest-700">Switch to {c.name}<span aria-hidden>›</span></button>
             </form>
           ))}
