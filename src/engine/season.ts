@@ -23,7 +23,8 @@ export interface SeasonRow {
   tied: boolean;
 }
 
-export function buildSeason(games: { result: CompetitionResult }[], rankBy: RankBy = "winnings"): SeasonRow[] {
+/** `leaveOut`: golfers who aren't in the standings (guests); they're dropped before ranking so places don't skip. */
+export function buildSeason(games: { result: CompetitionResult }[], rankBy: RankBy = "winnings", leaveOut: ReadonlySet<string> = new Set()): SeasonRow[] {
   const by = new Map<string, SeasonRow & { netSum: number }>();
   for (const { result } of games) {
     for (const p of result.players) {
@@ -46,7 +47,7 @@ export function buildSeason(games: { result: CompetitionResult }[], rankBy: Rank
       by.set(p.id, r);
     }
   }
-  const rows = [...by.values()].map(({ netSum, ...r }) => ({ ...r, avgNetToPar: r.rounds ? Math.round((netSum / r.rounds) * 10) / 10 : null }));
+  const rows = [...by.values()].filter((r) => !leaveOut.has(r.id)).map(({ netSum, ...r }) => ({ ...r, avgNetToPar: r.rounds ? Math.round((netSum / r.rounds) * 10) / 10 : null }));
   const key = (r: SeasonRow) => (rankBy === "net" ? r.netCents : r.winningsCents);
   rows.sort((a, b) => key(b) - key(a) || b.netCents - a.netCents || b.rounds - a.rounds || a.name.localeCompare(b.name));
   // ranks: equal ranking values share a rank

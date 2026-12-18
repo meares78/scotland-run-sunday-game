@@ -25,6 +25,9 @@ describe("season leaderboard", () => {
   it("ranks by total winnings across the season", () => {
     expect(rows.map((r) => [r.id, r.rank, r.winningsCents])).toEqual([["bo", 1, 8000], ["al", 2, 6000], ["cy", 3, 1000], ["dee", 4, 0]]);
   });
+  it("leaves guests out before ranking, so no place is skipped", () => {
+    expect(buildSeason([g1, g2], "winnings", new Set(["al"])).map((r) => [r.id, r.rank])).toEqual([["bo", 1], ["cy", 2], ["dee", 3]]);
+  });
   it("adds up rounds, wins, top-3s, skins, twos, entry fees and net", () => {
     expect(rows[0]).toMatchObject({ rounds: 2, wins: 1, top3: 2, twos: 1, entryCents: 4000, netCents: 4000, avgNetToPar: -2.5, bestNetToPar: -4 });
     expect(rows.find((r) => r.id === "cy")).toMatchObject({ rounds: 2, skins: 2, wins: 0, top3: 2, avgNetToPar: 1, netCents: -3000 });
