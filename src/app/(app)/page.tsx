@@ -18,6 +18,7 @@ import { explain } from "@/platform/adaptive/explain";
 import { CardMenu, IntroNote } from "@/components/adaptive/CardMenu";
 import { seenIntro } from "@/app/(app)/customize/actions";
 import { layout } from "@/platform/adaptive/engine";
+import { TripHome } from "@/components/TripHome";
 import { FallbackReporter, HomeTracker } from "@/components/adaptive/HomeTracker";
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
@@ -26,6 +27,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const [{ profile, isAdmin, userId, club, supabase }, series, games, demo, active, toSign, offers, betTotal] = await Promise.all([
     getViewer(), getSeries(), getUpcomingGames(), getDemoGame(), getActiveGameIds(), getCardsToSign(), getBetsWaitingOnMe(), getMyBetTotal(),
   ]);
+  // A golf trip: its rounds on set dates, not weekly game days.
+  if (club.settings.trip) {
+    return <TripHome tripName={club.settings.trip.name} firstName={profile.first_name} rounds={games} live={active.some((g) => !g.is_demo)}
+      offers={offers.map((b) => ({ id: b.id, fromName: b.fromName, summary: `${b.summary} · ${formatGameDate(b.gameDate)}` }))}
+      toSign={toSign} needsProfile={profile.handicap_index == null || !profile.first_name} isAdmin={isAdmin} seasonOn={hasFeature(club, "season")} />;
+  }
   if (series.length === 0) return <NewClub clubName={club.name} isAdmin={isAdmin} firstName={profile.first_name} />;
   // the club's main day (clubs.settings.primary_series_id) unless the golfer picked another
   const main = mainSeries(club, series) ?? series[series.length - 1];

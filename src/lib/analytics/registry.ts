@@ -81,6 +81,7 @@ const SCREENS: [RegExp, string][] = [
   [/^\/admin\/club$/, "admin_club"],
   [/^\/admin\/members$/, "admin_members"],
   [/^\/admin\/courses$/, "admin_courses"],
+  [/^\/admin\/schedule$/, "admin_schedule"],
   [/^\/admin\/courses\/[^/]+$/, "admin_course"],
   [/^\/admin\/golfers\/[^/]+$/, "admin_golfer"],
   [/^\/admin\/exchange$/, "admin_exchange"],

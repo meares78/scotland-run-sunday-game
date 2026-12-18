@@ -8,7 +8,7 @@ import { ActionButton } from "@/components/ActionButton";
 import { FormatPicker } from "@/components/FormatPicker";
 import { HoleSetupPicker } from "@/components/HoleSetupPicker";
 import { formatOptions, usualFormat } from "@/lib/formats";
-import { getViewer } from "@/lib/data";
+import { gameTitle, getViewer } from "@/lib/data";
 import { formatSummary } from "@/lib/gameModel";
 import { AddGolfer, GroupsEditor, HandicapTable, StatusSelect, type GroupEdit, type HcpRow } from "./SetupForms";
 import {
@@ -36,8 +36,8 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
       <div className="space-y-4">
         <Link href={`/games/${id}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>
         <section className="card space-y-3 p-5">
-          <p className="eyebrow">Organizer tools</p>
-          <h1 className="font-display text-2xl text-forest-900">{day.game.seriesShort} game · {formatGameDate(day.game.game_date)}</h1>
+          <p className="eyebrow">Organizer tools{day.game.label ? ` · ${gameTitle(day.game)}` : ""}</p>
+          <h1 className="font-display text-2xl text-forest-900">{gameTitle(day.game)} · {formatGameDate(day.game.game_date)}</h1>
           <p className="text-sm text-slate">This week is {day.game.seriesShort}&apos;s own game, not scored in the app. To run it with sign-ups, groups, scoring and payouts, pick one of the club&apos;s formats.</p>
           <FormatPicker gameId={id} options={formatOptions(club)} current={null} usual={usualFormat(club, day.game.dayOfWeek)} chosen={day.game.formatChosen} short={day.game.seriesShort} />
         </section>
@@ -55,7 +55,7 @@ export default async function ManagePage({ params }: { params: Promise<{ id: str
     <div className="space-y-4">
       <Link href={`/games/${id}`} className="text-sm font-semibold text-forest-700">← Who&apos;s playing</Link>
       <header>
-        <p className="eyebrow">Organizer tools</p>
+        <p className="eyebrow">Organizer tools{day.game.label ? ` · ${gameTitle(day.game)}` : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(day.game.game_date, "long")}</h1>
         <p className="mt-1 text-sm"><span className="pill mr-2 bg-forest-100 text-forest-800">{day.game.formatName}</span><span className="text-slate">{formatSummary(day.rules)}</span></p>
         {day.game.is_demo && <span className="pill mt-1 bg-gold-100 text-forest-950">🧪 Test game · doesn&apos;t count</span>}

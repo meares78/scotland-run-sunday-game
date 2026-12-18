@@ -40,6 +40,11 @@ export default async function AdminPage() {
           <span className="block text-sm text-slate">Names, time zone, main day, which features are on. Draft, preview, publish.</span></span>
         <span aria-hidden className="text-xl text-slate">→</span>
       </Link>
+      <Link href="/admin/schedule" className="card flex items-center justify-between p-4">
+        <span><span className="block font-semibold text-forest-900">📅 Schedule a round</span>
+          <span className="block text-sm text-slate">Rounds on set dates: a golf trip, a member-guest, a one-off. Pick the date, tee time, course and format.</span></span>
+        <span aria-hidden className="text-xl text-slate">→</span>
+      </Link>
       <Link href="/admin/courses" className="card flex items-center justify-between p-4">
         <span><span className="block font-semibold text-forest-900">⛳ Courses</span>
           <span className="block text-sm text-slate">Holes (par, stroke index) and tees (rating, slope, yardage). Draft, then publish.</span></span>

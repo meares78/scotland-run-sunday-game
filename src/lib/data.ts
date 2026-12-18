@@ -1,3 +1,4 @@
+export { gameTitle } from "@/lib/format";
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
@@ -62,6 +63,9 @@ export interface GameSummary {
   dayOfWeek: number;
   /** How each changeable hole is set up this week, e.g. "Hole 2 green: Right green". */
   holeSetup: { option: string; choice: string }[];
+  /** Scheduled rounds (a trip, a one-off): what to call it (usually the course) and the tee time, "07:40". */
+  label: string | null;
+  teeTime: string | null;
 }
 
 export const getViewer = cache(async () => {
@@ -84,7 +88,7 @@ export const getViewer = cache(async () => {
 });
 
 const GAME_SELECT = `
-  id, game_date, state, registration_closes_at, is_demo, format, format_chosen, series_id, game_series ( short_name, day_of_week ),
+  id, game_date, state, registration_closes_at, is_demo, format, format_chosen, series_id, label, tee_time, game_series ( short_name, day_of_week ),
   hole_choices, course_versions ( hole_options ),
   rule_sets ( min_players, name, format_key, config ),
   registrations!registrations_game_id_fkey ( status, user_id, has_own_group, group_note, registered_at, profiles!registrations_user_id_fkey ( id, first_name, last_name, email, venmo_handle, is_guest, guest_of ) ),
@@ -94,7 +98,7 @@ const GAME_SELECT = `
 
 type RawGame = {
   id: string; game_date: string; state: GameState; registration_closes_at: string; is_demo: boolean;
-  format: GameFormat; format_chosen: boolean; series_id: string; game_series: { short_name: string; day_of_week: number } | null;
+  format: GameFormat; format_chosen: boolean; series_id: string; label: string | null; tee_time: string | null; game_series: { short_name: string; day_of_week: number } | null;
   rule_sets: { min_players: number; name: string; format_key: string; config: Partial<RuleSet> | null } | null;
   registrations: { status: "registered" | "withdrawn"; user_id: string; has_own_group: boolean; group_note: string | null; registered_at: string; profiles: PersonLite | null }[];
   organizer_assignments: { active: boolean; profiles: PersonLite | null }[];
@@ -131,6 +135,7 @@ function summarize(g: RawGame, userId: string): GameSummary {
     formatChosen: g.format_chosen,
     dayOfWeek: g.game_series?.day_of_week ?? 0,
     holeSetup: (g.course_versions?.hole_options ?? []).map((o) => ({ option: o.name, choice: choiceFor(o, g.hole_choices ?? {}).name })),
+    label: g.label, teeTime: g.tee_time ? g.tee_time.slice(0, 5) : null,
   };
 }
 
@@ -156,7 +161,7 @@ export async function getUpcomingGames(seriesId?: string): Promise<GameSummary[]
   const load = () => {
     let q = supabase.from("games").select(GAME_SELECT).eq("club_id", club.id).eq("is_demo", false).gte("game_date", todayEastern(club.timeZone)).neq("state", "cancelled");
     if (seriesId) q = q.eq("series_id", seriesId);
-    return q.order("game_date").limit(seriesId ? 8 : 40);
+    return q.order("game_date").order("tee_time", { nullsFirst: true }).limit(seriesId ? 8 : 40);
   };
   let { data, error } = await load();
   if (error) dbFail(error);

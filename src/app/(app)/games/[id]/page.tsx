@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getGame, getViewer } from "@/lib/data";
+import { gameTitle, getGame, getViewer } from "@/lib/data";
 import { hasFeature } from "@/lib/club";
 import { formatEastern, formatGameDate, fullName } from "@/lib/format";
 import { GroupChoice, ImInButton, OrganizeButton } from "@/components/RegistrationButtons";
@@ -61,7 +61,7 @@ export default async function WhosPlayingPage({ params, searchParams }: { params
     <div className="space-y-4">
       <Link href="/games" className="text-sm font-semibold text-forest-700">← Upcoming</Link>
       <header>
-        <p className="eyebrow">{game.seriesShort} game · Who&apos;s playing{game.isDemo ? " · 🧪 Test game" : ""}</p>
+        <p className="eyebrow">{gameTitle(game)} · Who&apos;s playing{game.isDemo ? " · 🧪 Test game" : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(game.game_date, "long")}</h1>
         <p className="text-sm text-slate">
           {STATE_LABEL[game.state]}

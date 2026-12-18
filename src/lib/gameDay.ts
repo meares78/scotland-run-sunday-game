@@ -17,7 +17,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
   const { supabase, userId, isAdmin, club } = await getViewer();
   const { data: game, error } = await supabase
     .from("games")
-    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, hole_choices, course_versions ( hole_options ), format, format_chosen, game_series ( short_name, day_of_week ), rule_sets ( config, name, format_key )")
+    .select("id, game_date, state, is_demo, registration_closes_at, finalized_at, course_version_id, hole_choices, course_versions ( hole_options ), format, format_chosen, label, tee_time, game_series ( short_name, day_of_week ), rule_sets ( config, name, format_key )")
     .eq("id", gameId)
     .eq("club_id", club.id)
     .maybeSingle();
@@ -87,6 +87,7 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
       id: game.id, game_date: game.game_date, state: game.state as GameState, is_demo: game.is_demo,
       registration_closes_at: game.registration_closes_at, finalized_at: game.finalized_at,
       format: game.format, seriesShort: (game.game_series as unknown as { short_name: string } | null)?.short_name ?? "Sunday",
+      label: (game.label as string | null) ?? null, teeTime: game.tee_time ? String(game.tee_time).slice(0, 5) : null,
       formatKey: game.format === "sunday_game" ? (game.rule_sets as unknown as { format_key: string } | null)?.format_key ?? null : null,
       formatName: game.format === "sunday_game" ? (game.rule_sets as unknown as { name: string } | null)?.name ?? null : null,
       formatChosen: Boolean(game.format_chosen),
@@ -131,20 +132,21 @@ export async function getAllGolfers(): Promise<Golfer[]> {
 }
 
 /** Games the viewer is playing in or running that are underway (field locked, not yet final). Test game included. */
-export async function getActiveGameIds(): Promise<{ id: string; game_date: string; is_demo: boolean; state: GameState }[]> {
+export async function getActiveGameIds(): Promise<{ id: string; game_date: string; is_demo: boolean; state: GameState; label: string | null; tee_time: string | null }[]> {
   const { supabase, userId, isAdmin, club } = await getViewer();
   await closeUnplayedGames();
   const { data, error } = await supabase
     .from("games")
-    .select("id, game_date, is_demo, state, participants ( user_id ), organizer_assignments ( user_id, active )")
+    .select("id, game_date, is_demo, state, label, tee_time, participants ( user_id ), organizer_assignments ( user_id, active )")
     .eq("club_id", club.id)
     .in("state", ["registration_closed", "groups_published", "ready_to_play", "in_progress", "scoring_complete", "pending_finalization"])
     .order("is_demo")
-    .order("game_date");
+    .order("game_date")
+    .order("tee_time", { nullsFirst: true });
   if (error) dbFail(error);
   return (data ?? [])
     .filter((g) => isAdmin || g.participants.some((p) => p.user_id === userId) || g.organizer_assignments.some((o) => o.active && o.user_id === userId))
-    .map(({ id, game_date, is_demo, state }) => ({ id, game_date, is_demo, state: state as GameState }));
+    .map(({ id, game_date, is_demo, state, label, tee_time }) => ({ id, game_date, is_demo, state: state as GameState, label, tee_time }));
 }
 
 /** The current test game, if any. */

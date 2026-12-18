@@ -14,6 +14,8 @@ import type { RuleSet } from "@/engine/competition";
  * branding, which features are on, the club's main game day, season ranking. See ARCHITECTURE.md.
  */
 export interface ClubSettings {
+  /** A golf trip: rounds on set dates (Admin → Schedule) and a trip home page instead of weekly game days. */
+  trip?: { name: string };
   branding?: { club_name?: string; app_name?: string; full_name?: string; description?: string };
   /** The club's game days: day 0 = Sunday … 6 = Saturday. Publishing creates/switches off game_series to match. */
   game_days?: GameDaySetting[];

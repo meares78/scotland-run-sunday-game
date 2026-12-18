@@ -39,3 +39,10 @@ export function fullName(p: { first_name?: string | null; last_name?: string | n
   return n || (p.email ?? "Golfer");
 }
 
+/** What to call a game: "Palmer · 7:40 AM" for a scheduled round, "Sunday game" for a weekly one. */
+export function gameTitle(g: { label?: string | null; teeTime?: string | null; seriesShort: string }): string {
+  if (!g.label) return `${g.seriesShort} game`;
+  if (!g.teeTime) return g.label;
+  const [h, m] = g.teeTime.split(":").map(Number);
+  return `${g.label} · ${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}

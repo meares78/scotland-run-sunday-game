@@ -88,6 +88,8 @@ export interface Card {
 export interface GameDay {
   game: { id: string; game_date: string; state: GameState; is_demo: boolean; registration_closes_at: string; finalized_at: string | null;
     format: "sunday_game" | "day_format"; seriesShort: string;
+    /** Scheduled rounds: the round's name (usually the course) and tee time "07:40". */
+    label?: string | null; teeTime?: string | null;
     /** The club format it's played as, and whether the organizer picked it for this week. */
     formatKey: string | null; formatName: string | null; formatChosen: boolean; dayOfWeek: number;
     holeOptions: HoleOption[]; holeChoices: Record<string, string> };

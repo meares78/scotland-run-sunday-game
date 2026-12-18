@@ -3,6 +3,7 @@ import { getActiveGameIds, getGameDay } from "@/lib/gameDay";
 import { isSigned, liveCompetition, nameOf, phase, teesByGolfer } from "@/lib/gameModel";
 import { LeaderboardLocked } from "@/components/LeaderboardLocked";
 import { formatGameDate } from "@/lib/format";
+import { gameTitle } from "@/lib/data";
 import { Leaderboard } from "@/components/Leaderboard";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { GroupsList } from "@/components/GroupsList";
@@ -37,13 +38,13 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
           {games.map((g) => (
             <Link key={g.id} href={`/live?game=${g.id}`} aria-current={g.id === current.id ? "page" : undefined}
               className={`pill whitespace-nowrap px-3 py-2 text-sm ${g.id === current.id ? "bg-forest-800 text-white" : "bg-line text-slate"}`}>
-              {g.is_demo ? "🧪 Test game" : formatGameDate(g.game_date)}
+              {g.is_demo ? "🧪 Test game" : `${formatGameDate(g.game_date)}${g.label ? ` · ${gameTitle({ label: g.label, teeTime: g.tee_time?.slice(0, 5), seriesShort: "" })}` : ""}`}
             </Link>
           ))}
         </nav>
       )}
       <header>
-        <p className="eyebrow">Live{day.game.is_demo ? " · Test game" : ""}</p>
+        <p className="eyebrow">Live{day.game.is_demo ? " · Test game" : day.game.label ? ` · ${gameTitle(day.game)}` : ""}</p>
         <h1 className="font-display text-3xl text-forest-900">{formatGameDate(day.game.game_date, "long")}</h1>
       </header>
       {result && <AutoRefresh seconds={30} />}

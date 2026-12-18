@@ -85,7 +85,7 @@ export const TIME_ZONES: { id: string; label: string }[] = [
 
 const LIMITS = { club_name: 60, app_name: 30, full_name: 80, description: 200 } as const;
 const BRANDING_KEYS = Object.keys(LIMITS) as (keyof typeof LIMITS)[];
-const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season", "formats"];
+const TOP_KEYS = ["branding", "primary_series_id", "game_days", "main_day", "features", "season", "formats", "trip"];
 
 // ------------------------------------------------------------------ game rules
 /** Every editable rule with its value filled in (the engine's defaults where a club hasn't said). */
@@ -223,8 +223,13 @@ export function validateClubConfig(input: unknown, seriesIds: string[]): { ok: t
   const s = isObj(input.settings) ? input.settings : null;
   if (!s) return { ok: false, errors: [...errors, "Settings are missing."] };
   for (const k of Object.keys(s)) if (!TOP_KEYS.includes(k)) errors.push(`Unknown setting: ${k}.`);
+  if (s.trip !== undefined) {
+    const t = s.trip as Record<string, unknown>;
+    if (!isObj(t) || typeof t.name !== "string" || !t.name.trim() || t.name.length > 60 || Object.keys(t).some((k) => k !== "name")) errors.push("A trip needs a name (60 characters at most).");
+  }
 
   const out: ClubSettings = {};
+  if (isObj(s.trip) && typeof s.trip.name === "string" && s.trip.name.trim()) out.trip = { name: s.trip.name.trim() };
   // branding
   const b = s.branding === undefined ? {} : s.branding;
   if (!isObj(b)) errors.push("branding must be an object.");

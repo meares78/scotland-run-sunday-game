@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getSeries, getUpcomingGames } from "@/lib/data";
+import { gameTitle, getSeries, getUpcomingGames, getViewer } from "@/lib/data";
 import { formatEastern, formatGameDate, fullName, todayEastern } from "@/lib/format";
 import { ImInButton } from "@/components/RegistrationButtons";
 
@@ -7,12 +7,13 @@ export const metadata = { title: "Upcoming games" };
 
 export default async function GamesPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const { day } = await searchParams;
-  const series = await getSeries();
+  const [series, { club }] = await Promise.all([getSeries(), getViewer()]);
   const current = series.find((s) => s.short_name.toLowerCase() === day?.toLowerCase());
   const games = await getUpcomingGames(current?.id);
   const [y, m, d] = todayEastern().split("-").map(Number);
   const cutoff = new Date(Date.UTC(y, m - 1, d + 20)).toISOString().slice(0, 10);
-  const shown = current ? games : games.filter((g) => g.game_date <= cutoff);
+  // A trip's rounds are all worth seeing, however far off.
+  const shown = current || club.settings.trip ? games : games.filter((g) => g.game_date <= cutoff);
   const chip = (href: string, label: string, on: boolean) => (
     <Link key={label} href={href} aria-current={on ? "page" : undefined}
       className={`pill whitespace-nowrap px-3 py-2 text-sm ${on ? "bg-forest-800 text-white" : "bg-line text-slate"}`}>{label}</Link>
@@ -33,7 +34,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
             <li key={g.id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
                 <Link href={`/games/${g.id}`} className="min-w-0">
-                  <p className="eyebrow">{g.seriesShort} game{g.format === "sunday_game" && g.seriesShort !== "Sunday" ? " · Sunday rules" : ""}</p>
+                  <p className="eyebrow">{gameTitle(g)}{!g.label && g.format === "sunday_game" && g.seriesShort !== "Sunday" ? " · Sunday rules" : ""}</p>
                   <p className="font-display text-xl text-forest-900">{formatGameDate(g.game_date)}</p>
                   {own ? (
                     <p className="text-sm text-slate">{g.seriesShort} format coming soon · {g.registered.length} signed up</p>
