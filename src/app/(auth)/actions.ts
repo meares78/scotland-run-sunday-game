@@ -1,5 +1,6 @@
 "use server";
 
+import { keepVerifier, newLinkId } from "@/lib/emailLinks";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -37,17 +38,19 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const password = String(form.get("password"));
   if (password.length < 8) return { error: "Use at least 8 characters for your password." };
   const supabase = await createClient();
+  const linkId = newLinkId();
   const { data, error } = await supabase.auth.signUp({
     email: normalizeEmail(String(form.get("email"))),
     password,
     options: {
-      emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile`,
+      emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/profile&lid=${linkId}`,
       // the new golfer joins the club they picked (on the app's own address), else the club whose app this is
       data: { first_name: normalizeName(String(form.get("first_name"))), last_name: normalizeName(String(form.get("last_name"))),
               club_id: /^[0-9a-f-]{36}$/.test(String(form.get("club") ?? "")) ? String(form.get("club")) : (await getClub()).id },
     },
   });
   if (error) return { error: clean(error.message) };
+  if (!data.session) await keepVerifier(supabase, linkId);
   if (data.session && data.user) {
     // tell the admins someone joined (uses the new member's own session; never blocks sign-up)
     const first = normalizeName(String(form.get("first_name"))), last = normalizeName(String(form.get("last_name")));
@@ -65,10 +68,12 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
 
 export async function sendPasswordReset(_: AuthState, form: FormData): Promise<AuthState> {
   const supabase = await createClient();
+  const linkId = newLinkId();
   const { error } = await supabase.auth.resetPasswordForEmail(String(form.get("email")).trim(), {
-    redirectTo: `${await siteUrl()}/auth/confirm?next=/auth/update-password`,
+    redirectTo: `${await siteUrl()}/auth/confirm?next=/auth/update-password&lid=${linkId}`,
   });
   if (error) return { error: clean(error.message) };
+  await keepVerifier(supabase, linkId);
   return { message: "If that email has an account, a reset link is on its way." };
 }
 

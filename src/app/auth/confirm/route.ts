@@ -1,13 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { restoreVerifier } from "@/lib/emailLinks";
 
 /**
  * Email links: password resets and sign-up confirmations.
  * - `token_hash` links (our email templates) work on any phone or browser, whichever one requested them. Opening the
  *   link shows a Continue button and the one-time link is used only when it's tapped, so mail apps and link scanners
  *   that open links ahead of the golfer can't use it up.
- * - `code` links (Supabase's default templates) only work in the browser that asked for them.
+ * - `code` links (Supabase's default templates) carry `lid`, the id the app kept their verifier under, so they work in
+ *   any browser too (src/lib/emailLinks.ts).
  */
 const nextOf = (url: URL) => (url.searchParams.get("next")?.startsWith("/") ? url.searchParams.get("next")! : "/");
 
@@ -15,7 +17,9 @@ export async function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
   if (code) {
-    const { error } = await (await createClient()).auth.exchangeCodeForSession(code);
+    const supabase = await createClient();
+    await restoreVerifier(supabase, url.searchParams.get("lid"));
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
     return NextResponse.redirect(new URL(error ? "/login?error=link" : nextOf(url), url.origin));
   }
   if (!url.searchParams.get("token_hash") || !url.searchParams.get("type")) return NextResponse.redirect(new URL("/login?error=link", url.origin));
