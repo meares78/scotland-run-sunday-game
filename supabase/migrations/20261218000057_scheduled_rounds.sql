@@ -105,17 +105,20 @@ begin
   if v ? 'rank_by' and v ->> 'rank_by' not in ('winnings', 'net') then raise exception 'Season ranking must be winnings or net'; end if;
 end $$;
 
--- each slot is an inactive day record, so the weekly calendar never fills it
+-- each slot is an inactive day record (one per weekday it's needed on), so the weekly calendar never fills it;
+-- a second round on the same date takes the next slot for that weekday
 create or replace function private.round_series(p_club uuid, p_date date, p_course uuid, p_rule_set uuid, p_cv uuid)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare v_id uuid; n int := 0;
+declare v_id uuid; n int := 0; v_dow int := extract(dow from p_date)::int;
+  v_day text := (array['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])[extract(dow from p_date)::int + 1];
 begin
   loop
     n := n + 1;
-    select id into v_id from public.game_series where club_id = p_club and name = 'Scheduled round ' || n;
+    v_id := null;
+    select id into v_id from public.game_series where club_id = p_club and name = 'Scheduled round ' || v_day || ' ' || n;
     if v_id is null then
       insert into public.game_series (club_id, name, short_name, course_id, day_of_week, default_rule_set_id, default_course_version_id, active, sort_order, weeks_ahead)
-      values (p_club, 'Scheduled round ' || n, 'Round', p_course, extract(dow from p_date)::int, p_rule_set, p_cv, false, 100 + n, 0)
+      values (p_club, 'Scheduled round ' || v_day || ' ' || n, 'Round', p_course, v_dow, p_rule_set, p_cv, false, 100 + v_dow * 10 + n, 0)
       returning id into v_id;
       return v_id;
     end if;

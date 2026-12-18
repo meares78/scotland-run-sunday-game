@@ -21,6 +21,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000f2');
 select pg_temp.expect_fail($q$select public.add_round((select club from t), current_date + 30, '07:40', (select cv from t), (select fk from t))$q$, 'a member scheduling a round');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000f1');
 insert into ids select 'am', public.add_round((select club from t), current_date + 30, '07:40', (select cv from t), (select fk from t), 'Palmer');
+insert into ids select 'next', public.add_round((select club from t), current_date + 31, '09:00', (select cv from t), (select fk from t), 'Nicklaus', false);
 insert into ids select 'pm', public.add_round((select club from t), current_date + 30, '13:40', (select cv from t), (select fk from t), 'Watson', false);
 select pg_temp.expect_fail($q$select public.add_round((select club from t), current_date - 1, '07:40', (select cv from t), (select fk from t))$q$, 'a tee time in the past');
 select pg_temp.expect_fail($q$select public.add_round((select club from t), current_date + 30, '07:40', (select cv from t), 'no-such-format')$q$, 'an unknown format');
@@ -34,7 +35,8 @@ select pg_temp.check((select count(*) from public.registrations where game_id = 
   (select count(*) from public.club_members m join public.profiles p on p.id = m.user_id where m.club_id = (select club from t) and m.status = 'active' and not p.is_guest and not p.is_demo), 'everyone signed up for the morning round');
 select pg_temp.check((select count(*) from public.registrations where game_id = (select id from ids where k = 'pm')) = 0, 'afternoon left open');
 select public.ensure_upcoming_games();
-select pg_temp.check((select count(*) from public.games g join public.game_series s on s.id = g.series_id where s.name like 'Scheduled round %') = 2, 'never repeats weekly');
+select pg_temp.check((select count(*) from public.games g join public.game_series s on s.id = g.series_id where s.name like 'Scheduled round %') = 3, 'never repeats weekly');
+select pg_temp.check((select count(distinct series_id) from public.games where id in (select id from ids)) = 3, 'each round on its own weekday slot');
 
 -- removing: fine before scores; not with an open bet; not for weekly games
 set local role authenticated;
@@ -45,7 +47,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000f2');
 select pg_temp.expect_fail($q$select public.remove_round((select id from ids where k = 'am'))$q$, 'a member removing a round');
 reset role;
 select pg_temp.check(not exists (select 1 from public.games where id = (select id from ids where k = 'pm')), 'round removed');
-select pg_temp.check((select count(*) from analytics.events where event_name = 'round_scheduled') = 2
+select pg_temp.check((select count(*) from analytics.events where event_name = 'round_scheduled') = 3
   and (select props ->> 'signed_up_all' from analytics.events where event_name = 'round_scheduled' and game_id = (select id from ids where k = 'am')) = 'true'
   and (select count(*) from analytics.events where event_name = 'round_removed') = 1, 'scheduling is measured');
 
