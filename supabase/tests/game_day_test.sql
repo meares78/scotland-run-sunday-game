@@ -120,6 +120,18 @@ do $$ begin
   if (select count(*) from public.hole_scores) <> 0 then raise exception 'FAIL: outsider sees live scores'; end if;
   raise notice 'PASS: unsigned outsider sees no live scores';
 end $$;
+-- the club's live leaderboard switch opens every card during the round
+reset role;
+update public.clubs set settings = jsonb_set(settings, '{features,live_scoring}', 'true') where id = (select club_id from public.games where id = (select id from t_demo));
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c3');
+do $$ begin
+  if (select count(*) from public.hole_scores) = 0 then raise exception 'FAIL: live leaderboard on, but outsider sees no scores'; end if;
+  raise notice 'PASS: live leaderboard on: everyone sees every group';
+end $$;
+reset role;
+update public.clubs set settings = jsonb_set(settings, '{features,live_scoring}', 'false') where id = (select club_id from public.games where id = (select id from t_demo));
+set local role authenticated;
 -- organizer edits a signed card -> signature cleared; organizer signs for golfers
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select public.save_hole_score(c.id, 1::smallint, 6::smallint, 2, gen_random_uuid())

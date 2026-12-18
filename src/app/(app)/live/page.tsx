@@ -24,6 +24,8 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const day = (await getGameDay(current.id))!;
   const p = phase(day);
   const keeping = day.groups.filter((g) => g.published && g.scorekeeperId === day.userId);
+  // in a group someone else keeps: check your own scores as they go in
+  const myGroup = day.groups.find((g) => g.published && g.members.includes(day.userId) && g.scorekeeperId !== day.userId);
   const underway = p === "playing" || p === "signing" || p === "review";
   const result = underway && day.canSeeAll ? liveCompetition(day) : null;
   const myCard = day.cards[day.userId];
@@ -77,6 +79,16 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
           </Link>
         );
       })}
+
+      {myGroup && underway && (
+        <Link href={`/games/${day.game.id}/score/${myGroup.id}`} className="card flex items-center justify-between gap-3 p-4">
+          <span>
+            <span className="block font-display text-xl text-forest-900">Check your scores</span>
+            <span className="text-sm text-slate">{myGroup.name}&apos;s card, every hole as it&apos;s entered</span>
+          </span>
+          <span aria-hidden className="text-2xl text-forest-700">→</span>
+        </Link>
+      )}
 
       {day.canManage && (
         <Link href={`/games/${day.game.id}/manage`} className="btn-outline w-full">Organizer tools</Link>

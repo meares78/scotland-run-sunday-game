@@ -109,6 +109,7 @@ viewed (`view_screens`), and who is eligible:
 | leo | members of clubs with Leo bets switched on (off unless a club turns it on) |
 | leo18 | members of clubs with Leo 18 bets switched on (off unless a club turns it on) |
 | side_rounds | members of clubs with bets outside the game switched on (off unless a club turns it on) |
+| live_scoring | members of clubs with the live leaderboard switched on (off unless a club turns it on) |
 
 Only people *active in the period* (and after the feature's `released_on`) count. Viewing and using are reported separately.
 **Known limit:** eligibility uses current roles and club switches, not their history.

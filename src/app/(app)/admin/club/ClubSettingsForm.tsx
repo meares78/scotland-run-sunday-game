@@ -121,7 +121,7 @@ export function ClubSettingsForm({ initial, base, series, exchangeOn }: { initia
         <h2 className="font-display text-xl text-forest-900">Features</h2>
         {FEATURES.map((f) => {
           const on = featureOn(c.settings, f.key);
-          const needsBets = f.key !== "bets" && f.key !== "season" && c.settings.features?.bets === false;
+          const needsBets = !["bets", "season", "live_scoring"].includes(f.key) && c.settings.features?.bets === false;
           return (
             <label key={f.key} className="flex items-start justify-between gap-3 py-1">
               <span><span className="block font-semibold">{f.label}</span>

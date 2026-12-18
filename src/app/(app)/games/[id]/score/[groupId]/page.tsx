@@ -5,6 +5,7 @@ import { isSigned, nameOf, phase, playingOrder, strokeIndexesFor } from "@/lib/g
 import { formatGameDate } from "@/lib/format";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { ScoreEntry, type ScorePlayer } from "./ScoreEntry";
+import { GroupCard } from "./GroupCard";
 
 export const metadata = { title: "Scorecard" };
 
@@ -58,7 +59,9 @@ export default async function ScorePage({ params }: { params: Promise<{ id: stri
         <p className="rounded-xl bg-gold-100 p-3 text-sm text-forest-950">You&apos;re the organizer, so you can fix any score here.</p>
       )}
       {!canEdit && p !== "final" && <AutoRefresh seconds={20} />}
+      {!canEdit && <GroupCard holes={day.holes} players={players} />}
       <ScoreEntry gameId={id} groupId={groupId} holes={day.holes} order={playingOrder(group.start_hole)} players={players} canEdit={canEdit} submitted={submitted} isOrganizer={day.canManage} />
+      {canEdit && <GroupCard holes={day.holes} players={players} open={false} />}
     </div>
   );
 }

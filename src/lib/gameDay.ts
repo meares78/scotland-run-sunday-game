@@ -1,5 +1,6 @@
 import "server-only";
 import { getViewer, type GameState, closeUnplayedGames } from "@/lib/data";
+import { hasFeature } from "@/lib/club";
 import type { CompetitionResult } from "@/engine/competition";
 import { rulesFromConfig, teeLabel, type Card, type GameDay, type Golfer, type GroupInfo, type Snapshot, type Tee } from "@/lib/gameModel";
 import { dbFail } from "@/lib/dbError";
@@ -78,7 +79,8 @@ export async function getGameDay(gameId: string): Promise<GameDay | null> {
 
   const canManage = isAdmin || organizer?.id === userId;
   const mine = cardMap[userId];
-  const canSeeAll = canManage || game.state === "finalized" || Boolean(mine && mine.status === "submitted" && mine.signedAt);
+  // the club's live leaderboard switch: everyone sees every group while the round is on
+  const canSeeAll = canManage || game.state === "finalized" || hasFeature(club, "live_scoring") || Boolean(mine && mine.status === "submitted" && mine.signedAt);
 
   return {
     game: {

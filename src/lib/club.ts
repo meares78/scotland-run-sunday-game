@@ -30,7 +30,7 @@ export interface ClubSettings {
 export interface FormatSetting { key: string; name: string; rules: ClubRules }
 export type ClubRules = Partial<Pick<RuleSet, "feeLowNetCents" | "feeLowGrossCents" | "feeSkinsCents" | "feeTwosCents" | "minPlayers" | "paidFraction"
   | "payoutLastToFirst" | "skinsBasis" | "skinsMaxToPar" | "twosParThreesOnly" | "allowancePct" | "minGolfersPerGroup" | "format">>;
-export type ClubFeature = "bets" | "team_bets" | "vegas" | "season" | "leo" | "leo18" | "side_rounds";
+export type ClubFeature = "bets" | "team_bets" | "vegas" | "season" | "leo" | "leo18" | "side_rounds" | "live_scoring";
 /** format: one of the club's format keys, or null = the day's own game (not scored in the app). */
 /** closes: when sign-ups close, as days before the game (0 = game day) and a time of day ("18:00") in the club's time zone. */
 export interface GameDayClose { days_before: number; time: string }
